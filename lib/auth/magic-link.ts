@@ -72,13 +72,14 @@ export async function sendBrandedMagicLink(email: string): Promise<MagicLinkOutc
 }
 
 /*
-  THE LENGTH IS NOT SIX, AND THE APP MUST NOT ASSUME IT.
+  THE APP MUST NOT ASSUME THE LENGTH OF THE CODE.
 
   Supabase's email OTP length is a per-project setting. `supabase/config.toml`
   in the web repo says `otp_length = 6`, but that file configures a LOCAL
   `supabase start` and has no bearing on a hosted project, which carries its own
-  dashboard value. Staging sends eight. Production is a different project again
-  and can differ from both.
+  dashboard value. Both hosted projects were set to six on 28 Nov 2026, but
+  staging sent eight before that, and either can be changed again from its
+  dashboard without any app release.
 
   This mattered rather than being a detail: capping the input at six truncated
   an eight-digit code AS IT WAS TYPED, so the field silently refused to hold the
@@ -90,6 +91,8 @@ export async function sendBrandedMagicLink(email: string): Promise<MagicLinkOutc
 */
 const MIN_CODE_DIGITS = 6;
 const MAX_CODE_DIGITS = 12;
+/** A run of digits long enough to be a whole code. */
+const CODE_RUN = /\d{6,}/;
 
 /** Whether a typed code is worth sending to Supabase to be judged. */
 export function isLikelySignInCode(value: string): boolean {
@@ -97,15 +100,38 @@ export function isLikelySignInCode(value: string): boolean {
 }
 
 /**
- * Digits only, so pasting "123 456", or a whole sentence out of the email,
- * still leaves the code behind.
+ * The code in whatever was typed or pasted. A run of at least six digits is
+ * taken as the code, so a paste of a whole sentence or of the email ("lasts 24
+ * hours ... 12345678") keeps the code and not the other numbers around it.
+ * With no such run, every digit is kept, so "123 456" and digit-by-digit typing
+ * still work.
  */
 export function normaliseSignInCode(value: string): string {
-  return value.replace(/\D/g, '').slice(0, MAX_CODE_DIGITS);
+  const run = value.match(CODE_RUN);
+  const digits = run ? run[0] : value.replace(/\D/g, '');
+  return digits.slice(0, MAX_CODE_DIGITS);
 }
 
-/** How long the field lets somebody type. Not a claim about the real length. */
-export const SIGN_IN_CODE_MAX_LENGTH = MAX_CODE_DIGITS;
+/*
+  NO NATIVE maxLength ON THE CODE FIELD.
+
+  `normaliseSignInCode` already caps the code at MAX_CODE_DIGITS digits. A
+  native `maxLength` on the TextInput cut a paste to its first characters
+  BEFORE the digits were pulled out, so pasting a line out of the email such as
+  "Or enter this code in the app: 12345678" left "Or enter thi" and an empty
+  box (reported 28 Nov 2026). Let the whole paste arrive and keep the digits.
+*/
+
+/**
+ * The digits in whatever was on the clipboard, or null when there are too few
+ * to be a code, so the paste button can say so instead of filling the box with
+ * a stray number.
+ */
+export function signInCodeFromClipboard(value: string | null | undefined): string | null {
+  const code = normaliseSignInCode(value ?? '');
+  return code.length >= MIN_CODE_DIGITS ? code : null;
+}
+
 /**
  * Whether a sign-in failure would tell the caller that an address has no
  * account.

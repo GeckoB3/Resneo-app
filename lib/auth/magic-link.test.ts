@@ -16,6 +16,7 @@ import {
   isLikelySignInCode,
   normaliseSignInCode,
   sendBrandedMagicLink,
+  signInCodeFromClipboard,
 } from '@/lib/auth/magic-link';
 
 jest.mock('@/lib/env', () => ({ getApiUrl: () => 'https://example.test' }));
@@ -108,14 +109,14 @@ describe('the code the email contains, whose LENGTH IS NOT FIXED', () => {
     Supabase's email OTP length is a per-project dashboard setting. The web
     repo's `supabase/config.toml` says `otp_length = 6`, but that configures a
     local `supabase start` and says nothing about a hosted project: staging
-    sends EIGHT. Production is a different project again.
+    sent EIGHT until 28 Nov 2026, and either project can be changed again.
 
     The first version of this hardcoded six, and the damage was not a rejected
     code. `normaliseSignInCode` capped at six, so an eight-digit code was
     truncated AS IT WAS TYPED and the field silently refused to hold the code
     the email had just given somebody.
   */
-  it('accepts the EIGHT digits staging actually sends', () => {
+  it('accepts eight digits, which staging sent until 28 Nov 2026', () => {
     expect(isLikelySignInCode('12345678')).toBe(true);
   });
 
@@ -152,6 +153,29 @@ describe('the code the email contains, whose LENGTH IS NOT FIXED', () => {
     // A cap stops a pasted paragraph becoming the "code", but it must sit well
     // clear of any length a project might be configured for.
     expect(normaliseSignInCode('1'.repeat(40)).length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('keeps the code, not the other numbers, from a paste of the whole email', () => {
+    // A paste longer than the field used to be cut short before the digits were
+    // pulled out, which left an empty box (28 Nov 2026). The whole paste now
+    // arrives, so other numbers in it must not run into the code.
+    const email =
+      'The link lasts 24 hours.\nOr enter this code in the app: 482913\nThe button and the code are the same one-time key.';
+    expect(normaliseSignInCode(email)).toBe('482913');
+    expect(normaliseSignInCode('Or enter this code in the app: 12345678')).toBe('12345678');
+  });
+});
+
+describe('the Paste code button', () => {
+  it('takes the code out of whatever was copied', () => {
+    expect(signInCodeFromClipboard('Or enter this code in the app: 482913')).toBe('482913');
+    expect(signInCodeFromClipboard(' 482 913 ')).toBe('482913');
+  });
+
+  it('pastes nothing when the clipboard holds no code', () => {
+    for (const empty of [null, undefined, '', 'hello', '24 hours']) {
+      expect(signInCodeFromClipboard(empty)).toBeNull();
+    }
   });
 });
 

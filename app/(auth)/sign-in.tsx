@@ -1,3 +1,4 @@
+import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -11,9 +12,9 @@ import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 import {
-  SIGN_IN_CODE_MAX_LENGTH,
   isLikelySignInCode,
   normaliseSignInCode,
+  signInCodeFromClipboard,
 } from '@/lib/auth/magic-link';
 import { isBackendConfigured } from '@/lib/env';
 import { useAuth } from '@/providers/AuthProvider';
@@ -120,6 +121,27 @@ export default function SignInScreen() {
     }
   }
 
+  /*
+    A button as well as long-press paste. The code box opens a number pad, and
+    on iPhone the number pad has no paste key, so the only other way in is the
+    long-press menu, which few people think to try.
+  */
+  async function handlePasteCode() {
+    setError(null);
+    let text: string | null = null;
+    try {
+      text = await Clipboard.getStringAsync();
+    } catch {
+      text = null;
+    }
+    const pasted = signInCodeFromClipboard(text);
+    if (!pasted) {
+      setError('There is no code to paste. Copy the code from the email, then tap Paste code.');
+      return;
+    }
+    setCode(pasted);
+  }
+
   async function handleVerifyCode() {
     setError(null);
     setLoading(true);
@@ -214,9 +236,9 @@ export default function SignInScreen() {
             {/*
               "Sign-in code", with no length in the label and none in the
               placeholder. The number of digits is a per-project Supabase
-              setting: staging sends eight, and a label reading "Six-digit code"
-              above a box holding eight tells somebody their correct code is
-              wrong.
+              setting that can change from the dashboard at any time (staging
+              sent eight until 28 Nov 2026), and a label naming the wrong length
+              tells somebody their correct code is wrong.
             */}
             <Input
               label="Sign-in code"
@@ -227,7 +249,13 @@ export default function SignInScreen() {
               autoComplete="one-time-code"
               autoFocus
               placeholder="Code from the email"
-              maxLength={SIGN_IN_CODE_MAX_LENGTH}
+            />
+            <Button
+              label="Paste code"
+              variant="secondary"
+              size="sm"
+              onPress={() => void handlePasteCode()}
+              style={styles.pasteButton}
             />
             <Button
               label="Sign in"
@@ -448,6 +476,7 @@ export default function SignInScreen() {
 
 const styles = StyleSheet.create({
   codeButton: { marginTop: spacing.base },
+  pasteButton: { alignSelf: 'flex-start', marginTop: spacing.sm },
   codeError: { marginTop: spacing.sm },
   container: {
     flexGrow: 1,
