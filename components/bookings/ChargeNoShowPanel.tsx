@@ -86,10 +86,13 @@ export function ChargeNoShowPanel({
   bookingId,
   onUnavailable,
   onBack,
+  feeKind = 'no-show',
 }: {
   /** The booking's `group_booking_id`, or its own id for a single booking. */
   visitId: string;
   bookingId: string;
+  /** A late cancellation's fee is named as one (web R1125-F3); the panel said "no-show" for both. */
+  feeKind?: 'no-show' | 'late-cancellation';
   /** An older server without the visit route: use the single-booking charge instead. */
   onUnavailable: () => void;
   onBack: () => void;
@@ -176,7 +179,7 @@ export function ChargeNoShowPanel({
           Card
         </Text>
         <Text variant="title" accessibilityRole="header">
-          {CARD_HOLD_CHARGE_FEES_LABEL}
+          {feeKind === 'late-cancellation' ? 'Charge late-cancellation fee' : CARD_HOLD_CHARGE_FEES_LABEL}
         </Text>
         <Text variant="bodySmall" tone="muted">
           Each fee can be lowered or left out. You can charge up to the fee shown for each booking.
@@ -198,7 +201,7 @@ export function ChargeNoShowPanel({
 
       {query.data && groups.length === 0 ? (
         <Text variant="bodySmall" tone="secondary">
-          There are no no-show fees to charge for this visit.
+          There are no {feeKind} fees to charge for this visit.
         </Text>
       ) : null}
 

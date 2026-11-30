@@ -189,6 +189,7 @@ export function FeesToChargeHomeCard() {
       <Sheet visible={!!charging} onClose={closeCharge}>
         {charging ? (
           <ChargeNoShowPanel
+            feeKind={charging.reason === 'late_cancellation' ? 'late-cancellation' : 'no-show'}
             visitId={charging.visit_id}
             bookingId={charging.booking_ids[0] ?? charging.visit_id}
             onUnavailable={openBookingInstead}
