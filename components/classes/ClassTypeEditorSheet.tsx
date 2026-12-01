@@ -12,6 +12,7 @@ import { useCreateClassType, useUpdateClassType } from '@/lib/queries/useClasses
 import { useCreateHostCalendar } from '@/lib/queries/usePractitioners';
 import { useSetupStatus } from '@/lib/queries/useSetupStatus';
 import { useToast } from '@/providers/ToastProvider';
+import { BillingLockSaveNote, useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -83,6 +84,7 @@ export function ClassTypeEditorSheet({
   const { colors } = useTheme();
   const toast = useToast();
   const { venue } = useVenueContext();
+  const writesLocked = useVenueBillingLock().lock !== null; // SVC-F1: the bill has paused changes
   const isAdmin = venue?.current_user_role === 'admin';
   const create = useCreateClassType();
   const update = useUpdateClassType();
@@ -614,12 +616,14 @@ export function ClassTypeEditorSheet({
           ) : null}
         </ScrollView>
 
+        <BillingLockSaveNote />
         <View style={styles.actions}>
           <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
           <Button
             label="Save"
             style={styles.flex1}
             loading={saving}
+            disabled={writesLocked}
             onPress={() => void handleSave()}
           />
         </View>

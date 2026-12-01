@@ -20,6 +20,7 @@ import { useCreateEvent, useUpdateEvent } from '@/lib/queries/useEventsManage';
 import { useCreateHostCalendar, usePractitioners } from '@/lib/queries/usePractitioners';
 import { useSetupStatus } from '@/lib/queries/useSetupStatus';
 import { useToast } from '@/providers/ToastProvider';
+import { BillingLockSaveNote, useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -168,6 +169,7 @@ export function EventEditorSheet({ target, onClose, onSaved }: EventEditorSheetP
   const { colors } = useTheme();
   const toast = useToast();
   const { venue } = useVenueContext();
+  const writesLocked = useVenueBillingLock().lock !== null; // SVC-F1: the bill has paused changes
   const timeZone = venue?.timezone ?? 'Europe/London';
   const today = useMemo(() => calendarDateInTimeZone(new Date(), timeZone), [timeZone]);
   // Non-admins must place an event on a calendar they control (server enforces
@@ -902,12 +904,14 @@ export function EventEditorSheet({ target, onClose, onSaved }: EventEditorSheetP
           ) : null}
         </ScrollView>
 
+        <BillingLockSaveNote />
         <View style={styles.actions}>
           <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
           <Button
             label="Save"
             style={styles.flex1}
             loading={saving}
+            disabled={writesLocked}
             onPress={() => void handleSave()}
           />
         </View>

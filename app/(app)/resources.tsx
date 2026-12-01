@@ -26,6 +26,7 @@ import {
   type ResourceDayBookingRow,
 } from '@/lib/queries/useResources';
 import { useVenueLiveSync } from '@/lib/realtime/useVenueLiveSync';
+import { useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -44,6 +45,7 @@ export default function ResourcesScreen() {
   const { colors } = useTheme();
   const router = useRouter();
   const { venue } = useVenueContext();
+  const writesLocked = useVenueBillingLock().lock !== null; // SVC-F1: the bill has paused changes
   const venueId = venue?.id ?? null;
   const timeZone = venue?.timezone ?? undefined;
 
@@ -179,6 +181,7 @@ export default function ResourcesScreen() {
           />
           <Button
             label="New resource"
+            disabled={writesLocked}
             onPress={() => openManager({ type: 'create' })}
             style={styles.emptyAction}
           />
@@ -194,6 +197,7 @@ export default function ResourcesScreen() {
               <Button
                 label="New resource"
                 size="sm"
+                disabled={writesLocked}
                 onPress={() => openManager({ type: 'create' })}
               />
             </View>

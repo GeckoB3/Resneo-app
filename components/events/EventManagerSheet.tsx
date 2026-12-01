@@ -25,6 +25,7 @@ import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useCancelEvent, useDeleteEvent, useManagedEvents } from '@/lib/queries/useEventsManage';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { useToast } from '@/providers/ToastProvider';
+import { BillingLockNotice, useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -63,6 +64,7 @@ export function EventManagerSheet({ visible, onClose }: EventManagerSheetProps) 
   const ownListings = useOwnCollectiveListings(visible);
   const toast = useToast();
   const { venue } = useVenueContext();
+  const writesLocked = useVenueBillingLock().lock !== null; // SVC-F1: the bill has paused changes
   const isAdmin = venue?.current_user_role === 'admin';
   // Web parity (`EventManagerView`): admins manage every event; other staff
   // only events on the calendars assigned to them. The app offered Edit and
@@ -213,6 +215,7 @@ export function EventManagerSheet({ visible, onClose }: EventManagerSheetProps) 
                 tintColor={colors.brand}
               />
             }>
+            <BillingLockNotice />
             {!isAdmin ? (
               <Text variant="bodySmall" tone="secondary">
                 {linkedCalendarIds.length === 0
@@ -224,6 +227,7 @@ export function EventManagerSheet({ visible, onClose }: EventManagerSheetProps) 
               <Button
                 label="New event"
                 fullWidth
+                disabled={writesLocked}
                 onPress={() => setEditorTarget({ mode: 'create' })}
               />
             ) : null}

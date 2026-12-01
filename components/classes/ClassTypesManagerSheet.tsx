@@ -30,6 +30,7 @@ import {
 } from '@/lib/queries/useClassesManage';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { useToast } from '@/providers/ToastProvider';
+import { BillingLockNotice, useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { minTouchTarget, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -78,6 +79,7 @@ export function ClassTypesManagerSheet({ visible, onClose }: ClassTypesManagerSh
   const toast = useToast();
   const router = useRouter();
   const { venue } = useVenueContext();
+  const writesLocked = useVenueBillingLock().lock !== null; // SVC-F1: the bill has paused changes
   const isAdmin = venue?.current_user_role === 'admin';
   const staffMe = useStaffMe();
   // Class products (credit packs / courses / memberships) — gated on the same
@@ -265,10 +267,12 @@ export function ClassTypesManagerSheet({ visible, onClose }: ClassTypesManagerSh
                 tintColor={colors.brand}
               />
             }>
+            <BillingLockNotice />
             {canManageClasses ? (
               <Button
                 label="New class"
                 fullWidth
+                disabled={writesLocked}
                 onPress={() => setEditorTarget({ mode: 'create' })}
               />
             ) : null}

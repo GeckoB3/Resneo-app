@@ -203,6 +203,11 @@ export interface VenueBootstrap {
    * with 403 `VENUE_SUSPENDED`; the app shows <AccountSuspended/> instead of its screens.
    */
   account_suspended?: boolean;
+  /**
+   * SVC-F1: the bill has paused changes (`past_due`: a payment failed; `ended`: the plan ended).
+   * Editors show a notice and turn off add and save (`lib/billing/venue-billing-lock.ts`).
+   */
+  billing_lock?: 'past_due' | 'ended' | null;
   /** Email the owner when a new booking comes in (Communications owner-alert). */
   owner_booking_notification_enabled?: boolean;
   /** A separate email for guests: shown on the page, and where replies go. */

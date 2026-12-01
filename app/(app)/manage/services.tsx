@@ -57,6 +57,8 @@ import {
 } from '@/components/manage/StaffServiceOverrideSheet';
 import { ServiceLocationSection, isValidMeetingUrl, normalizeMeetingUrl } from '@/components/services/ServiceLocationSection';
 import { ServiceRemovalBookingsPanel } from '@/components/services/ServiceRemovalBookingsPanel';
+import { ServicesCreateActions } from '@/components/services/ServicesCreateActions';
+import { BillingLockSaveNote, useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { AddFromVenueSheet } from '@/components/services/collective/AddFromVenueSheet';
 import { CalendarValuesStep } from '@/components/services/collective/CalendarValuesStep';
 import { CollectiveCalendarsSection } from '@/components/services/collective/CollectiveCalendarsSection';
@@ -242,6 +244,7 @@ export default function ServicesScreen() {
   const toast = useToast();
   const { venue } = useVenueContext();
   const isAdmin = venue?.current_user_role === 'admin';
+  const writesLocked = useVenueBillingLock().lock !== null; // SVC-F1: the bill has paused changes
   // Per-service compliance requirements editor is gated on the venue's
   // compliance feature flag (resolved server-side) and admin role.
   const complianceEnabled = venue?.feature_flags?.resolved?.compliance_records_enabled ?? false;
@@ -2184,28 +2187,12 @@ export default function ServicesScreen() {
             }}
             ListHeaderComponent={
               <View style={styles.listHeader}>
-              {canCreate ? (
-                canUseAiSetup ? (
-                  <View style={styles.headerActions}>
-                    <Button label="New service" onPress={openCreate} style={styles.headerAction} />
-                    <Button
-                      label="Set up with AI"
-                      variant="secondary"
-                      onPress={() => setAiSetupOpen(true)}
-                      style={styles.headerAction}
-                      leftIcon={
-                        <SymbolView
-                          name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }}
-                          tintColor={colors.brand}
-                          size={18}
-                        />
-                      }
-                    />
-                  </View>
-                ) : (
-                  <Button label="New service" onPress={openCreate} fullWidth />
-                )
-              ) : null}
+              <ServicesCreateActions
+                canCreate={canCreate}
+                canUseAiSetup={canUseAiSetup}
+                onCreate={openCreate}
+                onAiSetup={() => setAiSetupOpen(true)}
+              />
               {canAddFromVenue ? (
                 <Button
                   label={areaCopy('svc.addFrom.button')}
@@ -3328,12 +3315,14 @@ export default function ServicesScreen() {
             ) : null}
           </ScrollView>
 
+          <BillingLockSaveNote />
           <View style={styles.actions}>
             <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={closeSheet} />
             <Button
               label={editTarget ? 'Save changes' : 'Create service'}
               style={styles.flex1}
               loading={saving}
+              disabled={writesLocked}
               onPress={() => void handleSave()}
             />
           </View>
@@ -3497,13 +3486,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  headerAction: {
-    flex: 1,
   },
   aiEmpty: {
     gap: spacing.md,

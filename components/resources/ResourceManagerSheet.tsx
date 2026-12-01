@@ -25,6 +25,7 @@ import {
   useUpdateResource,
 } from '@/lib/queries/useResourcesManage';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
+import { BillingLockNotice, useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { useToast } from '@/providers/ToastProvider';
 import { radius, spacing } from '@/theme/index';
@@ -223,6 +224,7 @@ export function ResourceManagerSheet({
   // staff only resources shown on a calendar assigned to them. The app offered
   // New, Edit, Delete and reordering to everyone, and the save was refused.
   const { venue } = useVenueContext();
+  const writesLocked = useVenueBillingLock().lock !== null; // SVC-F1: the bill has paused changes
   const isAdmin = venue?.current_user_role === 'admin';
   const staffMe = useStaffMe();
   const linkedCalendarIds = useMemo(
@@ -352,6 +354,7 @@ export function ResourceManagerSheet({
                 tintColor={colors.brand}
               />
             }>
+            <BillingLockNotice />
             {!isAdmin ? (
               <Text variant="bodySmall" tone="secondary">
                 {linkedCalendarIds.length === 0
@@ -363,6 +366,7 @@ export function ResourceManagerSheet({
               <Button
                 label="New resource"
                 fullWidth
+                disabled={writesLocked}
                 onPress={() => setEditorTarget({ mode: 'create' })}
               />
             ) : null}

@@ -321,6 +321,8 @@ export const venueBootstrapSchema = obj({
   login_emails: z.array(str).optional(),
   dismissed_prompts: opt(z.array(str)),
   feature_offers: opt(obj({})),
+  /** SVC-F1: the bill has paused changes (`venueBillingLockOf`); null when it has not. */
+  billing_lock: opt(z.enum(['past_due', 'ended'])),
 });
 
 const categoryRef = obj({ id: str, name: str, sort_order: num });
