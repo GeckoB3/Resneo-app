@@ -590,6 +590,17 @@ export const clientErasureAnswerSchema = obj({
   status: z.enum(['erased', 'kept']),
 });
 
+/**
+ * GET /api/venue/charges-off-warning (R1122-CS1): the paid services, classes and events clients
+ * cannot book online while the business's Stripe account cannot take charges, with the warning's
+ * words. `warning`, `title` and `message` are null when nothing is affected.
+ */
+export const chargesOffWarningSchema = obj({
+  warning: obj({ services: z.array(str), classes: z.array(str), events: z.array(str) }).nullable(),
+  title: strN,
+  message: strN,
+});
+
 // ---------------------------------------------------------------------------------------------
 // The registry: which schema answers which request
 // ---------------------------------------------------------------------------------------------
@@ -655,6 +666,7 @@ export const RESPONSE_CONTRACTS: readonly ResponseContract[] = [
   contract('GET', '/api/venue/client-erasure-requests', clientErasureRequestsSchema),
   contract('POST', '/api/venue/client-erasure-requests/[id]/erase', clientErasureAnswerSchema),
   contract('POST', '/api/venue/client-erasure-requests/[id]/keep', clientErasureAnswerSchema),
+  contract('GET', '/api/venue/charges-off-warning', chargesOffWarningSchema),
 ];
 
 /** `/api/venue/bookings/abc?x=1` or a full URL, as its path segments. */

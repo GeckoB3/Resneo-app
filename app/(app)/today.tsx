@@ -14,6 +14,7 @@ import { GreetingHeader } from '@/components/today/GreetingHeader';
 import { HeatmapWeek } from '@/components/today/HeatmapWeek';
 import { KpiGrid } from '@/components/today/KpiGrid';
 import { ClientErasureRequestsHomeCard } from '@/components/today/ClientErasureRequestsHomeCard';
+import { ChargesOffWarningHomeCard } from '@/components/today/ChargesOffWarningHomeCard';
 import { FeesToChargeHomeCard } from '@/components/today/FeesToChargeHomeCard';
 import { LowStockHomeCard } from '@/components/today/LowStockHomeCard';
 import { WaitingForCardHomeCard } from '@/components/today/WaitingForCardHomeCard';
@@ -447,6 +448,10 @@ export default function TodayScreen() {
         {/* Clients who deleted their ResNeo account and asked to be deleted (web PLAT-30). Admins
             answer them; Review opens Clients. Hidden when none. */}
         <ClientErasureRequestsHomeCard />
+
+        {/* Stripe cannot take charges yet (web R1122-CS1): the paid services, classes and events
+            clients cannot book online, and what to do. Admins only; hidden when none. */}
+        <ChargesOffWarningHomeCard />
 
         {/* Card on file (plan §6.5): upcoming bookings waiting for a card. Hidden when none. */}
         <WaitingForCardHomeCard />
