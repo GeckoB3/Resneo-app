@@ -258,7 +258,12 @@ const bookingListRow = obj({
   deposit_word: opt(z.enum(['payment', 'deposit'])),
 });
 
-export const bookingsListSchema = obj({ bookings: z.array(bookingListRow) });
+/** A range longer than its `limit` says so (PERF-2): `truncated` with the rows it was allowed. */
+export const bookingsListSchema = obj({
+  bookings: z.array(bookingListRow),
+  truncated: bool.optional(),
+  max_rows: num.optional(),
+});
 
 /** POST /api/venue/bookings/[id]/charge: cash or external (`success`), or a card attempt (the intent). */
 export const bookingChargeSchema = z.union([

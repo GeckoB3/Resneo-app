@@ -19,6 +19,11 @@ type UseBookingsRangeOptions = {
    * the screen filters again on the rows.
    */
   cardState?: ApiCardState | null;
+  /**
+   * PERF-2: at most this many rows, earliest first (`?limit=`); the reply says `truncated` when the
+   * range holds more, and the screen raises the limit to load more. An older server ignores it.
+   */
+  limit?: number;
 };
 
 /**
@@ -35,13 +40,16 @@ export function useBookingsRange(options: UseBookingsRangeOptions) {
   const accessToken = useAccessToken();
   const { from, to } = options;
   const cardState = options.cardState ?? null;
+  const limit = options.limit ?? null;
   const queryEnabled =
     (options.enabled ?? true) && isBackendConfigured() && accessToken !== null;
 
   return useQuery({
-    queryKey: cardState
-      ? [...queryKeys.bookings.range(accessToken, from, to), cardState]
-      : queryKeys.bookings.range(accessToken, from, to),
+    queryKey: [
+      ...queryKeys.bookings.range(accessToken, from, to),
+      ...(cardState ? [cardState] : []),
+      ...(limit ? [{ limit }] : []),
+    ],
     enabled: queryEnabled,
     // Keep the prior range's data on screen while the next loads, so stepping
     // week→week (or to a cached-then-stale range) dims instead of flashing a full
@@ -56,6 +64,7 @@ export function useBookingsRange(options: UseBookingsRangeOptions) {
         to,
       });
       if (cardState) params.set('card_state', cardState);
+      if (limit) params.set('limit', String(limit));
       return apiFetch<BookingsListResponse>(`/api/venue/bookings/list?${params}`, {
         accessToken,
       });

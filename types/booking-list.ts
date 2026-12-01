@@ -79,4 +79,7 @@ export interface BookingListRow {
 
 export interface BookingsListResponse {
   bookings: BookingListRow[];
+  /** PERF-2: a range asked for with `limit` holds more rows than `max_rows`. */
+  truncated?: boolean;
+  max_rows?: number;
 }

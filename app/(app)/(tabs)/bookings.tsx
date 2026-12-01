@@ -82,6 +82,12 @@ import {
 } from '@/lib/queries/useCompliance';
 import { LiveDot } from '@/components/ui/LiveDot';
 import { useBookingsRange } from '@/lib/queries/useBookingsRange';
+import {
+  BOOKINGS_RANGE_PAGE_ROWS,
+  bookingsRangeMoreNote,
+  canLoadMoreBookingsInRange,
+  nextBookingsRangeLimit,
+} from '@/lib/booking/bookings-range-page';
 import { useBlockableCalendars } from '@/lib/queries/useBlockableCalendars';
 import { usePractitioners } from '@/lib/queries/usePractitioners';
 import { isAppointmentFromVenue } from '@/lib/venue/venue-experience';
@@ -527,6 +533,12 @@ export default function BookingsScreen() {
     [scope, anchor, customSpan],
   );
 
+  // PERF-2: a week, month or custom range loads 500 bookings at a time; "Load more bookings"
+  // raises the limit. Back to one page whenever the range or the card filter changes.
+  const rangePageKey = `${range.from}|${range.to}|${cardFilter ?? ''}`;
+  const [rangeLimit, setRangeLimit] = useState({ key: rangePageKey, limit: BOOKINGS_RANGE_PAGE_ROWS });
+  const activeRangeLimit = rangeLimit.key === rangePageKey ? rangeLimit.limit : BOOKINGS_RANGE_PAGE_ROWS;
+
   // Day uses the single-date endpoint (all statuses); week/month/custom use the range endpoint.
   const dayQuery = useBookingsList({ date: anchor, timeZone, enabled: scope === 'day' });
   const rangeQuery = useBookingsRange({
@@ -534,7 +546,9 @@ export default function BookingsScreen() {
     to: range.to,
     enabled: scope !== 'day',
     cardState: cardFilter,
+    limit: activeRangeLimit,
   });
+  const rangeMoreLimit = scope !== 'day' && rangeQuery.data?.truncated ? (rangeQuery.data.max_rows ?? activeRangeLimit) : null;
   const activeQuery = scope === 'day' ? dayQuery : rangeQuery;
 
   // --- Realtime live sync ---
@@ -1456,6 +1470,26 @@ export default function BookingsScreen() {
           maxToRenderPerBatch={12}
           windowSize={11}
           removeClippedSubviews={Platform.OS === 'android'}
+          ListFooterComponent={
+            rangeMoreLimit != null ? (
+              <View style={styles.rangeMore} accessibilityRole="summary">
+                <Text variant="caption" tone="muted">
+                  {bookingsRangeMoreNote(rangeMoreLimit)}
+                </Text>
+                {canLoadMoreBookingsInRange(rangeMoreLimit) ? (
+                  <Button
+                    label="Load more bookings"
+                    variant="secondary"
+                    size="sm"
+                    loading={rangeQuery.isFetching}
+                    onPress={() =>
+                      setRangeLimit({ key: rangePageKey, limit: nextBookingsRangeLimit(activeRangeLimit) })
+                    }
+                  />
+                ) : null}
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
             <EmptyState
               illustration="bookings"
@@ -1805,6 +1839,10 @@ const styles = StyleSheet.create({
   },
   separator: {
     height: spacing.sm,
+  },
+  rangeMore: {
+    paddingTop: spacing.md,
+    gap: spacing.sm,
   },
   skeletonRow: {
     flexDirection: 'row',
