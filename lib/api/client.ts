@@ -144,6 +144,10 @@ export function getApiErrorMessage(body: unknown, status: number): string {
     if (status === 403) {
       return body.error;
     }
+    // The create and change routes put this code in `error` (web R1122-WORD, APP-3).
+    if (body.error === 'INVALID_ADDON_SELECTION') {
+      return 'One of the add-ons can no longer be chosen. Go back and pick the add-ons again.';
+    }
     // A 400 from a schema parse: name the offending field rather than making
     // the user guess from "Invalid request".
     const detail = status === 400 ? zodDetailMessage(body.details) : null;
