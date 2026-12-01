@@ -82,11 +82,8 @@ import {
   type CancelledBy,
   type CancelScope,
 } from '@/lib/booking/cancel-scope';
-import {
-  isServiceLevelStatus,
-  statusChangeCascadesAcrossVisit,
-  visitLifecycleStatus,
-} from '@/lib/booking/visit-status';
+import { isServiceLevelStatus, statusChangeCascadesAcrossVisit, visitLifecycleStatus } from '@/lib/booking/visit-status';
+import { VisitPartHiddenNote, visitPartHidden as hasHiddenVisitPart } from '@/components/bookings/VisitPartHiddenNote';
 import { bookingStatusVisualForKey } from '@/lib/booking/booking-status-visual';
 import {
   guestVisitHistory,
@@ -476,13 +473,8 @@ export function BookingDetailContent({
   const diaryLocked =
     diary.restricted &&
     (!diary.allows(booking) || (Boolean(visit) && (groupVisitQuery.data ?? []).some((row) => !diary.allows(row))));
-  /**
-   * Hidden on a visit shared with a colleague (web QA BKG-B-F16): the colleague's services never
-   * reach this screen, so the check above cannot see them. The server says how many there are.
-   * This person's own Start and Complete stay; every change to the whole visit (Accept, Confirm,
-   * Arrived, Modify, Reschedule, Cancel, No-Show and their undos) is refused, so it is not offered.
-   */
-  const visitPartHidden = (booking.visit_hidden_booking_count ?? 0) > 0;
+  // A visit part this person cannot see (BKG-B-F16): only their own Start and Complete are offered.
+  const visitPartHidden = hasHiddenVisitPart(booking);
   /** Status, attendance, Modify and Reschedule, resend, deposit and payment: the link's grant and the diary both. */
   const canChange = policy.canEdit && !diaryLocked;
   const canReschedule = !TERMINAL_STATUSES.has(booking.status) && canChange && !visitPartHidden;
@@ -491,8 +483,7 @@ export function BookingDetailContent({
     ? []
     : bookingDetailActions(headerStatus as BookingStatus, isTable).filter(
         (a) =>
-          ((!visit && !visitPending) ||
-            (!isServiceLevelStatus(a.target) && !isServiceLevelStatus(headerStatus))) &&
+          ((!visit && !visitPending) || (!isServiceLevelStatus(a.target) && !isServiceLevelStatus(headerStatus))) &&
           !(visitPartHidden && statusChangeCascadesAcrossVisit(headerStatus, a.target)),
       );
 
@@ -570,8 +561,7 @@ export function BookingDetailContent({
     !isTable &&
     isAppointmentBooking &&
     ['Pending', 'Booked', 'Confirmed', 'Seated'].includes(booking.status) &&
-    canChange &&
-    !visitPartHidden;
+    canChange && !visitPartHidden;
   const complianceEnabled =
     featureFlags?.resolved?.compliance_records_enabled === true &&
     !!booking.guest &&
@@ -858,8 +848,7 @@ export function BookingDetailContent({
   const showAttendanceConfirmToggle =
     !diaryLocked && !visitPartHidden && canShowStaffAttendanceToggle(booking, revertAction?.target);
   const showArrivedToggle =
-    !diaryLocked &&
-    !visitPartHidden &&
+    !diaryLocked && !visitPartHidden &&
     !isTable &&
     booking.source !== 'walk-in' &&
     booking.status !== 'Seated' &&
@@ -1095,21 +1084,7 @@ export function BookingDetailContent({
           </Text>
         </View>
       ) : visitPartHidden ? (
-        <View
-          testID="visit-part-hidden-note"
-          style={[
-            styles.linkedNote,
-            { backgroundColor: colors.surfaceRaised, borderColor: colors.border },
-          ]}>
-          <SymbolView
-            name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }}
-            tintColor={colors.textMuted}
-            size={14}
-          />
-          <Text variant="bodySmall" tone="secondary" style={styles.linkedNoteText}>
-            {ROLES_COPY['diary.visitPartHidden']}
-          </Text>
-        </View>
+        <VisitPartHiddenNote />
       ) : null}
 
       {/* Hero — identity, then the appointment at a glance, then contact + quick actions */}
