@@ -561,6 +561,13 @@ export const meProfileSchema = obj({
 /** GET and PATCH /api/venue/notifications/preferences: the app resolves `prefs` with defaults. */
 export const notificationPreferencesSchema = obj({ prefs: obj({}).nullable() });
 
+/**
+ * POST /api/venue/bookings/cancel-question (R1125-F4): which of the bookings being cancelled ask
+ * "Who cancelled?". The app asks it at the moment of the cancel, falling back to the detail's
+ * `cancel_asks_who` when the call fails.
+ */
+export const cancelQuestionSchema = obj({ ask_booking_ids: z.array(str) });
+
 // ---------------------------------------------------------------------------------------------
 // The registry: which schema answers which request
 // ---------------------------------------------------------------------------------------------
@@ -622,6 +629,7 @@ export const RESPONSE_CONTRACTS: readonly ResponseContract[] = [
   contract('PATCH', '/api/venue/notifications/preferences', notificationPreferencesSchema),
   contract('GET', '/api/venue/resources', resourcesSchema),
   contract('POST', '/api/venue/bookings/[id]/charge', bookingChargeSchema),
+  contract('POST', '/api/venue/bookings/cancel-question', cancelQuestionSchema),
 ];
 
 /** `/api/venue/bookings/abc?x=1` or a full URL, as its path segments. */

@@ -78,11 +78,6 @@ import {
   CANCEL_THIS_SERVICE_LABEL,
   cancelScopeQuestion,
   liveVisitServiceCount,
-  WHO_CANCELLED_BACK_LABEL,
-  WHO_CANCELLED_BUSINESS_LABEL,
-  WHO_CANCELLED_CLIENT_LABEL,
-  WHO_CANCELLED_MESSAGE,
-  WHO_CANCELLED_TITLE,
   type CancelledBy,
   type CancelScope,
 } from '@/lib/booking/cancel-scope';
@@ -154,6 +149,7 @@ import {
 } from '@/lib/booking/booking-detail-format';
 import { ContactRow, DetailRow } from '@/components/bookings/detail/DetailRows';
 import { GuestHistoryBody, LinkedGuestHistoryBody } from '@/components/bookings/detail/GuestHistoryBodies';
+import { useCancelWithWhoQuestion, WhoCancelledChoice } from '@/components/bookings/detail/WhoCancelled';
 
 type BookingDetailContentProps = {
   booking: BookingDetail;
@@ -301,12 +297,6 @@ export function BookingDetailContent({
    * choice is the confirmation.
    */
   const [cancelChoiceOpen, setCancelChoiceOpen] = useState(false);
-  /**
-   * "Who cancelled?" (web R1125-F4): a cancel past the deadline that would keep the card hold
-   * (`cancel_asks_who`) asks before it is sent. Holds the scope chosen first; null when not asking.
-   * Each answer is its own button, so the answer is the confirmation.
-   */
-  const [whoCancelledFor, setWhoCancelledFor] = useState<{ scope: CancelScope | null } | null>(null);
   const [resendArmed, setResendArmed] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -944,32 +934,18 @@ export function BookingDetailContent({
   const cancelNeedsChoice =
     !!visit && liveVisitServiceCount(groupVisitQuery.data ?? []) > 1;
 
-  /** Send the cancel, or ask "Who cancelled?" first when the server says it must (R1125-F4). */
-  const sendCancel = (scope: CancelScope | null) => {
-    if (booking.cancel_asks_who === true) {
-      hapticWarning();
-      setWhoCancelledFor({ scope });
-      return;
-    }
-    track(ANALYTICS_EVENTS.bookingStatusChanged, { to: 'Cancelled' });
-    // The calls are as before this question existed (hosts and tests read their exact shape).
-    if (scope === null) onStatusChange('Cancelled');
-    else onStatusChange('Cancelled', scope === 'service' ? { cancelScope: 'service' } : undefined);
-  };
-
-  const chooseWhoCancelled = (cancelledBy: CancelledBy) => {
-    const scope = whoCancelledFor?.scope ?? null;
-    setWhoCancelledFor(null);
-    track(ANALYTICS_EVENTS.bookingStatusChanged, { to: 'Cancelled' });
-    onStatusChange('Cancelled', {
-      ...(scope === 'service' ? { cancelScope: 'service' as const } : {}),
-      cancelledBy,
-    });
-  };
+  /** The cancel, asking "Who cancelled?" first when the server says it must (R1125-F4). */
+  const whoCancelled = useCancelWithWhoQuestion({
+    bookingId: booking.id,
+    cancelAsksWhoFallback: booking.cancel_asks_who === true,
+    visitRows: visit ? (groupVisitQuery.data ?? []) : null,
+    onStatusChange,
+  });
+  const sendCancel = whoCancelled.sendCancel;
 
   const chooseCancel = (scope: CancelScope) => {
     setCancelChoiceOpen(false);
-    sendCancel(scope);
+    void sendCancel(scope);
   };
 
   const handleActionPress = (target: BookingStatus, _label: string, destructive?: boolean) => {
@@ -994,7 +970,7 @@ export function BookingDetailContent({
         if (confirmTimer.current) clearTimeout(confirmTimer.current);
         setPendingConfirm(null);
         if (target === 'Cancelled') {
-          sendCancel(null);
+          void sendCancel(null);
           return;
         }
         track(ANALYTICS_EVENTS.bookingStatusChanged, { to: target });
@@ -1571,40 +1547,12 @@ export function BookingDetailContent({
                   />
                 </View>
               ) : null}
-              {whoCancelledFor ? (
-                <View style={styles.cancelChoice} testID="cancel-who-choice">
-                  <Text variant="label">{WHO_CANCELLED_TITLE}</Text>
-                  <Text variant="bodySmall">{WHO_CANCELLED_MESSAGE}</Text>
-                  <View style={styles.toolbarGrid}>
-                    <View style={styles.toolbarCell}>
-                      <Button
-                        label={WHO_CANCELLED_CLIENT_LABEL}
-                        variant="danger"
-                        size="sm"
-                        fullWidth
-                        loading={actionLoading}
-                        onPress={() => chooseWhoCancelled('client')}
-                      />
-                    </View>
-                    <View style={styles.toolbarCell}>
-                      <Button
-                        label={WHO_CANCELLED_BUSINESS_LABEL}
-                        variant="danger"
-                        size="sm"
-                        fullWidth
-                        loading={actionLoading}
-                        onPress={() => chooseWhoCancelled('business')}
-                      />
-                    </View>
-                  </View>
-                  <Button
-                    label={WHO_CANCELLED_BACK_LABEL}
-                    variant="ghost"
-                    size="sm"
-                    fullWidth
-                    onPress={() => setWhoCancelledFor(null)}
-                  />
-                </View>
+              {whoCancelled.asking ? (
+                <WhoCancelledChoice
+                  loading={actionLoading}
+                  onChoose={whoCancelled.choose}
+                  onBack={whoCancelled.dismiss}
+                />
               ) : null}
               {destructiveActions.some((a) => a.target === 'No-Show') && !noShowAllowed ? (
                 <Text variant="caption" tone="muted" style={styles.noShowHint}>

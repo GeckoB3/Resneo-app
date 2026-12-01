@@ -78,6 +78,21 @@ export function liveVisitServiceCount(rows: readonly { status?: string | null }[
   return rows.filter((r) => !NOT_CANCELLABLE.has(String(r.status ?? ''))).length;
 }
 
+/**
+ * The bookings a cancel will cancel, for "Who cancelled?" (web R1125-F4): this one alone for one
+ * service (or a booking that is not a visit), else every live service of the visit with this
+ * business, any of whose card holds may be kept.
+ */
+export function cancelQuestionBookingIds(
+  bookingId: string,
+  scope: CancelScope | null,
+  visitRows: readonly { id: string; status?: string | null }[] | null,
+): string[] {
+  if (scope === 'service' || !visitRows) return [bookingId];
+  const live = visitRows.filter((r) => !NOT_CANCELLABLE.has(String(r.status ?? ''))).map((r) => r.id);
+  return [...new Set([bookingId, ...live])];
+}
+
 /** "Cancel just Brow Wax, or every service QA Client has with you on this visit?" */
 export function cancelScopeQuestion(serviceName: string | null | undefined, guestName: string | null | undefined): string {
   const service = serviceName?.trim() || 'this service';

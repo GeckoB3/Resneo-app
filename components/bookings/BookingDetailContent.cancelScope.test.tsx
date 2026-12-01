@@ -50,6 +50,18 @@ jest.mock('@/lib/queries/useGroupVisit', () => ({ useGroupVisitBookings: () => (
 jest.mock('@/lib/queries/useLinkedGuestHistory', () => ({ useLinkedGuestHistory: () => ({ data: undefined }) }));
 jest.mock('@/lib/queries/useServicesManage', () => ({ useManagedServices: () => ({ data: undefined }) }));
 jest.mock('@/lib/payments/usePendingCardClock', () => ({ usePendingCardClock: () => Date.now() }));
+/**
+ * POST /api/venue/bookings/cancel-question at the moment of the cancel (web R1125-F4): true or
+ * false is the server's answer, null a failed call (the detail's `cancel_asks_who` then decides).
+ */
+let mockCancelAnswer: boolean | null = null;
+const mockCancelQuestionIds: string[][] = [];
+jest.mock('@/lib/queries/useCancelQuestion', () => ({
+  useCancelAsksWho: () => async (ids: string[]) => {
+    mockCancelQuestionIds.push([...ids]);
+    return mockCancelAnswer;
+  },
+}));
 
 // The heavy children have suites of their own. Two record what they were handed.
 const mockNotesProps: Record<string, unknown>[] = [];
@@ -281,6 +293,54 @@ describe('BookingDetailContent: "Who cancelled?" inside the cancellation notice 
   const WHO = 'Who cancelled?';
   beforeEach(() => {
     mockVisitRows = [visitRow('bk_brow', '10:45', '11:00', 'Booked', 'Brow Wax')];
+    // A failed call: the loaded detail's `cancel_asks_who` decides, as in the cases below.
+    mockCancelAnswer = null;
+    mockCancelQuestionIds.length = 0;
+  });
+
+  it('asks when the server says so at the moment of the cancel, even though the loaded detail said no', async () => {
+    mockCancelAnswer = true;
+    const onStatusChange = await renderDetail(jest.fn(), { cancel_asks_who: false });
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    expect(mockCancelQuestionIds).toEqual([['bk_brow']]);
+    expect(screen.getByText(WHO)).toBeTruthy();
+    expect(onStatusChange).not.toHaveBeenCalled();
+    await press('The client');
+    expect(onStatusChange).toHaveBeenCalledWith('Cancelled', { cancelledBy: 'client' });
+  });
+
+  it('does not ask when the server says no, even though the loaded detail said yes', async () => {
+    mockCancelAnswer = false;
+    const onStatusChange = await renderDetail(jest.fn(), { cancel_asks_who: true });
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    expect(screen.queryByText(WHO)).toBeNull();
+    expect(onStatusChange).toHaveBeenCalledWith('Cancelled');
+  });
+
+  it('a failed call falls back to the detail: asks when it said yes', async () => {
+    mockCancelAnswer = null;
+    const onStatusChange = await renderDetail(jest.fn(), { cancel_asks_who: true });
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    expect(screen.getByText(WHO)).toBeTruthy();
+    expect(onStatusChange).not.toHaveBeenCalled();
+  });
+
+  it('a whole-visit cancel asks about every live service of the visit; one service, only that one', async () => {
+    mockVisitRows = [
+      visitRow('bk_cut', '10:00', '10:45', 'Booked', 'Cut'),
+      visitRow('bk_brow', '10:45', '11:00', 'Booked', 'Brow Wax'),
+      visitRow('bk_mani', '11:00', '11:30', 'Cancelled', 'Manicure'),
+    ];
+    mockCancelAnswer = false;
+    await renderDetail();
+    await press('Cancel booking');
+    await press('Cancel all with us');
+    await press('Cancel booking');
+    await press('Cancel this service');
+    expect(mockCancelQuestionIds).toEqual([['bk_brow', 'bk_cut'], ['bk_brow']]);
   });
 
   it('asks nothing when the server does not say to: the two-tap cancel as before', async () => {
