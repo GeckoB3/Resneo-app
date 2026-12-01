@@ -40,7 +40,9 @@ jest.mock('@/lib/queries/useBookingMutations', () => ({
   useSetBookingAttendance: () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false }),
   useSendBookingMessage: () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false }),
   useSendDepositPaymentLinkById: () => ({ mutate: jest.fn(), mutateAsync: jest.fn(), isPending: false }),
+  useBookingDeposit: () => ({ mutate: mockDepositMutate, mutateAsync: jest.fn(), isPending: false }),
 }));
+const mockDepositMutate = jest.fn();
 let mockGuestHistory: unknown[] = [];
 jest.mock('@/lib/queries/useGuestDetail', () => ({
   useGuestDetail: () => ({ data: { guest: null, booking_history: mockGuestHistory }, isLoading: false }),
@@ -409,5 +411,36 @@ describe('BookingDetailContent: "Who cancelled?" inside the cancellation notice 
     await press('Cancel this service');
     await press('The client');
     expect(onStatusChange).toHaveBeenCalledWith('Cancelled', { cancelScope: 'service', cancelledBy: 'client' });
+  });
+});
+
+describe('BookingDetailContent: a cancelled booking still holding a cash deposit (web QA PAY-A-F17)', () => {
+  const PROMPT = 'Ada Lovelace paid the £10.00 deposit in cash. The booking is cancelled, so give the cash back or keep it.';
+  const cancelledPaid = { status: 'Cancelled', deposit_status: 'Paid', deposit_amount_pence: 1000, group_booking_id: null } as const;
+  beforeEach(() => {
+    mockVisitRows = undefined;
+    mockDepositMutate.mockClear();
+  });
+
+  it('asks only when the deposit was taken in cash', async () => {
+    await renderDetail(jest.fn(), { ...cancelledPaid, deposit_taken_in_cash: false });
+    expect(screen.queryByText(PROMPT)).toBeNull();
+    expect(screen.getByText('Refund deposit')).toBeTruthy();
+  });
+
+  it('asks when the detail says cash, and "Keep it" saves at once on the deposit route', async () => {
+    await renderDetail(jest.fn(), { ...cancelledPaid, deposit_taken_in_cash: true });
+    expect(screen.getByText(PROMPT)).toBeTruthy();
+    expect(screen.queryByText('Refund deposit')).toBeNull();
+    await press('Keep it');
+    expect(mockDepositMutate).toHaveBeenCalledWith({ action: 'keep_deposit' }, expect.anything());
+  });
+
+  it('asks straight from the cancel answer (cash_deposit_to_settle); "Decide later" hides it with no call', async () => {
+    await renderDetail(jest.fn(), { ...cancelledPaid, cash_deposit_to_settle: { amount_pence: 1000, booking_ids: ['bk_brow'] } });
+    expect(screen.getByText(PROMPT)).toBeTruthy();
+    await press('Decide later');
+    expect(screen.queryByText(PROMPT)).toBeNull();
+    expect(mockDepositMutate).not.toHaveBeenCalled();
   });
 });

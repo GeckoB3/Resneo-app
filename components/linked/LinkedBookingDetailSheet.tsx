@@ -20,7 +20,11 @@ import { ApiError, apiFetch } from '@/lib/api/client';
 import { hapticSelect } from '@/lib/haptics';
 import { LinkedComplianceSection } from '@/components/linked/LinkedComplianceSection';
 import { useCancelWithWhoQuestion, WhoCancelledChoice } from '@/components/bookings/detail/WhoCancelled';
-import { CashDepositToSettleChoice, cashDepositToSettleText } from '@/components/bookings/detail/CashDepositToSettle';
+import {
+  CashDepositToSettleChoice,
+  cashDepositToSettleText,
+  giveBackCashConfirm,
+} from '@/components/bookings/detail/CashDepositToSettle';
 import { formatPence } from '@/lib/format';
 import type { CancelledBy } from '@/lib/booking/cancel-scope';
 import { HiddenContactValue } from '@/components/roles/HiddenContact';
@@ -572,6 +576,7 @@ export function LinkedBookingDetailSheet({
               holderName: venueName,
             })}
             amountLabel={cashAmount}
+            confirm={giveBackCashConfirm({ guestName: booking.guestName, amountLabel: cashAmount, holderName: venueName })}
             loading={settlingCash}
             onGiveBack={() => void settleCash('refund_cash')}
             onKeep={() => void settleCash('keep_deposit')}

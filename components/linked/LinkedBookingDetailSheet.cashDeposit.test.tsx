@@ -116,10 +116,13 @@ describe('LinkedBookingDetailSheet: a cash deposit after the cancel', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('"Give back cash" records it as given back', async () => {
+  it('"Give back cash" asks first, then records it as given back', async () => {
     mockCancelAnswer = { booking: {}, cash_deposit_to_settle: { amount_pence: 1000, booking_ids: ['b1'], currency: 'GBP' } };
     await cancel();
     await press('Give back £10.00 cash');
+    expect(mockApiFetch).not.toHaveBeenCalled();
+    // The ConfirmSheet stand-in above answers with its one button.
+    await press('Confirm cancel');
     expect(mockApiFetch).toHaveBeenCalledWith('/api/venue/bookings/b1/deposit', {
       accessToken: 'token',
       method: 'POST',

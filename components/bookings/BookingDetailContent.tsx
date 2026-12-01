@@ -10,6 +10,7 @@ import { VisitPayLinkNote } from '@/components/bookings/VisitPayLinkNote';
 import { BookingPriceSummary } from '@/components/bookings/BookingPriceSummary';
 import { ComplianceCard } from '@/components/bookings/ComplianceCard';
 import { DepositSheet, type DepositTarget } from '@/components/bookings/DepositSheet';
+import { CashDepositPanel } from '@/components/bookings/detail/CashDepositPanel';
 import { BookingAddCardSheet } from '@/components/bookings/BookingAddCardSheet';
 import {
   TakePaymentSheet,
@@ -297,6 +298,8 @@ export function BookingDetailContent({
    * choice is the confirmation.
    */
   const [cancelChoiceOpen, setCancelChoiceOpen] = useState(false);
+  /** "Decide later" on the cash deposit question, for this opening of the booking. */
+  const [cashDecidedLater, setCashDecidedLater] = useState(false);
   const [resendArmed, setResendArmed] = useState(false);
   const [deleteArmed, setDeleteArmed] = useState(false);
   const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -792,6 +795,19 @@ export function BookingDetailContent({
         (hasSettleableDeposit(booking.deposit_status) || booking.deposit_status === 'Paid'));
   const showRefundBanner =
     !cardHoldState && isCancelled && (booking.deposit_amount_pence ?? 0) > 0;
+  /**
+   * A cancelled booking still holding a deposit paid in cash (web QA PAY-A-F17): the server never
+   * refunds cash, so staff say whether it was given back or kept, as the web's booking screen asks.
+   * Known from the detail (`deposit_taken_in_cash`), or straight from the cancel's answer
+   * (`cash_deposit_to_settle`, merged into the detail), whichever cancel made it. "Decide later"
+   * hides it until the booking is opened again.
+   */
+  const showCashToSettle =
+    showRefundBanner &&
+    booking.deposit_status === 'Paid' &&
+    canChange &&
+    !cashDecidedLater &&
+    (booking.deposit_taken_in_cash === true || (booking.cash_deposit_to_settle?.amount_pence ?? 0) > 0);
   /**
    * What an owed deposit waits for, until when, and what happens then (web deposit-handling plan
    * DH2): "Deposit £20.00 owed. Payment link sent today at 09:12. If it is not paid by tomorrow at
@@ -1930,7 +1946,9 @@ export function BookingDetailContent({
                 {formatTimelineEventTime(booking.cancellation_deadline)}
               </Text>
             ) : null}
-            {booking.deposit_status === 'Paid' && canChange ? (
+            {showCashToSettle ? (
+              <CashDepositPanel booking={booking} guestName={guestName} onDecideLater={() => setCashDecidedLater(true)} />
+            ) : booking.deposit_status === 'Paid' && canChange ? (
               <Button
                 label={paidInFull ? 'Refund payment' : 'Refund deposit'}
                 variant="danger"

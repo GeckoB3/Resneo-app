@@ -200,6 +200,13 @@ export interface BookingDetail extends ContactsHiddenFlag {
    * servers: nothing is asked.
    */
   cancel_asks_who?: boolean;
+  /** The paid deposit was taken in cash at the desk (web GET `deposit_taken_in_cash`, QA PAY-A-F17). */
+  deposit_taken_in_cash?: boolean | null;
+  /**
+   * In the cancel's answer (PATCH, merged into the detail): a deposit taken in cash, cancelled in
+   * time, that the business is asked to give back or keep (web QA PAY-A-F17).
+   */
+  cash_deposit_to_settle?: { amount_pence: number; booking_ids?: string[]; currency?: string | null } | null;
   /** The question's body for what applies (card, deposit or both); null when it does not ask. */
   cancel_question_message?: string | null;
   keep_without_deposit?: { label: string; title: string; message: string; confirm_label: string } | null;
