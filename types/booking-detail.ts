@@ -195,11 +195,13 @@ export interface BookingDetail extends ContactsHiddenFlag {
   deposit_owed_line?: string | null;
   can_keep_without_deposit?: boolean;
   /**
-   * A cancel now is past the deadline and would keep the card hold for a late-cancellation fee, so
+   * A cancel now is past the deadline and would keep the card hold or a deposit paid online, so
    * the cancel asks "Who cancelled?" and sends `cancelled_by` (web R1125-F4). Absent from older
    * servers: nothing is asked.
    */
   cancel_asks_who?: boolean;
+  /** The question's body for what applies (card, deposit or both); null when it does not ask. */
+  cancel_question_message?: string | null;
   keep_without_deposit?: { label: string; title: string; message: string; confirm_label: string } | null;
   /** What a gift voucher paid of the deposit or payment online (web online voucher plan). */
   voucher_paid_pence?: number | null;

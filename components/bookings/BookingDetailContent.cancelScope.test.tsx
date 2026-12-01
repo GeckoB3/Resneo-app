@@ -55,11 +55,12 @@ jest.mock('@/lib/payments/usePendingCardClock', () => ({ usePendingCardClock: ()
  * false is the server's answer, null a failed call (the detail's `cancel_asks_who` then decides).
  */
 let mockCancelAnswer: boolean | null = null;
+let mockCancelMessage: string | null = null;
 const mockCancelQuestionIds: string[][] = [];
 jest.mock('@/lib/queries/useCancelQuestion', () => ({
   useCancelAsksWho: () => async (ids: string[]) => {
     mockCancelQuestionIds.push([...ids]);
-    return mockCancelAnswer;
+    return mockCancelAnswer === null ? null : { asks: mockCancelAnswer, message: mockCancelMessage };
   },
 }));
 
@@ -291,11 +292,33 @@ describe('BookingDetailContent reschedule feedback (found 2026-11-04)', () => {
 
 describe('BookingDetailContent: "Who cancelled?" inside the cancellation notice (web R1125-F4)', () => {
   const WHO = 'Who cancelled?';
+  const DEPOSIT_ONLY =
+    'This is inside the cancellation notice. If the client cancelled, their deposit is kept under your cancellation policy. If you cancelled, the deposit is refunded in full.';
   beforeEach(() => {
     mockVisitRows = [visitRow('bk_brow', '10:45', '11:00', 'Booked', 'Brow Wax')];
     // A failed call: the loaded detail's `cancel_asks_who` decides, as in the cases below.
     mockCancelAnswer = null;
+    mockCancelMessage = null;
     mockCancelQuestionIds.length = 0;
+  });
+
+  it('a late deposit with no card: the server words, which do not mention a card', async () => {
+    mockCancelAnswer = true;
+    mockCancelMessage = DEPOSIT_ONLY;
+    const onStatusChange = await renderDetail();
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    expect(screen.getByText(DEPOSIT_ONLY)).toBeTruthy();
+    expect(screen.queryByText(/card is released/)).toBeNull();
+    await press('We did');
+    expect(onStatusChange).toHaveBeenCalledWith('Cancelled', { cancelledBy: 'business' });
+  });
+
+  it('a failed call uses the detail words', async () => {
+    await renderDetail(jest.fn(), { cancel_asks_who: true, cancel_question_message: DEPOSIT_ONLY });
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    expect(screen.getByText(DEPOSIT_ONLY)).toBeTruthy();
   });
 
   it('asks when the server says so at the moment of the cancel, even though the loaded detail said no', async () => {
@@ -356,7 +379,7 @@ describe('BookingDetailContent: "Who cancelled?" inside the cancellation notice 
     await press('Cancel booking');
     await press('Tap to confirm');
     expect(screen.getByText(WHO)).toBeTruthy();
-    expect(screen.getByText(/any deposit they paid is refunded in full/)).toBeTruthy();
+    expect(screen.getByText(/the client's card is released\./)).toBeTruthy();
     expect(onStatusChange).not.toHaveBeenCalled();
     await press('We did');
     expect(onStatusChange).toHaveBeenCalledWith('Cancelled', { cancelledBy: 'business' });

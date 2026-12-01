@@ -938,6 +938,7 @@ export function BookingDetailContent({
   const whoCancelled = useCancelWithWhoQuestion({
     bookingId: booking.id,
     cancelAsksWhoFallback: booking.cancel_asks_who === true,
+    messageFallback: booking.cancel_question_message ?? null,
     visitRows: visit ? (groupVisitQuery.data ?? []) : null,
     onStatusChange,
   });
@@ -1549,6 +1550,7 @@ export function BookingDetailContent({
               ) : null}
               {whoCancelled.asking ? (
                 <WhoCancelledChoice
+                  message={whoCancelled.message}
                   loading={actionLoading}
                   onChoose={whoCancelled.choose}
                   onBack={whoCancelled.dismiss}

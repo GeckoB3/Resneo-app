@@ -11,9 +11,9 @@ import { fetchCancelAsksWho } from '@/lib/queries/useCancelQuestion';
 beforeEach(() => mockApiFetch.mockReset());
 
 describe('fetchCancelAsksWho', () => {
-  it('posts the booking ids with the Bearer token, and is true when the answer lists one', async () => {
-    mockApiFetch.mockResolvedValue({ ask_booking_ids: ['b2'] });
-    await expect(fetchCancelAsksWho('tok', ['b1', 'b2', 'b1'])).resolves.toBe(true);
+  it('posts the booking ids with the Bearer token, and asks with the server words when the answer lists one', async () => {
+    mockApiFetch.mockResolvedValue({ ask_booking_ids: ['b2'], message: 'Deposit words.' });
+    await expect(fetchCancelAsksWho('tok', ['b1', 'b2', 'b1'])).resolves.toEqual({ asks: true, message: 'Deposit words.' });
     expect(mockApiFetch).toHaveBeenCalledWith('/api/venue/bookings/cancel-question', {
       accessToken: 'tok',
       method: 'POST',
@@ -22,8 +22,11 @@ describe('fetchCancelAsksWho', () => {
   });
 
   it('is false when the answer lists none', async () => {
-    mockApiFetch.mockResolvedValue({ ask_booking_ids: [] });
-    await expect(fetchCancelAsksWho('tok', ['b1'])).resolves.toBe(false);
+    mockApiFetch.mockResolvedValue({ ask_booking_ids: [], message: null });
+    await expect(fetchCancelAsksWho('tok', ['b1'])).resolves.toEqual({ asks: false, message: null });
+    // An older server sends no words: ask with none, and the screen uses its own.
+    mockApiFetch.mockResolvedValue({ ask_booking_ids: ['b1'] });
+    await expect(fetchCancelAsksWho('tok', ['b1'])).resolves.toEqual({ asks: true, message: null });
   });
 
   it('is null when the call fails, or answers in another shape, or there is no token', async () => {

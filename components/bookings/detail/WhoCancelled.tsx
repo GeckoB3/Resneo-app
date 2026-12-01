@@ -1,7 +1,7 @@
 /**
  * "Who cancelled?" on a staff cancel inside the cancellation notice (web R1125-F4, owner 1 Dec
  * 2026). At the moment of the cancel the app asks the server whether any of the bookings being
- * cancelled would keep a card hold for a late-cancellation fee
+ * cancelled would keep a card hold for a late-cancellation fee, or a deposit paid online
  * (`POST /api/venue/bookings/cancel-question`); when the call fails, the booking detail's
  * `cancel_asks_who` decides. When it asks, "The client" keeps the fee chargeable and "We did"
  * releases the card and refunds a deposit paid online in full; the answer rides on the cancel as
@@ -41,25 +41,27 @@ type OnStatusChange = (
 export function useCancelWithWhoQuestion(input: {
   bookingId: string;
   cancelAsksWhoFallback: boolean;
+  /** The booking detail's words, used when the question route sent none. */
+  messageFallback?: string | null;
   visitRows: readonly { id: string; status?: string | null }[] | null;
   onStatusChange: OnStatusChange;
 }) {
-  const [asking, setAsking] = useState<{ scope: CancelScope | null } | null>(null);
+  const [asking, setAsking] = useState<{ scope: CancelScope | null; message: string } | null>(null);
   const cancelAsksWho = useCancelAsksWho();
   const checkInFlight = useRef(false);
 
   const sendCancel = async (scope: CancelScope | null) => {
     if (checkInFlight.current) return;
     checkInFlight.current = true;
-    let asks: boolean | null;
+    let answer: Awaited<ReturnType<typeof cancelAsksWho>>;
     try {
-      asks = await cancelAsksWho(cancelQuestionBookingIds(input.bookingId, scope, input.visitRows));
+      answer = await cancelAsksWho(cancelQuestionBookingIds(input.bookingId, scope, input.visitRows));
     } finally {
       checkInFlight.current = false;
     }
-    if (asks ?? input.cancelAsksWhoFallback) {
+    if (answer ? answer.asks : input.cancelAsksWhoFallback) {
       hapticWarning();
-      setAsking({ scope });
+      setAsking({ scope, message: answer?.message ?? input.messageFallback ?? WHO_CANCELLED_MESSAGE });
       return;
     }
     track(ANALYTICS_EVENTS.bookingStatusChanged, { to: 'Cancelled' });
@@ -78,15 +80,18 @@ export function useCancelWithWhoQuestion(input: {
     });
   };
 
-  return { asking: asking !== null, sendCancel, choose, dismiss: () => setAsking(null) };
+  return { asking: asking !== null, message: asking?.message ?? WHO_CANCELLED_MESSAGE, sendCancel, choose, dismiss: () => setAsking(null) };
 }
 
 /** The question, inline under the booking's actions like the visit's scope choice. */
 export function WhoCancelledChoice({
+  message,
   loading,
   onChoose,
   onBack,
 }: {
+  /** The server's words for what applies. */
+  message: string;
   loading?: boolean;
   onChoose: (cancelledBy: CancelledBy) => void;
   onBack: () => void;
@@ -94,7 +99,7 @@ export function WhoCancelledChoice({
   return (
     <View style={styles.choice} testID="cancel-who-choice">
       <Text variant="label">{WHO_CANCELLED_TITLE}</Text>
-      <Text variant="bodySmall">{WHO_CANCELLED_MESSAGE}</Text>
+      <Text variant="bodySmall">{message}</Text>
       <View style={styles.grid}>
         <View style={styles.cell}>
           <Button

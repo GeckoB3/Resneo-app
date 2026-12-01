@@ -17,17 +17,21 @@ export type CancelScope = 'service' | 'part';
 
 /**
  * Who cancelled, as staff answered "Who cancelled?" (web R1125-F4, owner 1 Dec 2026). Asked only
- * when the booking detail says `cancel_asks_who`: a cancel past the deadline that would keep the
- * card hold. `client` keeps the fee chargeable (it appears in Fees to charge); `business` releases
+ * when the server says so: a cancel past the deadline that would keep the card hold or a deposit
+ * paid online. `client` keeps the fee chargeable (it appears in Fees to charge); `business` releases
  * the card and refunds a deposit the client paid online in full. Not sent, the server does as
  * before.
  */
 export type CancelledBy = 'client' | 'business';
 
-/** The question's words (web `WHO_CANCELLED_COPY`). */
+/**
+ * The question's words (web `WHO_CANCELLED_COPY`). The body comes from the server, fitted to what
+ * applies (card, deposit or both); this one is shown only when neither the question route nor the
+ * booking detail sent one (the card case, as older servers meant).
+ */
 export const WHO_CANCELLED_TITLE = 'Who cancelled?';
 export const WHO_CANCELLED_MESSAGE =
-  "This is inside the cancellation notice. If the client cancelled, the late-cancellation fee can still be charged. If you cancelled, the client's card is released and any deposit they paid is refunded in full.";
+  "This is inside the cancellation notice. If the client cancelled, the late-cancellation fee can still be charged. If you cancelled, the client's card is released.";
 export const WHO_CANCELLED_CLIENT_LABEL = 'The client';
 export const WHO_CANCELLED_BUSINESS_LABEL = 'We did';
 export const WHO_CANCELLED_BACK_LABEL = 'Go back';
