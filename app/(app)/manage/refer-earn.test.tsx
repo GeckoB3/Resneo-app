@@ -132,7 +132,7 @@ describe('Refer & Earn — data state', () => {
     expect(screen.getByText('Share your link')).toBeTruthy();
     expect(screen.getByText('They sign up')).toBeTruthy();
     expect(screen.getByText('You both earn')).toBeTruthy();
-    expect(screen.getByText(/one month of subscription credit/)).toBeTruthy();
+    expect(screen.getByText(/a credit of one month of the cheaper plan/)).toBeTruthy();
 
     // Referral rows + status pills + void reason.
     expect(screen.getByText('Acme Clinic')).toBeTruthy();
