@@ -65,7 +65,7 @@ export function PlanChangeSection({
 
   // Skip proration previews entirely under the reader-app posture — we never
   // offer the in-app change there, so there is no estimate to show or fetch.
-  const previews = useAppointmentsPlanPreviews(otherTiers, !blocked && !manageOnWeb);
+  const { previews, refusals } = useAppointmentsPlanPreviews(otherTiers, !blocked && !manageOnWeb);
 
   // Reader-app posture (native app-store builds): no in-app plan changes. Show a
   // single link to the web dashboard, where upgrades/downgrades and new
@@ -138,6 +138,8 @@ export function PlanChangeSection({
           const details = APPOINTMENTS_PLAN_DETAILS[tier];
           const isUpgrade = APPOINTMENTS_TIER_ORDER[tier] > APPOINTMENTS_TIER_ORDER[currentTier];
           const preview = blocked ? null : previews[tier];
+          // The server refuses this plan with a reason (too many calendars for a smaller plan).
+          const refusal = blocked ? undefined : refusals[tier];
 
           return (
             <View key={tier} style={[styles.tierCard, { borderColor: colors.border }]}>
@@ -150,6 +152,13 @@ export function PlanChangeSection({
               <Text variant="caption" tone="secondary">
                 {details.calendars} · {details.team} · {details.sms}
               </Text>
+              {refusal ? (
+                <View style={[styles.notice, { backgroundColor: colors.warningSurface }]}>
+                  <Text variant="bodySmall" color={colors.warning}>
+                    {refusal}
+                  </Text>
+                </View>
+              ) : null}
               <View style={[styles.previewBox, { backgroundColor: colors.surface }]}>
                 <Text variant="caption" tone="secondary">
                   {preview ? (
@@ -170,7 +179,7 @@ export function PlanChangeSection({
                         .
                       </>
                     )
-                  ) : blocked ? (
+                  ) : blocked || refusal ? (
                     'Billing adjustment unavailable until this plan can be selected.'
                   ) : (
                     'Checking the estimated billing adjustment…'
@@ -182,7 +191,7 @@ export function PlanChangeSection({
                 variant={isUpgrade ? 'primary' : 'secondary'}
                 size="sm"
                 fullWidth
-                disabled={blocked || changeMutation.isPending}
+                disabled={blocked || Boolean(refusal) || changeMutation.isPending}
                 onPress={() => {
                   setErrorMsg(null);
                   setSelectedTier(tier);
