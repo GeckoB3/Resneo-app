@@ -11,7 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
-import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { importErrorCode, importErrorMessage, useImportApi } from '@/lib/import/api';
 import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
 import type { ImportFile, KindDetection, ReshapePreview } from '@/lib/import/types';
 import {
@@ -96,8 +96,17 @@ function UploadStep({ sessionId }: { sessionId: string }) {
           setReshapeFailed((prev) => ({ ...prev, [fileId]: j.message ?? 'We could not reorganise this file.' }));
         }
         await load();
-      } catch {
-        setReshapeFailed((prev) => ({ ...prev, [fileId]: 'We could not reorganise this file. Please try again.' }));
+      } catch (e) {
+        // A business that has used its reorganising for the hour is told so (web SEC-6), and the file,
+        // now marked failed on the server, stops showing as in progress.
+        const limited = importErrorCode(e) === 'RATE_LIMITED';
+        setReshapeFailed((prev) => ({
+          ...prev,
+          [fileId]: limited
+            ? importErrorMessage(e, 'We could not reorganise this file. Please try again.')
+            : 'We could not reorganise this file. Please try again.',
+        }));
+        if (limited) await load();
       } finally {
         setReshaping((prev) => {
           const next = new Set(prev);

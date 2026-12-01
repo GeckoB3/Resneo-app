@@ -159,4 +159,18 @@ describe('Upload step', () => {
     await press(screen.getByText('Undo (use the original)'));
     expect(mockApi.undoReshape).toHaveBeenCalledWith('s1', 'f1');
   });
+
+  it('says why when the business has used its reorganising for the hour, and stops showing it as in progress (SEC-6)', async () => {
+    const { ApiError } = jest.requireActual('@/lib/api/client');
+    const said = 'You have reorganised a lot of files in the last hour. You can still map this file as it is, or upload it again later.';
+    mockFiles = [file({ file_type: 'bookings', reshape_status: 'pending' })];
+    mockApi.reshapeFile.mockImplementation(async () => {
+      mockFiles = [file({ file_type: 'bookings', reshape_status: 'failed' })];
+      throw new ApiError(said, 429, { error: said, message: said, code: 'RATE_LIMITED', status: 'failed', ok: false });
+    });
+    await render(<UploadStepScreen />);
+    expect(mockApi.reshapeFile).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(said)).toBeTruthy();
+    expect(mockApi.getSession).toHaveBeenCalledTimes(2);
+  });
 });
