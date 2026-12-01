@@ -65,10 +65,10 @@ function clampInt(text: string, min: number, max: number, fallback: number): num
  * `useUpdateFeatureFlags({ compliance_records_enabled, compliance })`. Admin-only.
  *
  * General offers what the web General panel offers and nothing the server ignores (2026-11-07):
- * the link channel, reminder cadence and link expiry. The stored `default_capture_method`,
- * `lock_period_hours` and `incomplete_behaviour` are read by no server code (a new requirement's
- * lead time comes from the request, never this default), so their controls were removed; a save
- * sends their stored values back unchanged.
+ * the link channel, reminder cadence and link expiry. The stored `lock_period_hours` is read by no
+ * server code (a new requirement's lead time comes from the request, never this default), so its
+ * control was removed; a save sends its stored value back unchanged. `default_capture_method` and
+ * `incomplete_behaviour` were retired from the config (WEAK-16, WEAK-17); the server drops them.
  */
 export default function ComplianceSettingsScreen() {
   const toast = useToast();

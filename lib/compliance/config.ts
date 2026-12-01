@@ -13,23 +13,14 @@ import { z } from 'zod';
  * to 0 (no reminder) to match the web.
  */
 
-export const COMPLIANCE_DEFAULT_CAPTURE_METHODS = ['staff_in_venue', 'client_online', 'both'] as const;
-export type ComplianceDefaultCaptureMethod = (typeof COMPLIANCE_DEFAULT_CAPTURE_METHODS)[number];
-
 export const COMPLIANCE_FORM_LINK_CHANNELS = ['email', 'sms'] as const;
 export type ComplianceFormLinkChannel = (typeof COMPLIANCE_FORM_LINK_CHANNELS)[number];
-
-/** v1 only supports `warn_only`; `block_check_in` is deferred to v2. */
-export const COMPLIANCE_INCOMPLETE_BEHAVIOURS = ['warn_only'] as const;
-export type ComplianceIncompleteBehaviour = (typeof COMPLIANCE_INCOMPLETE_BEHAVIOURS)[number];
 
 /** Platform default form-link expiry when neither type nor venue overrides it. */
 export const COMPLIANCE_PLATFORM_DEFAULT_LINK_EXPIRY_DAYS = 14;
 
 export const complianceConfigSchema = z
   .object({
-    /** Default capture method pre-selected when creating a new type. */
-    default_capture_method: z.enum(COMPLIANCE_DEFAULT_CAPTURE_METHODS).default('both'),
     /** Default channel for sending form links. */
     default_form_link_channel: z.enum(COMPLIANCE_FORM_LINK_CHANNELS).default('email'),
     /** Days before a record's expiry to remind the client (0 = no reminder). */
@@ -43,9 +34,9 @@ export const complianceConfigSchema = z
       .min(1)
       .max(90)
       .default(COMPLIANCE_PLATFORM_DEFAULT_LINK_EXPIRY_DAYS),
-    /** Behaviour when a client arrives with an incomplete required form. */
-    incomplete_behaviour: z.enum(COMPLIANCE_INCOMPLETE_BEHAVIOURS).default('warn_only'),
   })
+  // `.strip()` also drops the retired `default_capture_method` and `incomplete_behaviour` (WEAK-16,
+  // WEAK-17, 2 Dec 2026): nothing read them, so a stored copy goes on the venue's next save.
   .strip();
 
 export type ComplianceConfig = z.infer<typeof complianceConfigSchema>;
