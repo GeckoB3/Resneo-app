@@ -1154,8 +1154,11 @@ export function ConfirmStep({
     );
   }
 
+  // Create booking is pinned under the scrolling summary: on a long review it sat below the fold.
   return (
+    <View style={styles.flex}>
     <ScrollView
+      testID="review-scroll"
       style={styles.flex}
       contentContainerStyle={styles.scrollContainer}
       showsVerticalScrollIndicator={false}>
@@ -1357,18 +1360,20 @@ export function ConfirmStep({
         </View>
       ) : null}
 
-      {submitError ? (
-        <Text variant="bodySmall" tone="danger">
-          {submitError}
-        </Text>
-      ) : null}
-
-      <Button
-        label={isMultiService ? 'Create visit' : 'Create booking'}
-        fullWidth
-        loading={createBooking.isPending || createMultiService.isPending || checkingCreate}
-        onPress={() => handleConfirm()}
-      />
+    </ScrollView>
+      <View style={[styles.createFooter, { borderTopColor: colors.border, backgroundColor: colors.background }]}>
+        {submitError ? (
+          <Text variant="bodySmall" tone="danger">
+            {submitError}
+          </Text>
+        ) : null}
+        <Button
+          label={isMultiService ? 'Create visit' : 'Create booking'}
+          fullWidth
+          loading={createBooking.isPending || createMultiService.isPending || checkingCreate}
+          onPress={() => handleConfirm()}
+        />
+      </View>
       <StaffAddCardSheet
         open={addCardOpen}
         onClose={() => setAddCardOpen(false)}
@@ -1382,7 +1387,7 @@ export function ConfirmStep({
         businessName={bookedAtBusiness}
         onSaved={cardLookup.refresh}
       />
-    </ScrollView>
+    </View>
   );
 }
 
@@ -1414,6 +1419,11 @@ const styles = StyleSheet.create({
   scrollContainer: {
     gap: spacing.md,
     paddingBottom: spacing.xl,
+  },
+  createFooter: {
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   confirmationContainer: {
     gap: spacing.lg,

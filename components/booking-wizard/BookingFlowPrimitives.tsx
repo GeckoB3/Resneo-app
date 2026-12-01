@@ -490,8 +490,11 @@ export function BookingFlowConfirm({
     );
   }
 
+  // Create booking is pinned under the scrolling summary: on a long review it sat below the fold.
   return (
+    <View style={styles.flex}>
     <ScrollView
+      testID="review-scroll"
       style={styles.flex}
       contentContainerStyle={styles.scroll}
       showsVerticalScrollIndicator={false}>
@@ -600,25 +603,28 @@ export function BookingFlowConfirm({
         </View>
       ) : null}
 
-      {submitError ? (
-        <Text variant="bodySmall" tone="danger">
-          {submitError}
-        </Text>
-      ) : null}
-
-      <Button
-        label="Create booking"
-        fullWidth
-        loading={createBooking.isPending}
-        onPress={submit}
-      />
     </ScrollView>
+      <View style={[styles.createFooter, { borderTopColor: colors.border, backgroundColor: colors.background }]}>
+        {submitError ? (
+          <Text variant="bodySmall" tone="danger">
+            {submitError}
+          </Text>
+        ) : null}
+        <Button
+          label="Create booking"
+          fullWidth
+          loading={createBooking.isPending}
+          onPress={submit}
+        />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   scroll: { gap: spacing.lg, paddingBottom: spacing.xl },
+  createFooter: { gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
   headingWrap: { gap: spacing.xs },
   row: {
     flexDirection: 'row',
