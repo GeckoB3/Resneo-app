@@ -4,7 +4,7 @@
  */
 import { formatBookingDate } from '@/lib/booking/booking-format';
 import type { BookingQuote } from '@/lib/booking/booking-quote';
-import { groupChargeNowPence, groupReviewLines, visitSegmentAddonLine } from '@/lib/booking/review-lines';
+import { groupChargeNowPence, groupPersonTimes, groupReviewLines, visitSegmentAddonLine } from '@/lib/booking/review-lines';
 
 function quote(over: Partial<BookingQuote['deposit']> = {}, addonsPence = 1500): BookingQuote {
   return {
@@ -98,5 +98,12 @@ describe('groupChargeNowPence', () => {
 
   it('is nothing for a walk-in, which has no charge choice', () => {
     expect(groupChargeNowPence({ offeredPence: 1500, requireDeposit: true, showChargeCheckbox: false, quote: null })).toBe(0);
+  });
+});
+
+describe('groupPersonTimes', () => {
+  it("says each person's start and end in the app's 12-hour form, not 24-hour", () => {
+    expect(groupPersonTimes('09:30:00', 30)).toBe('9:30am – 10:00am');
+    expect(groupPersonTimes('13:45', 45)).toBe('1:45pm – 2:30pm');
   });
 });

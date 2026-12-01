@@ -33,8 +33,7 @@ import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 import { ApiError } from '@/lib/api/client';
-import { addMinutesToTime } from '@/lib/booking/booking-format';
-import { groupChargeNowPence, groupReviewLines } from '@/lib/booking/review-lines';
+import { groupChargeNowPence, groupPersonTimes, groupReviewLines } from '@/lib/booking/review-lines';
 import type { ServicesLayout } from '@/lib/booking/service-categories';
 import {
   multiServiceSegmentCharge,
@@ -720,9 +719,7 @@ export function GroupBookingFlow({
                   <View style={styles.personMain}>
                     <Text variant="bodyMedium">{p.label}</Text>
                     <Text variant="caption" tone="muted">
-                      {p.serviceName} · {p.practitionerName} · {p.bookingTime.slice(0, 5)}
-                      {'–'}
-                      {addMinutesToTime(p.bookingTime, p.durationMinutes)}
+                      {p.serviceName} · {p.practitionerName} · {groupPersonTimes(p.bookingTime, p.durationMinutes)}
                       {` · ${p.durationMinutes} min`}
                       {p.pricePence != null ? ` · ${formatPence(p.pricePence)}` : ''}
                     </Text>

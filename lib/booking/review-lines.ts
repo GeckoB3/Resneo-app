@@ -3,7 +3,7 @@
  * they read like a single booking's Review (web live round 27 Nov 2026).
  */
 
-import { formatBookingDate, formatBookingTime } from '@/lib/booking/booking-format';
+import { addMinutesToTime, formatBookingDate, formatBookingTime, formatTimeRange } from '@/lib/booking/booking-format';
 import type { BookingQuote } from '@/lib/booking/booking-quote';
 
 /**
@@ -41,6 +41,14 @@ export function groupReviewLines(people: readonly { bookingDate: string; booking
       oneDay ? formatBookingTime(p.bookingTime) : `${shortDay(p.bookingDate)}, ${formatBookingTime(p.bookingTime)}`,
     ),
   };
+}
+
+/**
+ * A person's start and end on the group's list of people, in the "9:30am – 10:00am" form the
+ * Review and the rest of the app use (release checklist, 27 Nov 2026: it read "09:30–10:00").
+ */
+export function groupPersonTimes(bookingTime: string, durationMinutes: number): string {
+  return formatTimeRange(bookingTime, addMinutesToTime(bookingTime, durationMinutes));
 }
 
 /** "Mon 7 Dec" from a YYYY-MM-DD string. */
