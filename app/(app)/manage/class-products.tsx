@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import {
@@ -53,6 +53,14 @@ import type {
 
 type Tab = 'credits' | 'courses' | 'memberships';
 
+/**
+ * AUTH-7: adding, changing or removing a product is for admins (the routes refuse everyone
+ * else), so the rest of the team sees the products without those buttons. Same as the web.
+ */
+const CanManageProductsContext = createContext(true);
+const CLASS_PRODUCTS_ADMIN_ONLY_NOTE =
+  'Only an admin can add or change class packs, courses and memberships. You can still see them here.';
+
 /** Active/Archived pill. */
 function ActiveBadge({ active }: { active: boolean }) {
   return active ? (
@@ -92,6 +100,8 @@ function ProductActions({
   extra?: React.ReactNode;
 }) {
   const { colors } = useTheme();
+  const canManage = useContext(CanManageProductsContext);
+  if (!canManage) return extra ? <View style={styles.actionsRow}>{extra}</View> : null;
   return (
     <View style={styles.actionsRow}>
       <Button label="Edit" variant="secondary" size="sm" onPress={onEdit} />
@@ -290,6 +300,7 @@ export default function ClassProductsScreen() {
     (tab === 'memberships' && membershipsQuery.isError);
 
   return (
+    <CanManageProductsContext.Provider value={isAdmin}>
     <Screen scroll={false} padded={false}>
       <Stack.Screen options={{ headerShown: true, title: 'Class products' }} />
 
@@ -331,21 +342,27 @@ export default function ClassProductsScreen() {
           }}
         />
 
-        <Button
-          label={
-            tab === 'credits'
-              ? 'New credit pack'
-              : tab === 'courses'
-                ? 'New course'
-                : 'New membership'
-          }
-          fullWidth
-          onPress={() => {
-            if (tab === 'credits') setCreditTarget({ mode: 'create' });
-            else if (tab === 'courses') setCourseTarget({ mode: 'create' });
-            else setMembershipTarget({ mode: 'create' });
-          }}
-        />
+        {isAdmin ? (
+          <Button
+            label={
+              tab === 'credits'
+                ? 'New credit pack'
+                : tab === 'courses'
+                  ? 'New course'
+                  : 'New membership'
+            }
+            fullWidth
+            onPress={() => {
+              if (tab === 'credits') setCreditTarget({ mode: 'create' });
+              else if (tab === 'courses') setCourseTarget({ mode: 'create' });
+              else setMembershipTarget({ mode: 'create' });
+            }}
+          />
+        ) : (
+          <Text variant="caption" tone="muted">
+            {CLASS_PRODUCTS_ADMIN_ONLY_NOTE}
+          </Text>
+        )}
 
         {(tab === 'credits' && credits.length > 0) ||
         (tab === 'courses' && courses.length > 0) ||
@@ -396,11 +413,6 @@ export default function ClassProductsScreen() {
           />
         )}
 
-        {!isAdmin ? (
-          <Text variant="caption" tone="muted">
-            Archiving and deleting products, and cancelling enrollments, is admin-only.
-          </Text>
-        ) : null}
         <View style={styles.spacer} />
       </ScrollView>
 
@@ -452,6 +464,7 @@ export default function ClassProductsScreen() {
         </View>
       </Sheet>
     </Screen>
+    </CanManageProductsContext.Provider>
   );
 }
 
