@@ -83,7 +83,7 @@ function formatCheckedIn(iso: string | null | undefined): string | null {
  * NOT select `checked_in_at`).
  *
  * Staff can Check in / No-show each attendee and Check in all via the dedicated
- * attendee routes. Those are gated by the class-commerce plan flag, so a 403 is
+ * attendee routes. The roster says whether attendance can be taken here; a 403 is
  * caught and surfaced as a clear, non-fatal note rather than crashing. Tapping
  * an attendee still opens the existing booking detail sheet for confirm / start
  * / cancel over the shared Bearer booking routes.
@@ -124,6 +124,9 @@ export function ClassRosterView({
   const [pendingBookingId, setPendingBookingId] = useState<string | null>(null);
 
   const attendees = useMemo(() => query.data?.attendees ?? [], [query.data]);
+  // The server says up front whether attendance can be taken here (web SVC-F15); a 403 on a tap
+  // still locks the actions for an older server that does not say.
+  const attendanceLocked = commerceLocked || query.data?.can_manage_attendance === false;
 
   /** Translate a thrown error into a toast; latch the commerce lock on 403. */
   const handleAttendanceError = useCallback(
@@ -137,7 +140,7 @@ export function ClassRosterView({
       }
       if (e instanceof ApiError && e.status === 403) {
         setCommerceLocked(true);
-        toast.error('Class check-in is not included in this plan. Manage it on the web dashboard.');
+        toast.error(e.message);
         return;
       }
       toast.error(e instanceof ApiError ? e.message : fallback);
@@ -256,7 +259,7 @@ export function ClassRosterView({
 
   // "Check in all" is useful only when at least one active guest is not yet in.
   // Canonical status is 'No-Show' (web D9 fixed the roster's 'No Show' string).
-  const anyCheckable = !commerceLocked && activeAttendees.some(
+  const anyCheckable = !attendanceLocked && activeAttendees.some(
     (row) => row.status !== 'No-Show' && !row.checked_in_at,
   );
 
@@ -369,8 +372,8 @@ export function ClassRosterView({
               const isCheckedIn = !!row.checked_in_at;
               const rowBusy = pendingBookingId === row.booking_id;
               // Attendance buttons only when the action is meaningful and the
-              // commerce gate hasn't 403'd.
-              const showActions = !commerceLocked && !isCancelled;
+              // attendance is not locked.
+              const showActions = !attendanceLocked && !isCancelled;
               return (
                 <Card
                   key={row.booking_id}
@@ -446,8 +449,8 @@ export function ClassRosterView({
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}>
             <Text variant="caption" tone="secondary">
-              {commerceLocked
-                ? 'Class check-in is not included in this plan. Manage attendance on the web dashboard. Tap an attendee to update their booking (confirm, start or cancel).'
+              {attendanceLocked
+                ? 'Attendance cannot be taken for classes at this business. Tap an attendee to update their booking (confirm, start or cancel).'
                 : isAdmin
                   ? 'Tap an attendee to update their booking (confirm, start or cancel). Use the ✕ in the header to cancel the whole session and notify clients.'
                   : 'Tap an attendee to update their booking (confirm, start or cancel).'}

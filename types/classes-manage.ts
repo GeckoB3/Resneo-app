@@ -249,4 +249,9 @@ export interface ClassAttendee {
 export interface ClassAttendeesResponse extends ContactsHiddenFlag {
   class_instance_id: string;
   attendees: ClassAttendee[];
+  /**
+   * Whether this business can take attendance at classes (web SVC-F15: an appointments plan that
+   * runs classes, with or without class packs). Absent from older servers.
+   */
+  can_manage_attendance?: boolean;
 }
