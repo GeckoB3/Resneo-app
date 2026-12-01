@@ -145,3 +145,28 @@ describe('BookingRow party size', () => {
     expect(screen.queryByText(/person|guest/)).toBeNull();
   });
 });
+
+describe('BookingRow deposit pill on a cancelled booking (release checklist, 27 Nov 2026)', () => {
+  it('shows no "Deposit due" and no pending amount on a cancelled row: nothing is owed', async () => {
+    await render(
+      <BookingRow
+        booking={bk({ id: 'x', status: 'Cancelled', deposit_status: 'Pending', deposit_amount_pence: 1500 })}
+        isAppointment
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.queryByText('Deposit due')).toBeNull();
+    expect(screen.queryByText(`${formatPence(1500)!} · Pending`)).toBeNull();
+  });
+
+  it('shows no "Deposit due" on a no-show row either', async () => {
+    await render(
+      <BookingRow
+        booking={bk({ id: 'y', status: 'No-Show', deposit_status: 'Pending', deposit_amount_pence: 1500 })}
+        isAppointment
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.queryByText('Deposit due')).toBeNull();
+  });
+});

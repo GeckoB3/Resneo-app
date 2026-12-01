@@ -47,6 +47,8 @@ const CONFIRMED_VISUAL = bookingStatusVisualForKey('Confirmed');
 
 /** Deposit values that aren't worth surfacing in a list row. */
 const HIDDEN_DEPOSIT = new Set(['N/A', 'Not Required', 'None', '']);
+/** No deposit is owed on these, whatever the stale deposit columns say. */
+const OFF_BOOKING_STATUSES = new Set(['Cancelled', 'No-Show']);
 
 function formatTime(time: string | null): string {
   if (!time) {
@@ -99,8 +101,16 @@ function BookingRowBase({
   // A card-hold booking says its card state in words (card-on-file plan §6.1) instead of the raw
   // deposit status ("Pending", "Card Held", "Waived" meant nothing about the card).
   const cardPill = rowCardPill(booking);
+  // A cancelled or no-show booking keeps stale "Pending"/"Failed" deposit columns: no pill says
+  // money is owed on it (release checklist, 27 Nov 2026: "Deposit due" on cancelled rows).
+  const offBooking = OFF_BOOKING_STATUSES.has(booking.status ?? '');
+  const owingStateOnDeadRow =
+    (booking.deposit_status === 'Pending' || booking.deposit_status === 'Failed') && offBooking;
   const showDeposit =
-    !cardPill && booking.deposit_status && !HIDDEN_DEPOSIT.has(booking.deposit_status);
+    !cardPill &&
+    booking.deposit_status &&
+    !HIDDEN_DEPOSIT.has(booking.deposit_status) &&
+    !owingStateOnDeadRow;
   // Web parity: show the amount alongside the status on the pill when known
   // ("£20.00 · Paid"), falling back to the bare status when there's no figure.
   const depositAmount = formatPence(booking.deposit_amount_pence);
@@ -115,7 +125,7 @@ function BookingRowBase({
   const stripeColor = bookingStatusVisualForKey(bookingDisplayVisualKey(booking)).listStripeColor;
   // Supplement "Confirmed" pill when attendance is confirmed but lifecycle status isn't (web parity).
   const showConfirmedSupplement = showAttendanceConfirmedSupplementPill(booking);
-  const showDepositPending = !cardPill && showDepositPendingPill(booking);
+  const showDepositPending = !cardPill && showDepositPendingPill(booking) && !offBooking;
   // A failed deposit was invisible in the app: a booking whose payment bounced
   // looked identical to one with no deposit at all. Red, and louder than
   // "Deposit due" — the money is not merely outstanding, an attempt failed.
