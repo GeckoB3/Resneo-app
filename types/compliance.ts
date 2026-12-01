@@ -172,4 +172,16 @@ export interface GuestComplianceResponse {
   records: import('./booking-compliance').ComplianceRecordRow[];
   form_links: ComplianceFormLink[];
   audit_events: ComplianceAuditEvent[];
+  /** Forms the client's upcoming bookings still need (web CLI-F20). Absent from older servers. */
+  upcoming_needs?: UpcomingComplianceNeed[];
+}
+
+/** One form a client's upcoming bookings need, with the earliest booking that needs it. */
+export interface UpcomingComplianceNeed {
+  compliance_type_id: string;
+  compliance_type_name: string;
+  state: 'missing' | 'expired';
+  booking_id: string;
+  booking_date: string;
+  booking_time: string | null;
 }

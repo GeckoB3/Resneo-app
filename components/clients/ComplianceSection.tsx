@@ -24,7 +24,7 @@ import {
   complianceJoinedTypeName,
   type ComplianceRecordRow,
 } from '@/types/booking-compliance';
-import type { ComplianceAuditEvent } from '@/types/compliance';
+import type { ComplianceAuditEvent, UpcomingComplianceNeed } from '@/types/compliance';
 
 type ComplianceSectionProps = {
   guestId: string;
@@ -110,6 +110,19 @@ function AuditTrail({ events }: { events: ComplianceAuditEvent[] }) {
  * Capture / send-link are intentionally deferred — this surface is read-only.
  * The caller gates rendering on the `compliance_records_enabled` feature flag.
  */
+/** "Not on file. Needed for the booking on Fri 4 Dec at 10:00." */
+export function upcomingNeedLine(need: UpcomingComplianceNeed): string {
+  const [y, m, d] = need.booking_date.split('-').map(Number);
+  const day = new Date(Date.UTC(y!, (m ?? 1) - 1, d ?? 1)).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+  const time = need.booking_time ? ` at ${need.booking_time.slice(0, 5)}` : '';
+  return `${need.state === 'expired' ? 'Expired' : 'Not on file'}. Needed for the booking on ${day}${time}.`;
+}
+
 export function ComplianceSection({ guestId }: ComplianceSectionProps) {
   const { colors } = useTheme();
   const toast = useToast();
@@ -129,6 +142,8 @@ export function ComplianceSection({ guestId }: ComplianceSectionProps) {
   // A link that ran out of time is listed as 'expired' (web QA FD-8): say so, and
   // resending it sends the client a fresh one.
   const expiredLinks = (guestQuery.data?.form_links ?? []).filter((l) => l.status === 'expired');
+  // The forms the client's upcoming bookings still need, as the web's client record lists them (CLI-F20).
+  const upcomingNeeds = guestQuery.data?.upcoming_needs ?? [];
 
   function resend(id: string, sendVia: 'email' | 'sms') {
     setBusyLinkId(id);
@@ -194,6 +209,27 @@ export function ComplianceSection({ guestId }: ComplianceSectionProps) {
           </Text>
         ) : (
           <>
+            {upcomingNeeds.length > 0 ? (
+              <View style={styles.linksBlock} testID="compliance-upcoming-needs">
+                <Text variant="caption" tone="muted">
+                  Needed for upcoming bookings
+                </Text>
+                {upcomingNeeds.map((need) => (
+                  <View
+                    key={need.compliance_type_id}
+                    style={[styles.linkRow, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+                    <View style={styles.linkText}>
+                      <Text variant="bodySmall" numberOfLines={1}>
+                        {need.compliance_type_name}
+                      </Text>
+                      <Text variant="caption" tone="muted">
+                        {upcomingNeedLine(need)}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {pendingLinks.length > 0 ? (
               <View style={styles.linksBlock}>
                 <Text variant="caption" tone="muted">
