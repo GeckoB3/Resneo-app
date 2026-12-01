@@ -311,6 +311,11 @@ export interface BookingDetail extends ContactsHiddenFlag {
   /** Visit breakdown behind the balance above (§5.7); absent on older payloads. */
   visit_payment?: VisitPayment | null;
   /**
+   * A visit's services this person cannot see (Hidden other diaries, web QA BKG-B-F16). Above 0,
+   * every change to the whole visit is refused, so it is not offered. Absent from older servers.
+   */
+  visit_hidden_booking_count?: number;
+  /**
    * A visit across businesses waiting on its one pay link (web QA 2026-11-21 COLLECTIVE-PAY-13):
    * that link covers every business, and which parts are paid or still owed. The words come from
    * the server. Null otherwise; absent on older servers.

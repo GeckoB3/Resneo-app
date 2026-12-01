@@ -64,6 +64,9 @@ export const ROLES_COPY = {
   'err.DIARY_VIEW_ONLY': 'You can see this booking, but you can only change bookings on your own calendar.',
   // A2 and A2b: where a View only or Hidden person finds an action missing (§5.11, §7.3).
   'diary.booking': 'You can see this booking, but you can only change bookings on your own calendar.',
+  /** Hidden on a visit shared with a colleague (web `VISIT_PART_HIDDEN_NOTE`, QA BKG-B-F16). */
+  'diary.visitPartHidden':
+    'Part of this visit is with a colleague, so ask them or an admin to accept, confirm, move, mark arrived or cancel it. You can still start and complete your own service.',
   'diary.new': 'You can see this calendar, but you can only add bookings to your own calendar.',
   'diary.move': 'You can only move bookings onto your own calendar.',
   'diary.no_calendar.title': 'No calendar of your own',

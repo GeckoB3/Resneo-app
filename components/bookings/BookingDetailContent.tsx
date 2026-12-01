@@ -82,7 +82,11 @@ import {
   type CancelledBy,
   type CancelScope,
 } from '@/lib/booking/cancel-scope';
-import { isServiceLevelStatus, visitLifecycleStatus } from '@/lib/booking/visit-status';
+import {
+  isServiceLevelStatus,
+  statusChangeCascadesAcrossVisit,
+  visitLifecycleStatus,
+} from '@/lib/booking/visit-status';
 import { bookingStatusVisualForKey } from '@/lib/booking/booking-status-visual';
 import {
   guestVisitHistory,
@@ -472,16 +476,24 @@ export function BookingDetailContent({
   const diaryLocked =
     diary.restricted &&
     (!diary.allows(booking) || (Boolean(visit) && (groupVisitQuery.data ?? []).some((row) => !diary.allows(row))));
+  /**
+   * Hidden on a visit shared with a colleague (web QA BKG-B-F16): the colleague's services never
+   * reach this screen, so the check above cannot see them. The server says how many there are.
+   * This person's own Start and Complete stay; every change to the whole visit (Accept, Confirm,
+   * Arrived, Modify, Reschedule, Cancel, No-Show and their undos) is refused, so it is not offered.
+   */
+  const visitPartHidden = (booking.visit_hidden_booking_count ?? 0) > 0;
   /** Status, attendance, Modify and Reschedule, resend, deposit and payment: the link's grant and the diary both. */
   const canChange = policy.canEdit && !diaryLocked;
-  const canReschedule = !TERMINAL_STATUSES.has(booking.status) && canChange;
+  const canReschedule = !TERMINAL_STATUSES.has(booking.status) && canChange && !visitPartHidden;
 
   const actions = diaryLocked
     ? []
     : bookingDetailActions(headerStatus as BookingStatus, isTable).filter(
         (a) =>
-          (!visit && !visitPending) ||
-          (!isServiceLevelStatus(a.target) && !isServiceLevelStatus(headerStatus)),
+          ((!visit && !visitPending) ||
+            (!isServiceLevelStatus(a.target) && !isServiceLevelStatus(headerStatus))) &&
+          !(visitPartHidden && statusChangeCascadesAcrossVisit(headerStatus, a.target)),
       );
 
   // Booked length as the screen should read it: the visit's wall-clock span when
@@ -558,7 +570,8 @@ export function BookingDetailContent({
     !isTable &&
     isAppointmentBooking &&
     ['Pending', 'Booked', 'Confirmed', 'Seated'].includes(booking.status) &&
-    canChange;
+    canChange &&
+    !visitPartHidden;
   const complianceEnabled =
     featureFlags?.resolved?.compliance_records_enabled === true &&
     !!booking.guest &&
@@ -623,7 +636,7 @@ export function BookingDetailContent({
     (a) => a.kind === 'destructive' && (policy.canCancel || a.target !== 'Cancelled'),
   );
   /** Cancelling and permanently deleting: the link's full grant, and the diary. */
-  const canCancelBooking = policy.canCancel && !diaryLocked;
+  const canCancelBooking = policy.canCancel && !diaryLocked && !visitPartHidden;
   const timelineEvents = bookingTimelineEventsForDisplay(booking.events ?? []);
 
   // Hidden client contacts (roles plan §5.6): the server sends them as null, and
@@ -843,9 +856,10 @@ export function BookingDetailContent({
   // `Confirmed` booking also drops the toggle: the "Undo confirm" status revert
   // below already cancels the confirmation, so the duplicate "Unconfirm" goes.
   const showAttendanceConfirmToggle =
-    !diaryLocked && canShowStaffAttendanceToggle(booking, revertAction?.target);
+    !diaryLocked && !visitPartHidden && canShowStaffAttendanceToggle(booking, revertAction?.target);
   const showArrivedToggle =
     !diaryLocked &&
+    !visitPartHidden &&
     !isTable &&
     booking.source !== 'walk-in' &&
     booking.status !== 'Seated' &&
@@ -1078,6 +1092,22 @@ export function BookingDetailContent({
           />
           <Text variant="bodySmall" tone="secondary" style={styles.linkedNoteText}>
             {ROLES_COPY['diary.booking']}
+          </Text>
+        </View>
+      ) : visitPartHidden ? (
+        <View
+          testID="visit-part-hidden-note"
+          style={[
+            styles.linkedNote,
+            { backgroundColor: colors.surfaceRaised, borderColor: colors.border },
+          ]}>
+          <SymbolView
+            name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }}
+            tintColor={colors.textMuted}
+            size={14}
+          />
+          <Text variant="bodySmall" tone="secondary" style={styles.linkedNoteText}>
+            {ROLES_COPY['diary.visitPartHidden']}
           </Text>
         </View>
       ) : null}

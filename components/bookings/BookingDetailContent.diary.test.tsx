@@ -216,6 +216,28 @@ describe('for a Hidden person', () => {
   });
 });
 
+// Web QA BKG-B-F16: a Hidden person's own service on a visit shared with a colleague they cannot see.
+describe('a visit shared with a colleague the person cannot see', () => {
+  const HIDDEN_PART_NOTE =
+    'Part of this visit is with a colleague, so ask them or an admin to accept, confirm, move, mark arrived or cancel it. You can still start and complete your own service.';
+
+  it('says why, keeps Start, and offers no change to the whole visit', async () => {
+    await renderAs(HIDDEN_DIARIES, makeBooking({ calendar_id: 'cal_mine', visit_hidden_booking_count: 1 }));
+    expect(screen.getByText(HIDDEN_PART_NOTE)).toBeTruthy();
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(screen.getByText('Start')).toBeTruthy();
+    for (const label of ['Reschedule', 'Modify', 'Cancel booking', 'Arrived', 'Confirm']) {
+      expect({ label, shown: screen.queryByText(label) !== null }).toEqual({ label, shown: false });
+    }
+  });
+
+  it('shows nothing extra when every service is visible', async () => {
+    await renderAs(HIDDEN_DIARIES, makeBooking({ calendar_id: 'cal_mine', visit_hidden_booking_count: 0 }));
+    expect(screen.queryByText(HIDDEN_PART_NOTE)).toBeNull();
+    expectEditActions(true);
+  });
+});
+
 describe('everything stays as before', () => {
   it("on a View only person's own appointment", async () => {
     await renderAs(VIEW_ONLY, makeBooking({ calendar_id: 'cal_mine' }));
