@@ -40,10 +40,8 @@ import {
 import { hapticSelect, hapticSuccess, hapticWarning } from '@/lib/haptics';
 import {
   useCommunicationPolicies,
-  useNotificationSettings,
   usePreviewCommunication,
   useUpdateCommunicationPolicies,
-  useUpdateNotificationSettings,
 } from '@/lib/queries/useCommunications';
 import { useUpdateVenue } from '@/lib/queries/useVenueSettings';
 import {
@@ -65,7 +63,6 @@ import type {
   MessageChannel,
   PosMessageSwitches,
   PosMessageSwitchKey,
-  VenueNotificationSettings,
 } from '@/types/communications';
 
 /**
@@ -623,17 +620,14 @@ export default function CommunicationsScreen() {
   const toast = useToast();
   const policiesQuery = useCommunicationPolicies();
   const updatePolicies = useUpdateCommunicationPolicies();
-  const settingsQuery = useNotificationSettings();
-  const updateSettings = useUpdateNotificationSettings();
   const updateVenue = useUpdateVenue();
   const previewMutation = usePreviewCommunication();
 
   const [lane, setLane] = useState<LaneCommunicationPolicies | null>(null);
   // Checkout message switches (`communication_policies.pos`), saved with the lanes.
   const [posDraft, setPosDraft] = useState<PosMessageSwitches | null>(null);
-  const [staffDraft, setStaffDraft] = useState<VenueNotificationSettings | null>(null);
   // Owner "New booking alert" draft (venue-level, PATCH /api/venue). Seeded from
-  // the bootstrap on first load alongside lane/staffDraft.
+  // the bootstrap on first load alongside the lane draft.
   const [ownerAlertEnabled, setOwnerAlertEnabled] = useState(
     venue?.owner_booking_notification_enabled ?? false,
   );
@@ -652,7 +646,7 @@ export default function CommunicationsScreen() {
   // Seed local state once (fixes the render-path side-effect bug).
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    if (policiesQuery.data && settingsQuery.data && !seeded) {
+    if (policiesQuery.data && !seeded) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSeeded(true);
 
@@ -663,14 +657,13 @@ export default function CommunicationsScreen() {
       setLane(policiesQuery.data.appointments_other ?? {});
       setPosDraft(parsePosMessageSwitches(policiesQuery.data.pos));
 
-      setStaffDraft(settingsQuery.data);
       // Re-sync the owner-alert draft from the (now-loaded) bootstrap.
       setOwnerAlertEnabled(venue?.owner_booking_notification_enabled ?? false);
       setOwnerAlertEmail(venue?.owner_booking_notification_email ?? '');
       setReviewEnabled(venue?.review_request_enabled ?? false);
       setReviewLink(venue?.google_review_url ?? '');
     }
-  }, [policiesQuery.data, settingsQuery.data, seeded, venue]);
+  }, [policiesQuery.data, seeded, venue]);
 
   const defs = waitlistEnabled ? [...MESSAGE_DEFS, WAITLIST_DEF] : MESSAGE_DEFS;
 
@@ -732,14 +725,10 @@ export default function CommunicationsScreen() {
     !!posDraft &&
     !!policiesQuery.data &&
     !samePosMessageSwitches(posDraft, parsePosMessageSwitches(policiesQuery.data.pos));
-  const staffChanged =
-    !!staffDraft &&
-    !!settingsQuery.data &&
-    JSON.stringify(staffDraft) !== JSON.stringify(settingsQuery.data);
-  const hasChanges = laneChanged || posChanged || staffChanged || ownerAlertChanged || reviewChanged;
+  const hasChanges = laneChanged || posChanged || ownerAlertChanged || reviewChanged;
 
   async function handleSave() {
-    if (!lane || !staffDraft || !settingsQuery.data) return;
+    if (!lane) return;
     // Don't save an invalid owner-alert recipient (Save is also disabled below,
     // but guard here too in case it's invoked programmatically).
     if (ownerAlertEmailInvalid) {
@@ -759,15 +748,6 @@ export default function CommunicationsScreen() {
       const policiesPatch = buildCommunicationPoliciesPatch({ lane, laneChanged, pos: posDraft, posChanged });
       if (policiesPatch) {
         await updatePolicies.mutateAsync(policiesPatch);
-      }
-      if (staffChanged) {
-        const changes: Partial<VenueNotificationSettings> = {};
-        for (const key of Object.keys(staffDraft) as (keyof VenueNotificationSettings)[]) {
-          if (JSON.stringify(staffDraft[key]) !== JSON.stringify(settingsQuery.data[key])) {
-            (changes as Record<string, unknown>)[key] = staffDraft[key];
-          }
-        }
-        await updateSettings.mutateAsync(changes);
       }
       if (ownerAlertChanged || reviewChanged) {
         // One PATCH for both venue-level settings. Send only what changed, except
@@ -843,11 +823,11 @@ export default function CommunicationsScreen() {
   // Loading / error states
   // ---------------------------------------------------------------------------
   const header = <Stack.Screen options={{ headerShown: true, title: 'Communications' }} />;
-  const isLoading = policiesQuery.isLoading || settingsQuery.isLoading;
+  const isLoading = policiesQuery.isLoading;
 
-  // Show skeleton while queries are in flight OR while seeding state into lane/staffDraft
+  // Show skeleton while the query is in flight OR while seeding state into the lane draft
   // (the useEffect runs asynchronously on the next tick after query success).
-  if (isLoading || (!policiesQuery.isError && !settingsQuery.isError && (!lane || !staffDraft))) {
+  if (isLoading || (!policiesQuery.isError && !lane)) {
     return (
       <Screen padded={false}>
         {header}
@@ -856,8 +836,8 @@ export default function CommunicationsScreen() {
     );
   }
 
-  if (policiesQuery.isError || settingsQuery.isError) {
-    const err = policiesQuery.error ?? settingsQuery.error;
+  if (policiesQuery.isError) {
+    const err = policiesQuery.error;
     return (
       <Screen>
         {header}
@@ -865,21 +845,20 @@ export default function CommunicationsScreen() {
           message={err instanceof ApiError ? err.message : 'Could not load settings.'}
           onRetry={() => {
             void policiesQuery.refetch();
-            void settingsQuery.refetch();
           }}
         />
       </Screen>
     );
   }
 
-  // At this point lane and staffDraft are guaranteed non-null (seeded by useEffect).
-  if (!lane || !staffDraft) {
+  // At this point lane is guaranteed non-null (seeded by useEffect).
+  if (!lane) {
     // Unreachable in practice, but satisfies TypeScript narrowing.
     return null;
   }
 
   const isSaving =
-    updatePolicies.isPending || updateSettings.isPending || updateVenue.isPending;
+    updatePolicies.isPending || updateVenue.isPending;
 
   return (
     /* `bottomInset={false}`: this screen reserves the home-indicator strip
@@ -897,10 +876,9 @@ export default function CommunicationsScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={policiesQuery.isRefetching || settingsQuery.isRefetching}
+            refreshing={policiesQuery.isRefetching}
             onRefresh={() => {
               void policiesQuery.refetch();
-              void settingsQuery.refetch();
             }}
             tintColor={colors.brand}
           />

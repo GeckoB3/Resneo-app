@@ -44,12 +44,8 @@ const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
 
 // --- Communication hooks: return ready data so the screen renders past its
-//     loading skeleton (it gates on policiesQuery.data && settingsQuery.data). --
-const mockNotificationSettings = {
-  daily_schedule_enabled: false,
-  staff_new_booking_alert: false,
-  staff_cancellation_alert: false,
-};
+//     loading skeleton. The old notification-settings hooks are deliberately
+//     absent: the screen no longer loads or saves them (COMM-19). ------------
 jest.mock('@/lib/queries/useCommunications', () => ({
   useCommunicationPolicies: () => ({
     data: { appointments_other: {} },
@@ -58,15 +54,7 @@ jest.mock('@/lib/queries/useCommunications', () => ({
     isRefetching: false,
     refetch: jest.fn(),
   }),
-  useNotificationSettings: () => ({
-    data: mockNotificationSettings,
-    isLoading: false,
-    isError: false,
-    isRefetching: false,
-    refetch: jest.fn(),
-  }),
   useUpdateCommunicationPolicies: () => ({ mutateAsync: jest.fn(), isPending: false }),
-  useUpdateNotificationSettings: () => ({ mutateAsync: jest.fn(), isPending: false }),
   usePreviewCommunication: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 

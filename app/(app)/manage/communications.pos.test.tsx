@@ -32,15 +32,7 @@ jest.mock('@/lib/queries/useCommunications', () => ({
     isRefetching: false,
     refetch: jest.fn(),
   }),
-  useNotificationSettings: () => ({
-    data: { daily_schedule_enabled: false, staff_new_booking_alert: false, staff_cancellation_alert: false },
-    isLoading: false,
-    isError: false,
-    isRefetching: false,
-    refetch: jest.fn(),
-  }),
   useUpdateCommunicationPolicies: () => ({ mutateAsync: mockUpdatePolicies, isPending: false }),
-  useUpdateNotificationSettings: () => ({ mutateAsync: jest.fn(), isPending: false }),
   usePreviewCommunication: () => ({ mutateAsync: jest.fn(), isPending: false }),
 }));
 jest.mock('@/lib/queries/useVenueSettings', () => ({

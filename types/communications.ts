@@ -1,35 +1,5 @@
-/**
- * GET/PUT /api/venue/notification-settings — guest + staff messaging controls.
- * @see _reference/reserve-ni/src/lib/notifications/notification-settings.ts
- */
+/** A message channel a communication policy can use. */
 export type MessageChannel = 'email' | 'sms';
-
-export interface VenueNotificationSettings {
-  confirmation_enabled: boolean;
-  confirmation_channels: MessageChannel[];
-  confirmation_sms_custom_message: string | null;
-  reminder_1_enabled: boolean;
-  reminder_1_hours_before: number;
-  reminder_1_channels: MessageChannel[];
-  reminder_2_enabled: boolean;
-  reminder_2_hours_before: number;
-  reminder_2_channels: MessageChannel[];
-  reschedule_notification_enabled: boolean;
-  cancellation_notification_enabled: boolean;
-  no_show_notification_enabled: boolean;
-  /**
-   * Legacy notification-settings fields. The post-visit thank-you is now driven
-   * by the `post_visit_thankyou` communication policy (enabled + `hoursAfter`),
-   * which is what the dispatch cron actually reads. These two are kept on the
-   * type so the settings object round-trips faithfully, but are intentionally
-   * NOT surfaced in the UI — do not add a separate timing control for them.
-   */
-  post_visit_enabled: boolean;
-  post_visit_timing: string;
-  daily_schedule_enabled: boolean;
-  staff_new_booking_alert: boolean;
-  staff_cancellation_alert: boolean;
-}
 
 /**
  * POST /api/venue/communication-preview — request body.
@@ -53,8 +23,6 @@ export interface CommunicationPreviewResponse {
   text: string | null;
   previewSampleKind: string | null;
 }
-
-export type NotificationSettingsPatch = Partial<VenueNotificationSettings>;
 
 /**
  * GET/PUT /api/venue/communication-policies — the web "Guest communications"

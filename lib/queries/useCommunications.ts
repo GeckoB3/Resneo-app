@@ -7,29 +7,8 @@ import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type {
   CommunicationPreviewRequest,
   CommunicationPreviewResponse,
-  NotificationSettingsPatch,
   VenueCommunicationPolicies,
-  VenueNotificationSettings,
 } from '@/types/communications';
-
-/** GET /api/venue/notification-settings — merged settings (Bearer). */
-export function useNotificationSettings() {
-  const accessToken = useAccessToken();
-  const enabled = isBackendConfigured() && accessToken !== null;
-
-  return useQuery({
-    queryKey: queryKeys.communications.notificationSettings(accessToken),
-    enabled,
-    queryFn: async (): Promise<VenueNotificationSettings> => {
-      if (!accessToken) {
-        throw new Error('Missing access token');
-      }
-      return apiFetch<VenueNotificationSettings>('/api/venue/notification-settings', {
-        accessToken,
-      });
-    },
-  });
-}
 
 /**
  * GET /api/venue/communication-policies — per-message guest-communication
@@ -98,28 +77,6 @@ export function usePreviewCommunication() {
         method: 'POST',
         body: JSON.stringify(req),
       });
-    },
-  });
-}
-
-/** PUT /api/venue/notification-settings — partial merge (admin only). */
-export function useUpdateNotificationSettings() {
-  const accessToken = useAccessToken();
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (patch: NotificationSettingsPatch): Promise<VenueNotificationSettings> => {
-      if (!accessToken) {
-        throw new Error('Missing access token');
-      }
-      return apiFetch<VenueNotificationSettings>('/api/venue/notification-settings', {
-        accessToken,
-        method: 'PUT',
-        body: JSON.stringify(patch),
-      });
-    },
-    onSuccess: (data) => {
-      queryClient.setQueryData(queryKeys.communications.notificationSettings(accessToken), data);
     },
   });
 }

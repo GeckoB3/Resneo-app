@@ -182,8 +182,6 @@ export const queryKeys = {
 
   communications: {
     all: () => [...queryKeys.all, 'communications'] as const,
-    notificationSettings: (accessToken?: string | null) =>
-      [...queryKeys.communications.all(), 'notificationSettings', keyScope(accessToken)] as const,
     policies: (accessToken?: string | null) =>
       [...queryKeys.communications.all(), 'policies', keyScope(accessToken)] as const,
   },
