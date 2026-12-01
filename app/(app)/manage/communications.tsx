@@ -468,7 +468,7 @@ function GoogleReviewCard({
       <Text variant="label">Ask for a Google review</Text>
       <Text variant="caption" tone="muted" style={styles.sectionSub}>
         Adds a review button to your post-visit thank you. Each customer is asked at most once
-        every six months.
+        every six months, and only if they booked online themselves or have a ResNeo login.
       </Text>
 
       <View style={styles.staffSection}>
