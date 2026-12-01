@@ -607,6 +607,261 @@ export const chargesOffWarningSchema = obj({
 });
 
 // ---------------------------------------------------------------------------------------------
+// The app's next thirty calls (user experience fix plan 5.5), ranked by app call sites
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * PATCH /api/venue/bookings/[id] (status change, move): the booking row, which the app merges into
+ * its `BookingDetail` cache, so the fields that type requires must stay the right type.
+ */
+export const bookingPatchSchema = obj({
+  id: str,
+  status: str,
+  booking_date: str,
+  booking_time: str,
+  party_size: num,
+  cash_deposit_to_settle: opt(obj({ amount_pence: num, booking_ids: z.array(str).optional() })),
+  client_not_notified: bool.optional(),
+});
+
+/**
+ * POST and PATCH /api/venue/appointment-services: the saved service. The app reads the new
+ * service's `id` after a create, and a collective save's `collective_sync` and `cleared_values`.
+ */
+export const serviceWriteSchema = obj({
+  id: str,
+  name: str,
+  duration_minutes: num,
+  collective_sync: opt(obj({ audit_event_id: opt(str) })),
+  cleared_values: z.array(obj({ calendar_id: str })).optional(),
+});
+
+/** DELETE /api/venue/appointment-services: the app reads `dry_run` to tell a check from a delete. */
+export const serviceDeleteSchema = obj({ success: bool.optional(), dry_run: bool.optional(), can_delete: bool.optional() });
+
+/** PATCH /api/venue: the saved business; a collective host's sign-in rule save reads the version. */
+export const venuePatchSchema = obj({ id: str, name: str, booking_settings_version: opt(num) });
+
+const availabilitySlot = obj({ practitioner_id: str, start_time: str, service_id: str.optional(), duration_minutes: num.optional() });
+
+/**
+ * GET /api/booking/availability as the app calls it: staff slots for a move or a chain
+ * (`practitioners[].slots`, read with no fallback), or a resource's times (`resources`).
+ */
+export const availabilitySchema = obj({
+  date: str,
+  venue_id: str,
+  practitioners: z.array(obj({ id: str, name: str, slots: z.array(availabilitySlot) })).optional(),
+  resources: z.array(obj({ id: str })).optional(),
+  unavailable_reason: opt(str),
+});
+
+/** POST /api/venue/bookings/[id]/deposit: every action answers `success`; a link also its cancel time. */
+export const depositActionSchema = obj({ success: bool, deposit_cancel_at: opt(str) });
+
+/** PATCH /api/venue/collectives/[id]/members: the collective after the action; leaving adds a review. */
+export const collectiveMemberActionSchema = obj({
+  collective: obj({ id: str }).nullable().optional(),
+  review: opt(obj({})),
+  ok: bool.optional(),
+});
+
+/** POST /api/venue/collectives/[id]/offerings: what offering a service on the collective page did. */
+export const collectiveOfferSchema = obj({
+  item_id: opt(str),
+  reoffered: bool.optional(),
+  links: z.array(obj({ venue_id: str, venue_name: str, status: str })).optional(),
+  host_calendar_count: opt(num),
+  pending: z.array(z.unknown()).optional(),
+  calendars: obj({ assigned: num, not_ready: z.array(obj({ venue_id: str, venue_name: str })), failed: z.array(obj({})) }).optional(),
+});
+
+const commissionFigures = {
+  service_base_pence: num,
+  service_commission_pence: num,
+  product_base_pence: num,
+  product_commission_pence: num,
+  voucher_base_pence: num,
+  voucher_commission_pence: num,
+  total_commission_pence: num,
+  tips_pence: num,
+  sales_pence: num,
+};
+
+/** GET /api/venue/commission/report: the team report (read field by field), or `?mine=1`. */
+export const commissionReportSchema = z.union([
+  obj({
+    from: str,
+    to: str,
+    calendar: obj({ id: str, name: str }).nullable(),
+    source: str,
+    vat_note: bool,
+    rows: z.array(obj({ person_key: str, person_name: str, ...commissionFigures })),
+    totals: obj(commissionFigures),
+    lines: z.array(obj({ person_key: str, item_name: str, commission_pence: num })).nullable(),
+    changed: opt(obj({ persons: z.array(str), lines: z.array(str) })),
+    has_rates: bool,
+    currency: str.optional(),
+    receipt_prefix: str.optional(),
+    can_export: bool,
+  }),
+  obj({
+    mine: obj({ period: str, from: str, to: str, sales_pence: num, tips_pence: num, commission_pence: numN }),
+    can: obj({ see_commission: bool }),
+    venue: obj({ name: str, currency: str }),
+  }),
+]);
+
+/** POST /api/venue/contacts/bulk: the app reads the block counts, with fallbacks. */
+export const contactsBulkSchema = obj({
+  results: z.array(obj({})).optional(),
+  missing_ids: z.array(str).optional(),
+  blocked: num.optional(),
+  already_blocked: num.optional(),
+});
+
+const catalogueProductOption = obj({ id: str, name: strN, sku: strN, price_pence: num, track_stock: bool, on_hand: numN, available: numN });
+const catalogueProduct = obj({ id: str, name: str, options: z.array(catalogueProductOption) });
+
+/** GET /api/venue/pos/catalogue: the till's services and products, or one barcode's product. */
+export const posCatalogueSchema = z.union([
+  obj({
+    services: z.array(
+      obj({
+        id: str,
+        name: str,
+        price_pence: numN,
+        duration_minutes: num,
+        options: z.array(obj({ id: str, name: str })),
+        calendars: z.array(obj({ calendar_id: str, name: str })),
+      }),
+    ),
+    favourites: z.array(obj({ id: str, item_type: str, item_id: str })),
+    products: z.array(catalogueProduct).optional(),
+    stock: obj({ track_stock: bool, sell_beyond_stock: bool }).optional(),
+  }),
+  obj({ product: catalogueProduct, option_id: str }),
+]);
+
+/** GET /api/venue/pos/settings: the checkout settings and who may change them, read with no fallback. */
+export const posSettingsSchema = obj({
+  settings: obj({ version: num, track_stock_enabled: bool }),
+  staff_capability_map: z.record(z.string(), bool),
+  capability_defaults: z.record(z.string(), z.unknown()),
+  can: obj({ is_admin: bool, manage_settings: bool, edit_capabilities: bool }),
+  venue: obj({ name: str, currency: str, timezone: str }).optional(),
+});
+
+/** GET /api/venue/retail/products: a page of products, each with its variants. */
+export const retailProductsSchema = obj({
+  total: num,
+  items: z.array(obj({ id: str, name: str, variants: z.array(obj({ id: str, sku: strN, barcodes: z.array(str) })) })),
+  can_edit: bool.optional(),
+  track_stock_enabled: bool.optional(),
+});
+
+/** POST /api/venue/retail/stock/track-all: how many options and products now track stock. */
+export const trackAllStockSchema = obj({ options: num, products: num.optional() });
+
+/** GET /api/venue/schedule: the class, event and resource blocks of a date range. */
+export const scheduleSchema = obj({
+  blocks: z.array(
+    obj({
+      id: str,
+      kind: z.enum(['event_ticket', 'class_session', 'resource_booking']),
+      date: str,
+      start_time: str,
+      end_time: str,
+      title: str,
+      experience_event_id: opt(str),
+    }),
+  ),
+});
+
+/** GET /api/venue/guests: a page of the client list; `total_count` is read with no fallback. */
+export const guestListSchema = obj({
+  guests: z.array(
+    obj({ id: str, first_name: strN, last_name: strN, email: strN, phone: strN, tags: z.array(str).nullable().optional(), blocked: bool.optional() }),
+  ),
+  total: num,
+  page: num,
+  limit: num,
+  total_count: num,
+});
+
+/** GET /api/venue/compliance/types: the business's forms and checks. */
+export const complianceTypesSchema = obj({
+  types: z.array(obj({ id: str, name: str, category: str, result_type: str, is_active: bool, capture_methods: z.array(str).nullable().optional() })),
+});
+
+/** PATCH /api/venue/practitioners: the saved calendar (the app reads nothing of it but a refusal). */
+export const practitionerPatchSchema = obj({ id: str, name: str });
+
+/** PATCH /api/venue/classes: the saved class type or class (the app reads nothing of it). */
+export const classPatchSchema = obj({ id: str });
+
+/** PUT /api/venue/calendar-amended-hours: how many calendars were changed. */
+export const amendedHoursWriteSchema = obj({ updated: num, calendar_ids: z.array(str) });
+
+/** POST /api/venue/bookings/[id]/message: sent or not, and why not. A 502 has the same shape. */
+export const bookingMessageSchema = obj({ success: bool, errors: z.array(str).optional() });
+
+const complianceRecordRef = obj({ id: str, status: str, captured_at: str });
+
+/** GET /api/venue/bookings/[id]/compliance: each requirement's state and the client's records. */
+export const bookingComplianceSchema = obj({
+  applicable: bool,
+  requirements: z.array(
+    obj({
+      requirement: obj({ id: str, compliance_type_id: str, compliance_type_name: str, enforcement: str }),
+      state: z.enum(['satisfied', 'expiring_soon', 'expired', 'missing', 'not_applicable']),
+      lock_blocked: bool,
+      matching_record: complianceRecordRef.nullable(),
+      latest_record: complianceRecordRef.nullable(),
+    }),
+  ),
+  records: z.array(obj({ id: str, compliance_type_id: str, status: str, captured_at: str })),
+  linked: bool.optional(),
+});
+
+/** POST /api/account/password: done. The app reads `ok` or `success`. */
+export const passwordSetSchema = obj({ ok: bool.optional(), success: bool.optional() });
+
+const accountCard = obj({ kind: z.enum(['card_on_file', 'till_card']), id: str, venue_id: strN, label: str });
+
+/**
+ * GET /api/account/payment-methods: with `?venue_id=` that business's saved cards; without, the
+ * cards grouped by business or collective, with where a card can be added.
+ */
+export const accountPaymentMethodsSchema = obj({
+  payment_methods: z.array(obj({ id: str, brand: strN, last4: strN, exp_month: numN, exp_year: numN })),
+  groups: z
+    .array(obj({ key: str, kind: z.enum(['business', 'collective']), name: str, members: z.array(obj({ venue_id: str, name: str })), cards: z.array(accountCard) }))
+    .optional(),
+  add_targets: z.array(obj({ key: str, kind: str, name: str, guest_id: str })).optional(),
+});
+
+/** DELETE /api/account/payment-methods/[venueId]/[paymentMethodId]: removed. */
+export const paymentMethodRemoveSchema = obj({ ok: bool });
+
+/** POST /api/v1/me/devices: the push registration; the app keeps its id. */
+export const deviceRegisterSchema = obj({ device: obj({ id: str }) });
+
+/** GET /api/v1/me/payments: the customer's payments and refunds. */
+export const accountPaymentsSchema = obj({
+  payments: z.array(obj({ id: str, booking_id: strN, venue_id: str, status: str, amount_pence: num, currency: strN, created_at: str })),
+});
+
+/** GET /api/v1/me/sites: the site picker; `sites`, `pending_invites` and `overview_eligible` are read with no fallback. */
+export const meSitesSchema = obj({
+  home_venue_id: strN,
+  active_venue_id: opt(str),
+  sites: z.array(obj({ venue_id: str, name: str, role: z.enum(['admin', 'staff']), role_key: str, is_owner: bool, onboarding_complete: bool })),
+  pending_invites: z.array(obj({ staff_id: str, venue_id: str, venue_name: str, role_key: str, invited_at: strN })),
+  overview_eligible: bool,
+});
+
+// ---------------------------------------------------------------------------------------------
 // The registry: which schema answers which request
 // ---------------------------------------------------------------------------------------------
 
@@ -672,6 +927,37 @@ export const RESPONSE_CONTRACTS: readonly ResponseContract[] = [
   contract('POST', '/api/venue/client-erasure-requests/[id]/erase', clientErasureAnswerSchema),
   contract('POST', '/api/venue/client-erasure-requests/[id]/keep', clientErasureAnswerSchema),
   contract('GET', '/api/venue/charges-off-warning', chargesOffWarningSchema),
+  // The app's next thirty calls by call sites (user experience fix plan 5.5).
+  contract('PATCH', '/api/venue/bookings/[id]', bookingPatchSchema),
+  contract('PATCH', '/api/venue/appointment-services', serviceWriteSchema),
+  contract('PATCH', '/api/venue', venuePatchSchema),
+  contract('DELETE', '/api/venue/appointment-services', serviceDeleteSchema),
+  contract('GET', '/api/booking/availability', availabilitySchema),
+  contract('POST', '/api/venue/appointment-services', serviceWriteSchema),
+  contract('POST', '/api/venue/bookings/[id]/deposit', depositActionSchema),
+  contract('PATCH', '/api/venue/collectives/[id]/members', collectiveMemberActionSchema),
+  contract('POST', '/api/venue/collectives/[id]/offerings', collectiveOfferSchema),
+  contract('GET', '/api/venue/commission/report', commissionReportSchema),
+  contract('POST', '/api/venue/contacts/bulk', contactsBulkSchema),
+  contract('GET', '/api/venue/pos/catalogue', posCatalogueSchema),
+  contract('GET', '/api/venue/pos/settings', posSettingsSchema),
+  contract('GET', '/api/venue/retail/products', retailProductsSchema),
+  contract('POST', '/api/venue/retail/stock/track-all', trackAllStockSchema),
+  contract('GET', '/api/venue/schedule', scheduleSchema),
+  contract('GET', '/api/venue/guests', guestListSchema),
+  contract('GET', '/api/venue/compliance/types', complianceTypesSchema),
+  contract('PATCH', '/api/venue/practitioners', practitionerPatchSchema),
+  contract('PATCH', '/api/venue/classes', classPatchSchema),
+  contract('PUT', '/api/venue/calendar-amended-hours', amendedHoursWriteSchema),
+  contract('GET', '/api/venue/bookings/[id]/summary', bookingDetailSchema),
+  contract('POST', '/api/venue/bookings/[id]/message', bookingMessageSchema, z.union([bookingMessageSchema, apiErrorSchema])),
+  contract('GET', '/api/venue/bookings/[id]/compliance', bookingComplianceSchema),
+  contract('POST', '/api/account/password', passwordSetSchema),
+  contract('GET', '/api/account/payment-methods', accountPaymentMethodsSchema),
+  contract('DELETE', '/api/account/payment-methods/[venueId]/[paymentMethodId]', paymentMethodRemoveSchema),
+  contract('POST', '/api/v1/me/devices', deviceRegisterSchema),
+  contract('GET', '/api/v1/me/payments', accountPaymentsSchema),
+  contract('GET', '/api/v1/me/sites', meSitesSchema),
 ];
 
 /** `/api/venue/bookings/abc?x=1` or a full URL, as its path segments. */

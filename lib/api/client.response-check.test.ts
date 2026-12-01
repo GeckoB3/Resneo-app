@@ -88,7 +88,7 @@ describe('apiFetch: response schemas', () => {
 
   it('leaves routes with no schema alone', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, 'anything'));
-    await apiFetch('/api/venue/guests', { accessToken: 't' });
+    await apiFetch('/api/venue/waitlist', { accessToken: 't' });
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
