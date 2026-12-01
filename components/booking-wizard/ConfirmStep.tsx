@@ -84,6 +84,7 @@ import {
 } from '@/types/appointment-catalog';
 
 import type { GuestDetails } from './GuestDetailsStep';
+import { formatSummaryDate, formatSummaryTime, joinNames } from '@/lib/booking/confirm-summary-format';
 
 type BookingSource = 'phone' | 'walk-in';
 
@@ -214,25 +215,6 @@ interface BookingConfirmation {
 }
 
 const formatMoney = (pence: number): string => formatPence(pence) ?? 'Unknown';
-
-function formatSummaryDate(isoDate: string): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const date = new Date(year!, month! - 1, day!);
-  return date.toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-}
-
-function formatSummaryTime(startTime: string): string {
-  const [hours, minutes] = startTime.slice(0, 5).split(':');
-  const hour = Number(hours);
-  const suffix = hour >= 12 ? 'pm' : 'am';
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hour12}:${minutes}${suffix}`;
-}
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
@@ -1389,12 +1371,6 @@ export function ConfirmStep({
       />
     </View>
   );
-}
-
-/** "Steph and Amy" / "Steph, Amy and Bea". */
-function joinNames(names: readonly string[]): string {
-  if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
 const styles = StyleSheet.create({
