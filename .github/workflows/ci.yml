@@ -21,8 +21,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # R1121-CH9: warnings above this ceiling fail the build, so the count only goes down
+      # (0 errors and 79 warnings on 2 Dec 2026, 57 of them unused eslint-disable comments that
+      # `npx eslint --fix` removes). Lower the number when warnings are fixed.
       - name: Lint
-        run: npm run lint
+        run: npm run lint -- --max-warnings=79
       - name: Test
         run: npm test -- --ci
       - name: Generate Expo types
