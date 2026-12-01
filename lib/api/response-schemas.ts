@@ -229,6 +229,8 @@ export const bookingDetailSchema = obj({
   deposit_owed_line: opt(str),
   can_keep_without_deposit: bool.optional(),
   keep_without_deposit: opt(obj({ label: str, title: str, message: str, confirm_label: str })),
+  /** R1125-F4: a cancel now asks "Who cancelled?" and sends `cancelled_by` (absent on older servers). */
+  cancel_asks_who: bool.optional(),
 });
 
 /** One row of GET /api/venue/bookings/list: the app's `BookingListRow`. */

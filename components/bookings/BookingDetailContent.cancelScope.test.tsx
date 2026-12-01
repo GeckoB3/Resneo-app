@@ -276,3 +276,55 @@ describe('BookingDetailContent reschedule feedback (found 2026-11-04)', () => {
     expect(mockToast.success).toHaveBeenCalledWith('Appointment moved.');
   });
 });
+
+describe('BookingDetailContent: "Who cancelled?" inside the cancellation notice (web R1125-F4)', () => {
+  const WHO = 'Who cancelled?';
+  beforeEach(() => {
+    mockVisitRows = [visitRow('bk_brow', '10:45', '11:00', 'Booked', 'Brow Wax')];
+  });
+
+  it('asks nothing when the server does not say to: the two-tap cancel as before', async () => {
+    const onStatusChange = await renderDetail();
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    expect(screen.queryByText(WHO)).toBeNull();
+    expect(onStatusChange).toHaveBeenCalledWith('Cancelled');
+  });
+
+  it('asks when cancel_asks_who, and "We did" sends cancelledBy business', async () => {
+    const onStatusChange = await renderDetail(jest.fn(), { cancel_asks_who: true });
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    expect(screen.getByText(WHO)).toBeTruthy();
+    expect(screen.getByText(/any deposit they paid is refunded in full/)).toBeTruthy();
+    expect(onStatusChange).not.toHaveBeenCalled();
+    await press('We did');
+    expect(onStatusChange).toHaveBeenCalledWith('Cancelled', { cancelledBy: 'business' });
+    expect(screen.queryByText(WHO)).toBeNull();
+  });
+
+  it('"The client" sends cancelledBy client; "Go back" sends nothing', async () => {
+    const onStatusChange = await renderDetail(jest.fn(), { cancel_asks_who: true });
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    await press('Go back');
+    expect(onStatusChange).not.toHaveBeenCalled();
+    expect(screen.queryByText(WHO)).toBeNull();
+    await press('Cancel booking');
+    await press('Tap to confirm');
+    await press('The client');
+    expect(onStatusChange).toHaveBeenCalledWith('Cancelled', { cancelledBy: 'client' });
+  });
+
+  it('one service of a visit: the scope choice, then the question, and both are sent', async () => {
+    mockVisitRows = [
+      visitRow('bk_cut', '10:00', '10:45', 'Booked', 'Cut'),
+      visitRow('bk_brow', '10:45', '11:00', 'Booked', 'Brow Wax'),
+    ];
+    const onStatusChange = await renderDetail(jest.fn(), { cancel_asks_who: true });
+    await press('Cancel booking');
+    await press('Cancel this service');
+    await press('The client');
+    expect(onStatusChange).toHaveBeenCalledWith('Cancelled', { cancelScope: 'service', cancelledBy: 'client' });
+  });
+});

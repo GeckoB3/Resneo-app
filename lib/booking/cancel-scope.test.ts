@@ -59,3 +59,31 @@ describe('the cancel choice', () => {
     );
   });
 });
+
+describe('cancelled_by on the cancel (web R1125-F4)', () => {
+  it('sends who cancelled only on a cancel that asked', () => {
+    expect(bookingStatusPatchBody({ status: 'Cancelled', cancelledBy: 'business' })).toEqual({
+      status: 'Cancelled',
+      cancelled_by: 'business',
+    });
+    expect(bookingStatusPatchBody({ status: 'Cancelled', cancelScope: 'service', cancelledBy: 'client' })).toEqual({
+      status: 'Cancelled',
+      cancel_scope: 'service',
+      cancelled_by: 'client',
+    });
+    expect(bookingStatusPatchBody({ status: 'Cancelled' })).toEqual({ status: 'Cancelled' });
+    expect(bookingStatusPatchBody({ status: 'No-Show', cancelledBy: 'business' })).toEqual({ status: 'No-Show' });
+  });
+
+  it('carries it through the status change the hosts pass to the mutation', () => {
+    expect(bookingStatusChange('Cancelled', { cancelledBy: 'business' })).toEqual({
+      status: 'Cancelled',
+      cancelled_by: 'business',
+    });
+    expect(bookingStatusChange('Cancelled', { cancelScope: 'service', cancelledBy: 'client' })).toEqual({
+      status: 'Cancelled',
+      cancel_scope: 'service',
+      cancelled_by: 'client',
+    });
+  });
+});

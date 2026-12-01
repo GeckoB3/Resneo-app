@@ -11,7 +11,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
-import { bookingStatusChange, type CancelScope } from '@/lib/booking/cancel-scope';
+import { bookingStatusChange, type CancelScope, type CancelledBy } from '@/lib/booking/cancel-scope';
 import { useToast } from '@/providers/ToastProvider';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useBookingDetail } from '@/lib/queries/useBookingDetail';
@@ -90,27 +90,38 @@ export function BookingDetailSheet({
       )
     : isAppointmentExperience(venue?.pricing_tier, venue?.booking_model, venue?.enabled_models, false);
 
-  const handleStatusChange = (status: BookingStatus, options?: { cancelScope?: CancelScope }) => {
+  const handleStatusChange = (
+    status: BookingStatus,
+    options?: { cancelScope?: CancelScope; cancelledBy?: CancelledBy },
+  ) => {
     if (!bookingId) return;
     const run = (acceptUnpaid: boolean) => {
       // Cancel just this service of a visit when asked (split-visit plan G17).
-      updateStatus.mutate(bookingStatusChange(status, { acceptUnpaid, cancelScope: options?.cancelScope }), {
-        onSuccess: () => {
-          if (status === 'Cancelled' || status === 'No-Show') {
-            hapticWarning();
-          } else {
-            hapticSuccess();
-          }
+      // And who cancelled, when the cancel asked (web R1125-F4).
+      updateStatus.mutate(
+        bookingStatusChange(status, {
+          acceptUnpaid,
+          cancelScope: options?.cancelScope,
+          cancelledBy: options?.cancelledBy,
+        }),
+        {
+          onSuccess: () => {
+            if (status === 'Cancelled' || status === 'No-Show') {
+              hapticWarning();
+            } else {
+              hapticSuccess();
+            }
+          },
+          onError: (error) => {
+            // Accepting a Pending booking whose deposit is still owed: offer the
+            // payment link or an explicit accept rather than an error toast.
+            if (!acceptUnpaid && acceptUnpaidGuard.intercept(bookingId, error, () => run(true))) {
+              return;
+            }
+            toast.error(error instanceof ApiError ? error.message : 'Could not update booking.');
+          },
         },
-        onError: (error) => {
-          // Accepting a Pending booking whose deposit is still owed: offer the
-          // payment link or an explicit accept rather than an error toast.
-          if (!acceptUnpaid && acceptUnpaidGuard.intercept(bookingId, error, () => run(true))) {
-            return;
-          }
-          toast.error(error instanceof ApiError ? error.message : 'Could not update booking.');
-        },
-      });
+      );
     };
     run(false);
   };

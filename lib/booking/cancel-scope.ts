@@ -15,12 +15,30 @@ import type { BookingStatus } from '@/types/booking-detail';
 /** `service`: this service only. `part`: every live service of the visit at this business. */
 export type CancelScope = 'service' | 'part';
 
+/**
+ * Who cancelled, as staff answered "Who cancelled?" (web R1125-F4, owner 1 Dec 2026). Asked only
+ * when the booking detail says `cancel_asks_who`: a cancel past the deadline that would keep the
+ * card hold. `client` keeps the fee chargeable (it appears in Fees to charge); `business` releases
+ * the card and refunds a deposit the client paid online in full. Not sent, the server does as
+ * before.
+ */
+export type CancelledBy = 'client' | 'business';
+
+/** The question's words (web `WHO_CANCELLED_COPY`). */
+export const WHO_CANCELLED_TITLE = 'Who cancelled?';
+export const WHO_CANCELLED_MESSAGE =
+  "This is inside the cancellation notice. If the client cancelled, the late-cancellation fee can still be charged. If you cancelled, the client's card is released and any deposit they paid is refunded in full.";
+export const WHO_CANCELLED_CLIENT_LABEL = 'The client';
+export const WHO_CANCELLED_BUSINESS_LABEL = 'We did';
+export const WHO_CANCELLED_BACK_LABEL = 'Go back';
+
 /** The body of a status change on `PATCH /api/venue/bookings/{id}`. */
 export function bookingStatusPatchBody(input: {
   status: BookingStatus;
   acceptUnpaid?: boolean;
   cancelScope?: CancelScope | null;
-}): { status: BookingStatus; accept_unpaid?: true; cancel_scope?: 'service' } {
+  cancelledBy?: CancelledBy | null;
+}): { status: BookingStatus; accept_unpaid?: true; cancel_scope?: 'service'; cancelled_by?: CancelledBy } {
   return {
     status: input.status,
     ...(input.acceptUnpaid ? { accept_unpaid: true as const } : {}),
@@ -28,6 +46,8 @@ export function bookingStatusPatchBody(input: {
     ...(input.status === 'Cancelled' && input.cancelScope === 'service'
       ? { cancel_scope: 'service' as const }
       : {}),
+    // Only a cancel that asked "Who cancelled?" says who did.
+    ...(input.status === 'Cancelled' && input.cancelledBy ? { cancelled_by: input.cancelledBy } : {}),
   };
 }
 
@@ -38,10 +58,14 @@ export function bookingStatusPatchBody(input: {
  */
 export function bookingStatusChange(
   status: BookingStatus,
-  options: { acceptUnpaid?: boolean; cancelScope?: CancelScope | null } = {},
+  options: { acceptUnpaid?: boolean; cancelScope?: CancelScope | null; cancelledBy?: CancelledBy | null } = {},
 ): BookingStatusChange {
-  if (status === 'Cancelled' && options.cancelScope === 'service') {
-    return { status: 'Cancelled', cancel_scope: 'service' };
+  if (status === 'Cancelled' && (options.cancelScope === 'service' || options.cancelledBy)) {
+    return {
+      status: 'Cancelled',
+      ...(options.cancelScope === 'service' ? { cancel_scope: 'service' as const } : {}),
+      ...(options.cancelledBy ? { cancelled_by: options.cancelledBy } : {}),
+    };
   }
   return options.acceptUnpaid ? { status, accept_unpaid: true } : status;
 }

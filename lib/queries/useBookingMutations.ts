@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 
 import { apiFetch } from '@/lib/api/client';
 import { invalidateAppointmentAvailability } from '@/lib/queries/invalidateAvailability';
-import { bookingStatusPatchBody, type CancelScope } from '@/lib/booking/cancel-scope';
+import { bookingStatusPatchBody, type CancelScope, type CancelledBy } from '@/lib/booking/cancel-scope';
 import { expectedVersionField } from '@/lib/booking/stale-booking';
 import type { BookingModificationNotifyResult } from '@/lib/booking/modification-notify-result';
 import type { VisitOverlap } from '@/lib/booking/visit-overlaps';
@@ -164,20 +164,23 @@ export type BookingStatusChange =
   | { status: BookingStatus; accept_unpaid: true }
   /**
    * Cancel this ONE service of a visit (split-visit plan G17): the rest of the
-   * visit stays. See `lib/booking/cancel-scope.ts`.
+   * visit stays. And/or say who cancelled, when "Who cancelled?" was asked
+   * (web R1125-F4). See `lib/booking/cancel-scope.ts`.
    */
-  | { status: 'Cancelled'; cancel_scope: 'service' };
+  | { status: 'Cancelled'; cancel_scope?: 'service'; cancelled_by?: CancelledBy };
 
 function statusChangeParts(input: BookingStatusChange): {
   status: BookingStatus;
   acceptUnpaid: boolean;
   cancelScope: CancelScope | null;
+  cancelledBy: CancelledBy | null;
 } {
-  if (typeof input === 'string') return { status: input, acceptUnpaid: false, cancelScope: null };
+  if (typeof input === 'string') return { status: input, acceptUnpaid: false, cancelScope: null, cancelledBy: null };
   return {
     status: input.status,
     acceptUnpaid: 'accept_unpaid' in input && input.accept_unpaid === true,
     cancelScope: 'cancel_scope' in input && input.cancel_scope === 'service' ? 'service' : null,
+    cancelledBy: 'cancelled_by' in input && input.cancelled_by ? input.cancelled_by : null,
   };
 }
 
