@@ -94,7 +94,7 @@ function HowItWorksCard() {
         <HowItWorksStep
           index={3}
           title="You both earn"
-          body="You and the business you referred each get one month of subscription credit, applied once they’re an active, paying business."
+          body="They get an extra free month. Once they have paid their second invoice, you get a credit of one month of the cheaper plan, yours or theirs."
         />
       </View>
       <Text variant="caption" tone="muted" style={styles.howFootnote}>
