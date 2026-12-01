@@ -231,6 +231,8 @@ export const bookingDetailSchema = obj({
   keep_without_deposit: opt(obj({ label: str, title: str, message: str, confirm_label: str })),
   /** R1125-F4: a cancel now asks "Who cancelled?" and sends `cancelled_by` (absent on older servers). */
   cancel_asks_who: bool.optional(),
+  /** The question's body when `cancel_asks_who` (card, deposit or both; R1125-F4). */
+  cancel_question_message: str.nullable().optional(),
 });
 
 /** One row of GET /api/venue/bookings/list: the app's `BookingListRow`. */
@@ -566,7 +568,7 @@ export const notificationPreferencesSchema = obj({ prefs: obj({}).nullable() });
  * "Who cancelled?". The app asks it at the moment of the cancel, falling back to the detail's
  * `cancel_asks_who` when the call fails.
  */
-export const cancelQuestionSchema = obj({ ask_booking_ids: z.array(str) });
+export const cancelQuestionSchema = obj({ ask_booking_ids: z.array(str), message: str.nullable().optional() });
 
 /**
  * GET /api/venue/client-erasure-requests (PLAT-30): clients who deleted their ResNeo account and
