@@ -120,6 +120,35 @@ describe('validateCalendarSchedule', () => {
   });
 });
 
+// SCHED-15, as on the web: one bad stored period no longer discards the others.
+describe('parseCalendarSchedule with a bad stored record', () => {
+  it('keeps the valid periods and drops only the bad one', () => {
+    const stored = {
+      version: 1,
+      periods: [
+        { id: 'good', from: START, until: '2026-10-04', weeks: [WEEK_A, WEEK_B] },
+        { id: 'bad', from: '2026-10-06', until: null, weeks: [WEEK_C] },
+        { id: 'later', from: '2026-11-02', until: null, weeks: [WEEK_C] },
+      ],
+    };
+    expect(parseCalendarSchedule(stored)?.periods.map((p) => p.id)).toEqual(['good', 'later']);
+    const row = { working_hours: { '1': [{ start: '10:00', end: '12:00' }] }, schedule_periods: stored };
+    expect(resolveScheduleForDate(row, '2026-09-08')).toMatchObject({ hours: WEEK_A });
+  });
+
+  it('keeps the earlier of two overlapping periods, and reads nothing from a non-schedule', () => {
+    const stored = {
+      version: 1,
+      periods: [
+        { id: 'a', from: START, until: null, weeks: [WEEK_A] },
+        { id: 'b', from: '2026-10-05', until: null, weeks: [WEEK_C] },
+      ],
+    };
+    expect(parseCalendarSchedule(stored)?.periods.map((p) => p.id)).toEqual(['a']);
+    expect(parseCalendarSchedule({ version: 2, periods: [period()] })).toBeNull();
+  });
+});
+
 describe('resolution', () => {
   const row = {
     working_hours: { '1': [{ start: '10:00', end: '12:00' }] },

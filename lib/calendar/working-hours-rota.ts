@@ -253,10 +253,32 @@ export function validateCalendarSchedule(
   return { ok: true, schedule: { version: 1, periods } };
 }
 
-/** A valid schedule, or null for anything else. */
+/**
+ * A stored schedule, or null when there is none. Mirrors web (SCHED-15): one bad stored period
+ * used to discard every period, putting the calendar back on its base weekly hours. The valid
+ * periods are kept, and an overlapping one gives way to the earlier one. The web reports the bad
+ * record; the app only reads it.
+ */
 export function parseCalendarSchedule(raw: unknown): CalendarSchedule | null {
   const result = validateCalendarSchedule(raw);
-  return result.ok ? result.schedule : null;
+  if (result.ok) return result.schedule;
+  if (raw == null || typeof raw !== 'object') return null;
+  if ((raw as { version?: unknown }).version !== 1) return null;
+  const stored = (raw as { periods?: unknown }).periods;
+  if (!Array.isArray(stored)) return null;
+  const valid = stored
+    .slice(0, SCHEDULE_MAX_PERIODS)
+    .map((p) => validateCalendarSchedule({ version: 1, periods: [p] }))
+    .flatMap((one) => (one.ok ? one.schedule.periods : []))
+    .sort((a, b) => ymdToDayNumber(a.from) - ymdToDayNumber(b.from));
+  const kept: SchedulePeriod[] = [];
+  for (const p of valid) {
+    const prev = kept[kept.length - 1];
+    if (kept.some((k) => k.id === p.id)) continue;
+    if (prev && (prev.until == null || ymdToDayNumber(prev.until) >= ymdToDayNumber(p.from))) continue;
+    kept.push(p);
+  }
+  return kept.length > 0 ? { version: 1, periods: kept } : null;
 }
 
 /** The first, single-rota shape: valid record or null. Read as a fallback only. */
