@@ -21,6 +21,8 @@ export function explainReferralOutcome(status: ReferralUiStatus, voidReason: str
     switch (voidReason) {
       case 'self_referral_same_email_domain':
         return 'Voided: the new business signed up with the same business email domain as your business, which our anti-abuse checks treat as a self-referral. Contact support if these are genuinely separate businesses and we will re-issue the credit.';
+      case 'self_referral_same_mailbox':
+        return 'Voided: the new business signed up with the same email address as your business, which our anti-abuse checks treat as a self-referral. Contact support if these are genuinely separate businesses and we will re-issue the credit.';
       case 'self_referral_same_card_fingerprint':
         return 'Voided: the new business paid with the same payment card that is on file for your business, which our anti-abuse checks treat as a self-referral. Contact support if these are genuinely separate businesses sharing card details and we will re-issue the credit.';
       case 'referrer_has_no_stripe_customer':
