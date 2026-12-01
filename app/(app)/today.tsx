@@ -13,6 +13,7 @@ import { ForecastChart } from '@/components/today/ForecastChart';
 import { GreetingHeader } from '@/components/today/GreetingHeader';
 import { HeatmapWeek } from '@/components/today/HeatmapWeek';
 import { KpiGrid } from '@/components/today/KpiGrid';
+import { ClientErasureRequestsHomeCard } from '@/components/today/ClientErasureRequestsHomeCard';
 import { FeesToChargeHomeCard } from '@/components/today/FeesToChargeHomeCard';
 import { LowStockHomeCard } from '@/components/today/LowStockHomeCard';
 import { WaitingForCardHomeCard } from '@/components/today/WaitingForCardHomeCard';
@@ -442,6 +443,10 @@ export default function TodayScreen() {
         {/* Fees to charge (web Docs/fees-to-charge-plan.md §2.3): no-show and late-cancellation fees
             still to charge, first since each has a deadline. Admins only; hidden when none. */}
         <FeesToChargeHomeCard />
+
+        {/* Clients who deleted their ResNeo account and asked to be deleted (web PLAT-30). Admins
+            answer them; Review opens Clients. Hidden when none. */}
+        <ClientErasureRequestsHomeCard />
 
         {/* Card on file (plan §6.5): upcoming bookings waiting for a card. Hidden when none. */}
         <WaitingForCardHomeCard />

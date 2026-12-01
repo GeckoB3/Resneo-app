@@ -21,6 +21,7 @@ import {
   BulkRemoveTagSheet,
   BulkTagSheet,
 } from '@/components/clients/BulkActionSheets';
+import { ClientErasureRequestsBox } from '@/components/clients/ClientErasureRequests';
 import { ClientSharingBanners } from '@/components/clients/ClientSharingBanners';
 import { ContactAzRail } from '@/components/clients/ContactAzRail';
 import { ContactFilterSheet, type ContactFilterState, DEFAULT_FILTER_STATE } from '@/components/clients/ContactFilterSheet';
@@ -923,6 +924,8 @@ export default function ClientsScreen() {
       <View style={styles.header}>
         {/* Shared client lists (web 2026-11-15): the nudge and the "clients to check" banner. */}
         <ClientSharingBanners />
+        {/* Clients who deleted their ResNeo account and asked to be deleted (web PLAT-30). */}
+        <ClientErasureRequestsBox onOpenClient={openGuest} />
         <SearchBar
           value={searchInput}
           onChangeText={setSearchInput}

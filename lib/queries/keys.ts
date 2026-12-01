@@ -513,6 +513,13 @@ export const queryKeys = {
     /** Blocked from booking online (web 2026-11-19): the blocks, with the Block sheet's preview. */
     block: (accessToken?: string | null, guestId?: string | null, preview = false) =>
       [...queryKeys.guests.all(), 'block', keyScope(accessToken), guestId ?? null, preview] as const,
+    /**
+     * Erasure requests (web PLAT-30, 2026-12-01): clients who deleted their ResNeo account and
+     * asked to be deleted. Under `guests.all()`, so any erase of a client re-reads them too.
+     */
+    erasureRequestsAll: () => [...queryKeys.guests.all(), 'erasure-requests'] as const,
+    erasureRequests: (accessToken?: string | null, guestId?: string | null) =>
+      [...queryKeys.guests.erasureRequestsAll(), keyScope(accessToken), guestId ?? null] as const,
   },
 
   practitioners: {

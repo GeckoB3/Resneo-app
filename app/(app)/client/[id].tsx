@@ -19,6 +19,7 @@ import { CustomFieldsSection } from '@/components/clients/CustomFieldsSection';
 import { DocumentsSection } from '@/components/clients/DocumentsSection';
 import { GdprSection } from '@/components/clients/GdprSection';
 import { BlockClientButton, ClientBlockBanner } from '@/components/clients/ClientBlockCard';
+import { ClientErasureRequestStrip } from '@/components/clients/ClientErasureRequests';
 import { GuestEditSheet, type GuestEditTarget } from '@/components/clients/GuestEditSheet';
 import { GuestTagEditor } from '@/components/clients/GuestTagEditor';
 import { TreatmentRecordsSection } from '@/components/clients/TreatmentRecordsSection';
@@ -517,6 +518,12 @@ export default function ClientDetailScreen() {
             {guestId ? (
               <View style={styles.alertsRow}>
                 <ClientBlockBanner guestId={guestId} />
+              </View>
+            ) : null}
+            {/* They deleted their ResNeo account and asked to be deleted (web PLAT-30). */}
+            {guestId ? (
+              <View style={styles.alertsRow}>
+                <ClientErasureRequestStrip guestId={guestId} onErased={() => router.back()} />
               </View>
             ) : null}
             {/* The client's alerts (web plan TR24), for someone who reaches treatment records. */}

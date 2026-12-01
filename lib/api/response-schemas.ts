@@ -568,6 +568,26 @@ export const notificationPreferencesSchema = obj({ prefs: obj({}).nullable() });
  */
 export const cancelQuestionSchema = obj({ ask_booking_ids: z.array(str) });
 
+/**
+ * GET /api/venue/client-erasure-requests (PLAT-30): clients who deleted their ResNeo account and
+ * asked this business to delete their details, open ones newest first. Any staff may read them;
+ * `can_resolve` says whether this one (an admin) may answer.
+ */
+export const clientErasureRequestsSchema = obj({
+  requests: z.array(
+    obj({ id: str, guest_id: str, client_name: str, requested_at: str, reason: opt(str) }),
+  ),
+  can_resolve: bool,
+});
+
+/** POST /api/venue/client-erasure-requests/[id]/erase and /keep (PLAT-30): the request, answered. */
+export const clientErasureAnswerSchema = obj({
+  success: z.literal(true),
+  request_id: str,
+  guest_id: str,
+  status: z.enum(['erased', 'kept']),
+});
+
 // ---------------------------------------------------------------------------------------------
 // The registry: which schema answers which request
 // ---------------------------------------------------------------------------------------------
@@ -630,6 +650,9 @@ export const RESPONSE_CONTRACTS: readonly ResponseContract[] = [
   contract('GET', '/api/venue/resources', resourcesSchema),
   contract('POST', '/api/venue/bookings/[id]/charge', bookingChargeSchema),
   contract('POST', '/api/venue/bookings/cancel-question', cancelQuestionSchema),
+  contract('GET', '/api/venue/client-erasure-requests', clientErasureRequestsSchema),
+  contract('POST', '/api/venue/client-erasure-requests/[id]/erase', clientErasureAnswerSchema),
+  contract('POST', '/api/venue/client-erasure-requests/[id]/keep', clientErasureAnswerSchema),
 ];
 
 /** `/api/venue/bookings/abc?x=1` or a full URL, as its path segments. */
