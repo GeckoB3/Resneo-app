@@ -26,20 +26,33 @@ let mockMembers: unknown[] = [];
 jest.mock('@/lib/queries/useStaffList', () => ({
   useStaffList: () => ({ data: { staff: mockMembers }, isLoading: false, isError: false, isRefetching: false, refetch: jest.fn() }),
 }));
+let mockPractitionersFailed = false;
+const mockRefetchPractitioners = jest.fn();
 jest.mock('@/lib/queries/usePractitioners', () => ({
-  usePractitioners: () => ({
-    isSuccess: true,
-    data: {
-      practitioners: [
-        { id: 'c1', name: 'Chair 1', is_active: true, calendar_type: 'practitioner' },
-        { id: 'c2', name: 'Chair 2', is_active: true, calendar_type: 'practitioner' },
-      ],
-    },
-  }),
+  usePractitioners: () =>
+    mockPractitionersFailed
+      ? { isSuccess: false, isError: true, data: undefined, refetch: mockRefetchPractitioners }
+      : {
+          isSuccess: true,
+          isError: false,
+          refetch: mockRefetchPractitioners,
+          data: {
+            practitioners: [
+              { id: 'c1', name: 'Chair 1', is_active: true, calendar_type: 'practitioner' },
+              { id: 'c2', name: 'Chair 2', is_active: true, calendar_type: 'practitioner' },
+            ],
+          },
+        },
 }));
 let mockTimeout: number | undefined = 480;
+let mockSessionFailed = false;
+const mockRefetchSession = jest.fn();
 jest.mock('@/lib/queries/useSessionSettings', () => ({
-  useSessionSettings: () => ({ data: mockTimeout === undefined ? undefined : { session_timeout_minutes: mockTimeout } }),
+  useSessionSettings: () => ({
+    isError: mockSessionFailed,
+    refetch: mockRefetchSession,
+    data: mockSessionFailed || mockTimeout === undefined ? undefined : { session_timeout_minutes: mockTimeout },
+  }),
 }));
 
 const mockMemberSheet = jest.fn();
@@ -105,6 +118,10 @@ beforeEach(() => {
   mockInviteSheet.mockClear();
   mockMembers = [owner, admin, desk, staff];
   mockTimeout = 480;
+  mockPractitionersFailed = false;
+  mockSessionFailed = false;
+  mockRefetchPractitioners.mockClear();
+  mockRefetchSession.mockClear();
 });
 
 it('explains team logins and offers a labelled "Invite someone" button', async () => {
@@ -191,6 +208,26 @@ it("reads the web's 7 days when no time is saved", async () => {
   mockTimeout = 0;
   await render(<TeamScreen />);
   expect(screen.getByText('After 7 days without using ResNeo on the web')).toBeTruthy();
+});
+
+it("says the calendars didn't load, rather than that there are none, and tries again (UI-7)", async () => {
+  mockMe = { ...admin, ...ME_FIELDS };
+  mockPractitionersFailed = true;
+  await render(<TeamScreen />);
+  expect(screen.getByText(/We couldn't load your calendars/)).toBeTruthy();
+  expect(screen.queryByText(/first add one under Calendar availability/)).toBeNull();
+  await act(async () => {
+    fireEvent.press(screen.getByText('Try loading calendars again'));
+  });
+  expect(mockRefetchPractitioners).toHaveBeenCalled();
+});
+
+it("says the sign-out setting didn't load, rather than showing the default (UI-7)", async () => {
+  mockMe = { ...admin, ...ME_FIELDS };
+  mockSessionFailed = true;
+  await render(<TeamScreen />);
+  expect(screen.queryByText('After 7 days without using ResNeo on the web')).toBeNull();
+  expect(screen.getByText("We couldn't load this setting. Pull down to try again.")).toBeTruthy();
 });
 
 it('tells the sheets who is looking: an admin without the billing switch', async () => {

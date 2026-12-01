@@ -148,6 +148,10 @@ export const TEAM_COPY = {
   'screen.list.tapHint': 'Tap someone to change their role, their calendars and what they can see.',
   'screen.noCalendars': 'To give someone a calendar, first add one under Calendar availability.',
   'screen.loadError': 'We could not load your team. Please try again.',
+  // UI-7: a failed read says so, rather than looking like no calendars or the default timer.
+  'screen.calendarsLoadError':
+    "We couldn't load your calendars, so calendar choices for your team may be missing. Check your connection and try again.",
+  'screen.calendarsRetry': 'Try loading calendars again',
   'screen.account.title': 'Your login',
   'screen.account.label': 'Your name, email and password',
 
@@ -185,6 +189,7 @@ export const TEAM_COPY = {
   'timeout.hint': 'Shared devices are safer with a shorter time.',
   'timeout.saved': "Saved. We'll sign people out after {time} without using ResNeo on the web.",
   'timeout.error': 'We could not save that. Please try again.',
+  'timeout.loadError': "We couldn't load this setting. Pull down to try again.",
 
   // The invite sheet
   'invite.title': 'Invite someone to your team',

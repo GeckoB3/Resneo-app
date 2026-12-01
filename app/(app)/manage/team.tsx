@@ -154,7 +154,15 @@ export default function TeamScreen() {
         contentContainerStyle={styles.content}
         refreshControl={
           isAdmin ? (
-            <RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={colors.brand} />
+            <RefreshControl
+              refreshing={query.isRefetching}
+              onRefresh={() => {
+                void query.refetch();
+                if (practitionersQuery.isError) void practitionersQuery.refetch();
+                if (sessionQuery.isError) void sessionQuery.refetch();
+              }}
+              tintColor={colors.brand}
+            />
           ) : undefined
         }>
         {isAdmin ? (
@@ -241,6 +249,22 @@ export default function TeamScreen() {
                   {teamT('screen.noCalendars')}
                 </Text>
               ) : null}
+              {practitionersQuery.isError ? (
+                <Card style={styles.hint}>
+                  <Text variant="bodySmall" tone="secondary" accessibilityRole="alert">
+                    {teamT('screen.calendarsLoadError')}
+                  </Text>
+                  <Pressable
+                    onPress={() => void practitionersQuery.refetch()}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={styles.link}>
+                    <Text variant="label" tone="brand">
+                      {teamT('screen.calendarsRetry')}
+                    </Text>
+                  </Pressable>
+                </Card>
+              ) : null}
             </View>
 
             {/* Signing out after a break (the web dashboard's idle timer). */}
@@ -256,7 +280,9 @@ export default function TeamScreen() {
                 <View style={styles.flexText}>
                   <Text variant="bodyMedium">{teamT('timeout.title')}</Text>
                   <Text variant="caption" tone="muted">
-                    {teamT('timeout.row', { time: formatSignOutAfter(sessionMinutes) })}
+                    {sessionQuery.isError
+                      ? teamT('timeout.loadError')
+                      : teamT('timeout.row', { time: formatSignOutAfter(sessionMinutes) })}
                   </Text>
                 </View>
                 <Text variant="caption" tone="muted" style={styles.chevron}>
