@@ -2030,6 +2030,7 @@ export default function ServicesScreen() {
           memberVenueNames={collectiveMemberNames}
           onSwitchOn={isAdmin && item.collective?.role === 'master' ? handleSwitchOn : null}
           switchingOn={switchOnPending && switchOnVariables === item.id}
+          notOffered={isAdmin && item.is_active !== false && item.collective?.role !== 'master' && item.collective?.role !== 'parked' && !appointmentCalendarsOf(practitioners).some((p) => calendarOffersService(p.id, item.id))}
         />
         </>
       );
@@ -2037,7 +2038,7 @@ export default function ServicesScreen() {
     [
       headingFor,
       expandedId,
-      isAdmin,
+      isAdmin, practitioners, calendarOffersService,
       canManageService,
       offerCalendarsForService,
       staffOffersService,

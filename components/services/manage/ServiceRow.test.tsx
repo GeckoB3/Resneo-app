@@ -89,4 +89,15 @@ describe('ServiceRow', () => {
     );
     expect(screen.getByText(/Card hold: .*10\.00 no-show fee/)).toBeTruthy();
   });
+
+  // Web QA SVC-F2: a switched-on service no calendar offers says so on its row, as the web's card does.
+  it('flags a service no calendar offers', async () => {
+    await render(<ServiceRow {...props({ notOffered: true })} />);
+    expect(screen.getByText('Not offered by any calendar')).toBeTruthy();
+  });
+
+  it('shows no flag for a service a calendar offers', async () => {
+    await render(<ServiceRow {...props()} />);
+    expect(screen.queryByText('Not offered by any calendar')).toBeNull();
+  });
 });

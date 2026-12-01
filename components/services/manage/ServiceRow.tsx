@@ -19,6 +19,9 @@ import { useTheme } from '@/theme/useTheme';
 import type { ManagedService } from '@/types/services-manage';
 import { radius, spacing } from '@/theme/index';
 
+/** The badge on a switched-on service no calendar offers (web `NOT_OFFERED_PILL`, QA SVC-F2). */
+export const NOT_OFFERED_BADGE = 'Not offered by any calendar';
+
 // ServiceRow, moved out of the Services screen (`app/(app)/manage/services.tsx`)
 // unchanged (codebase standards P5.2).
 
@@ -49,6 +52,7 @@ function ServiceRowBase({
   memberVenueNames,
   onSwitchOn = null,
   switchingOn = false,
+  notOffered = false,
 }: {
   service: ManagedService;
   expanded: boolean;
@@ -61,6 +65,11 @@ function ServiceRowBase({
    * Empty for admins (they manage links in the form's "Offered by" section).
    */
   offerCalendars: OfferCalendar[];
+  /**
+   * Switched on but offered by no calendar, so clients never see it and the team cannot book it
+   * (web QA SVC-F2): an amber "Not offered by any calendar" badge, as the web's card shows.
+   */
+  notOffered?: boolean;
   /** Non-admin may set per-calendar field overrides (service permits + offers). */
   canOverride: boolean;
   /** `${serviceId}:${calendarId}` currently saving a toggle, or null. */
@@ -139,9 +148,10 @@ function ServiceRowBase({
             </Text>
           </View>
           {/* Badges sit on their own line so two of them never squeeze the name. */}
-          {service.is_active === false || roleBadge || statusBadge ? (
+          {service.is_active === false || roleBadge || statusBadge || notOffered ? (
             <View style={styles.serviceBadges}>
               {service.is_active === false ? <Badge label="Inactive" tone="neutral" /> : null}
+              {notOffered ? <Badge label={NOT_OFFERED_BADGE} tone="warning" /> : null}
               {roleBadge ? <Badge label={roleBadge.label} tone={roleBadge.tone} /> : null}
               {statusBadge ? <Badge label={statusBadge.label} tone={statusBadge.tone} /> : null}
             </View>
