@@ -17,6 +17,7 @@
 import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 
 import { getBuildChannel } from '@/lib/build-channel';
+import { scrubBreadcrumb, scrubEvent } from '@/lib/observability/scrub-url';
 
 export type ObservabilityLevel = 'fatal' | 'error' | 'warning' | 'info';
 type ContextValue = string | number | boolean | null | undefined;
@@ -201,6 +202,10 @@ function initSentry(): void {
       // to see what was actually running. Fraction OF sampled traces, so the
       // effective rate is tracesSampleRate x this.
       profilesSampleRate: 0.2,
+      // Credentials in URLs (invite tokens, sign-in fragments) never leave the device (web PUB-8).
+      beforeSend: scrubEvent,
+      beforeSendTransaction: scrubEvent,
+      beforeBreadcrumb: scrubBreadcrumb,
     });
     sentry = sdk;
     // Tag any user already known before init ran.
