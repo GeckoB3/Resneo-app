@@ -604,6 +604,11 @@ export interface LinkedBookingChangePayload {
     special_requests?: string | null;
     dietary_notes?: string | null;
   };
+  /**
+   * A cancel's answer to "Who cancelled?" (web R1125-F4): 'business' releases the card hold and
+   * refunds a deposit paid online in full; 'client', or absent, cancels as before.
+   */
+  cancelled_by?: 'client' | 'business';
 }
 
 export interface LinkedGuestsResponse {

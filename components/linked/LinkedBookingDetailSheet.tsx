@@ -19,6 +19,8 @@ import { TimePickerField } from '@/components/ui/TimePickerField';
 import { ApiError } from '@/lib/api/client';
 import { hapticSelect } from '@/lib/haptics';
 import { LinkedComplianceSection } from '@/components/linked/LinkedComplianceSection';
+import { useCancelWithWhoQuestion, WhoCancelledChoice } from '@/components/bookings/detail/WhoCancelled';
+import type { CancelledBy } from '@/lib/booking/cancel-scope';
 import { HiddenContactValue } from '@/components/roles/HiddenContact';
 import { linkedBookingLabel } from '@/lib/linked/linked-calendar-view';
 import { formatPhoneForDisplay } from '@/lib/phone/e164';
@@ -176,6 +178,18 @@ export function LinkedBookingDetailSheet({
     (s) => canCancel || s !== 'Cancelled' || s === booking?.status,
   );
 
+  /**
+   * "Who cancelled?" (web R1125-F4): the cancel asks the server at the moment of the cancel, as the
+   * booking screen does. The list row carries no answer of its own, so a failed call asks nothing.
+   */
+  const whoCancelled = useCancelWithWhoQuestion({
+    bookingId: booking?.id ?? '',
+    cancelAsksWhoFallback: false,
+    visitRows: null,
+    // `save` is defined below the early return; this runs only from the cancel, after render.
+    onStatusChange: (_status, options) => save('Cancelled', options?.cancelledBy),
+  });
+
   if (!booking || !venue) return null;
 
   const venueName = venue.venueName;
@@ -200,7 +214,7 @@ export function LinkedBookingDetailSheet({
     .filter(Boolean)
     .join(' · ');
 
-  const save = (overrideStatus?: string) => {
+  const save = (overrideStatus?: string, cancelledBy?: CancelledBy) => {
     const changes: Record<string, unknown> = {};
     if (date !== booking.bookingDate) changes.booking_date = date;
     if (time !== fmtTime(booking.bookingTime)) changes.booking_time = time;
@@ -212,7 +226,7 @@ export function LinkedBookingDetailSheet({
       return;
     }
     update.mutate(
-      { bookingId: booking.id, changes: changes as never },
+      { bookingId: booking.id, changes: changes as never, ...(cancelledBy ? { cancelled_by: cancelledBy } : {}) },
       {
         onSuccess: () => {
           toast.success(overrideStatus === 'Cancelled' ? 'Booking cancelled.' : 'Changes saved.');
@@ -496,16 +510,37 @@ export function LinkedBookingDetailSheet({
       </Sheet>
 
       <ConfirmSheet
-        visible={cancelOpen}
+        visible={cancelOpen && !whoCancelled.asking}
         title={`Cancel this booking in ${venueName}?`}
         message="The booking is set to Cancelled in the linked business and recorded in the cross-business audit log."
         confirmLabel="Cancel booking"
         cancelLabel="Keep booking"
         destructive
         loading={update.isPending}
-        onConfirm={() => save('Cancelled')}
+        onConfirm={() => void whoCancelled.sendCancel(null)}
         onClose={() => setCancelOpen(false)}
       />
+
+      {/* "Who cancelled?" when the cancel would keep a card hold or a deposit paid online (R1125-F4). */}
+      <Sheet
+        visible={whoCancelled.asking}
+        onClose={() => {
+          whoCancelled.dismiss();
+          setCancelOpen(false);
+        }}
+      >
+        <View style={styles.body}>
+          <WhoCancelledChoice
+            message={whoCancelled.message}
+            loading={update.isPending}
+            onChoose={whoCancelled.choose}
+            onBack={() => {
+              whoCancelled.dismiss();
+              setCancelOpen(false);
+            }}
+          />
+        </View>
+      </Sheet>
     </>
   );
 }
