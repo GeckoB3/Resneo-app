@@ -918,11 +918,13 @@ export default function BookingSettingsScreen() {
     () => Boolean(venue?.require_account_login_for_bookings),
   );
 
+  // Follows the venue's value when a read changes it, as after a "changed a moment ago" refusal
+  // (web R1122-WORD, APP-2); it used to take it only when the screen opened.
   useEffect(() => {
     if (!venue) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRequireLogin(Boolean(venue.require_account_login_for_bookings));
-  }, [venue?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [venue?.id, venue?.require_account_login_for_bookings]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [modelsSaved, setModelsSaved] = useState(false);
