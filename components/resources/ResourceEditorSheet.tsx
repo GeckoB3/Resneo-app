@@ -35,6 +35,7 @@ import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { Resource, ResourcePaymentRequirement } from '@/types/resources-manage';
+import { advanceDaysProblem, noticeHoursProblem } from '@/lib/services/booking-window-limits';
 
 /** Free-text category quick-picks (web `RESOURCE_TYPE_SUGGESTIONS`). */
 const TYPE_SUGGESTIONS = [
@@ -414,14 +415,13 @@ export function ResourceEditorSheet({
     if (minMins > maxMins) {
       setError('Shortest booking can’t be longer than the longest booking.'); return;
     }
-    if (!Number.isInteger(advance) || advance < 1 || advance > 365) {
-      setError('Book ahead must be 1–365 days.'); return;
-    }
-    if (!Number.isInteger(notice) || notice < 0 || notice > 168) {
-      setError('Min notice must be 0–168 hours.'); return;
-    }
-    if (!Number.isInteger(cancel) || cancel < 0 || cancel > 168) {
-      setError('Cancellation notice must be 0–168 hours.'); return;
+    // Up to two years ahead and 30 days of notice (BS-10).
+    const rulesProblem =
+      advanceDaysProblem('Book ahead', advance) ??
+      noticeHoursProblem('Min notice', notice) ??
+      noticeHoursProblem('Cancellation notice', cancel);
+    if (rulesProblem) {
+      setError(rulesProblem); return;
     }
 
     const pricePence = parsePoundsToPence(price);

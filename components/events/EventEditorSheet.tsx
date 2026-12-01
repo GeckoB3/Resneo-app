@@ -23,6 +23,7 @@ import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
+import { advanceDaysProblem, noticeHoursProblem } from '@/lib/services/booking-window-limits';
 import type {
   EventPaymentRequirement,
   EventScheduleInput,
@@ -340,14 +341,13 @@ export function EventEditorSheet({ target, onClose, onSaved }: EventEditorSheetP
     if (imageUrl.trim() && !/^https?:\/\//i.test(imageUrl.trim())) {
       setError('Image URL must start with http:// or https://'); return;
     }
-    if (!Number.isInteger(advance) || advance < 1 || advance > 365) {
-      setError('Book ahead must be 1–365 days.'); return;
-    }
-    if (!Number.isInteger(notice) || notice < 0 || notice > 168) {
-      setError('Min notice must be 0–168 hours.'); return;
-    }
-    if (!Number.isInteger(cancel) || cancel < 0 || cancel > 168) {
-      setError('Cancellation notice must be 0–168 hours.'); return;
+    // Up to two years ahead and 30 days of notice (BS-10).
+    const rulesProblem =
+      advanceDaysProblem('Book ahead', advance) ??
+      noticeHoursProblem('Min notice', notice) ??
+      noticeHoursProblem('Cancellation notice', cancel);
+    if (rulesProblem) {
+      setError(rulesProblem); return;
     }
 
     // Ticket types — at least one named, each a valid price + optional capacity.

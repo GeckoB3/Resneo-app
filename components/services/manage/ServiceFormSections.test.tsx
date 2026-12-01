@@ -96,8 +96,20 @@ describe('ServiceBookingRulesSection', () => {
     await fireEvent.press(screen.getByLabelText('Client booking rules'));
     await fireEvent.changeText(screen.getByLabelText('Book ahead (days)'), '30');
     expect(p.setAdvanceDays).toHaveBeenCalledWith('30');
-    await fireEvent.changeText(screen.getByLabelText('Cancellation notice (hours)'), '24');
-    expect(p.setCancelHours).toHaveBeenCalledWith('24');
+    // 48 hours is two whole days, so it opens in days and is kept in hours (BS-10).
+    await fireEvent.changeText(screen.getByLabelText('Cancellation notice (days)'), '14');
+    expect(p.setCancelHours).toHaveBeenCalledWith('336');
+    await fireEvent.changeText(screen.getByLabelText('Min notice (hours)'), '3');
+    expect(p.setNoticeHours).toHaveBeenCalledWith('3');
+  });
+
+  it('switches a notice between hours and days and keeps it in hours', async () => {
+    const p = rulesProps({ noticeHours: '36' });
+    await render(<ServiceBookingRulesSection {...p} />);
+    await fireEvent.press(screen.getByLabelText('Client booking rules'));
+    // The first Days tab belongs to Min notice: 36 hours rounds to two whole days.
+    await fireEvent.press(screen.getAllByText('Days')[0]!);
+    expect(p.setNoticeHours).toHaveBeenCalledWith('48');
   });
 });
 

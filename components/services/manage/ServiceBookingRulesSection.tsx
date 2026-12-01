@@ -2,6 +2,7 @@ import { type Dispatch, type SetStateAction } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
 import { Input } from '@/components/ui/Input';
+import { NoticeHoursInput } from '@/components/services/manage/NoticeHoursInput';
 import { CollapsibleCard } from '@/components/ui/CollapsibleCard';
 import { Text } from '@/components/ui/Text';
 import { spacing } from '@/theme/index';
@@ -37,30 +38,26 @@ export function ServiceBookingRulesSection({
   return (
     <CollapsibleCard title="Client booking rules" summary={bookingRulesSummary}>
       <View style={styles.sectionStack}>
-        <View style={styles.moneyRow}>
-          <View style={styles.moneyField}>
-            <Input
-              label="Book ahead (days)"
-              value={advanceDays}
-              onChangeText={setAdvanceDays}
-              keyboardType="number-pad"
-            />
-          </View>
-          <View style={styles.moneyField}>
-            <Input
-              label="Min notice (hours)"
-              value={noticeHours}
-              onChangeText={setNoticeHours}
-              keyboardType="number-pad"
-            />
-          </View>
-        </View>
         <Input
-          label="Cancellation notice (hours)"
-          helper="Refund cut-off for deposits and online payments."
-          value={cancelHours}
-          onChangeText={setCancelHours}
+          label="Book ahead (days)"
+          helper="Up to two years (730 days)."
+          value={advanceDays}
+          onChangeText={setAdvanceDays}
           keyboardType="number-pad"
+        />
+        {/* Up to 30 days, typed in hours or days and kept in hours (BS-10). */}
+        <NoticeHoursInput
+          label="Min notice"
+          hoursText={noticeHours}
+          onChangeHoursText={setNoticeHours}
+          testID="service-min-notice"
+        />
+        <NoticeHoursInput
+          label="Cancellation notice"
+          helper="Refund cut-off for deposits and online payments."
+          hoursText={cancelHours}
+          onChangeHoursText={setCancelHours}
+          testID="service-cancel-notice"
         />
         <View style={styles.switchRow}>
           <Text variant="bodyMedium">Allow same-day bookings</Text>
@@ -76,13 +73,6 @@ const styles = StyleSheet.create({
   // is a single View, so the sheet-level `gap` doesn't reach these children).
   sectionStack: {
     gap: spacing.md,
-  },
-  moneyRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  moneyField: {
-    flex: 1,
   },
   switchRow: {
     flexDirection: 'row',

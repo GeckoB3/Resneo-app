@@ -214,6 +214,7 @@ import {
   type StaffMayState,
 } from '@/lib/services/service-form-options';
 import { ServiceBookingRulesSection } from '@/components/services/manage/ServiceBookingRulesSection';
+import { advanceDaysProblem, noticeHoursProblem } from '@/lib/services/booking-window-limits';
 import { ServicePaymentSection } from '@/components/services/manage/ServicePaymentSection';
 import { ServiceStaffMaySection } from '@/components/services/manage/ServiceStaffMaySection';
 
@@ -1185,14 +1186,13 @@ export default function ServicesScreen() {
         setError('Buffer must be 0–120 minutes.'); return;
       }
     }
-    if (!Number.isInteger(advance) || advance < 1 || advance > 365) {
-      setError('Max advance booking must be 1–365 days.'); return;
-    }
-    if (!Number.isInteger(notice) || notice < 0 || notice > 168) {
-      setError('Min booking notice must be 0–168 hours.'); return;
-    }
-    if (!Number.isInteger(cancel) || cancel < 0 || cancel > 168) {
-      setError('Cancellation notice must be 0–168 hours.'); return;
+    // Up to two years ahead and 30 days of notice (BS-10).
+    const rulesProblem =
+      advanceDaysProblem('Book ahead', advance) ??
+      noticeHoursProblem('Min notice', notice) ??
+      noticeHoursProblem('Cancellation notice', cancel);
+    if (rulesProblem) {
+      setError(rulesProblem); return;
     }
     const basePricePence = parsePoundsToPence(price);
     const depositPence = parsePoundsToPence(deposit);
