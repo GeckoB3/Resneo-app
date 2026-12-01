@@ -238,12 +238,23 @@ export function MonthDatePicker({
 
       <View style={styles.grid}>
         {cells.map((cell) => {
+          // Days of the months either side are left blank, as on the web: only the shown month's
+          // availability is known, so they could only ever look closed, even on a free day
+          // (release checklist, 27 Nov 2026: "next month's days are not shaded").
+          if (!cell.inMonth) {
+            return (
+              <View
+                key={cell.iso}
+                style={styles.cellWrap}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+              />
+            );
+          }
           const isPast = cell.iso < today;
-          const available =
-            !!availableDates && availableDates.has(cell.iso) && cell.inMonth && !isPast;
+          const available = !!availableDates && availableDates.has(cell.iso) && !isPast;
           const unavailable = isUnavailable(cell);
-          const disabled =
-            !cell.inMonth || isPast || unavailable || (availableDates !== null && !available);
+          const disabled = isPast || unavailable || (availableDates !== null && !available);
           const isSelected = cell.iso === selectedDate;
           const isToday = cell.iso === today;
           const stateLabel = available
@@ -290,10 +301,7 @@ export function MonthDatePicker({
                           ? colors.textMuted
                           : colors.text
                   }
-                  style={[
-                    !cell.inMonth ? styles.outsideMonth : undefined,
-                    available && !isSelected ? styles.availableDay : undefined,
-                  ]}>
+                  style={available && !isSelected ? styles.availableDay : undefined}>
                   {cell.day}
                 </Text>
                 {unavailable ? (
@@ -443,9 +451,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
     borderWidth: 1,
     borderRadius: radius.md,
-  },
-  outsideMonth: {
-    opacity: 0.35,
   },
   availableDay: {
     fontWeight: '600',

@@ -255,3 +255,13 @@ describe('MonthDatePicker: dates with no places left', () => {
     expect(screen.getByLabelText('2026-06-22').props.accessibilityState).toMatchObject({ disabled: true });
   });
 });
+
+describe("the days of the months either side", () => {
+  it('are left blank, so a free day there never looks closed (release checklist, 27 Nov 2026)', async () => {
+    // June 2026 starts on a Monday and ends on a Tuesday: the grid's last rows are July's days.
+    await render(<MonthDatePicker {...baseProps} availableDates={new Set(['2026-06-20', '2026-07-01'])} />);
+    expect(screen.getByLabelText('2026-06-20, available')).toBeTruthy();
+    expect(screen.queryByLabelText(/^2026-07-01/)).toBeNull();
+    expect(screen.queryByLabelText(/^2026-05-31/)).toBeNull();
+  });
+});
