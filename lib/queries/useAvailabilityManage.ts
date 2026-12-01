@@ -154,6 +154,17 @@ export function usePractitionerLeave(
   });
 }
 
+/**
+ * What the leave create answers. `warning` (CLS-3) names the class sessions the calendar
+ * teaches in that time: advisory only, the leave is saved and the classes stay on sale.
+ */
+export type CreateLeaveResult = {
+  created: number;
+  ids?: string[];
+  class_sessions_affected?: { instance_id: string; class_name: string; date: string; start_time: string }[];
+  warning?: string | null;
+};
+
 /** POST /api/venue/practitioner-leave — create a leave period (full-day or partial). */
 export function useCreateLeave() {
   const accessToken = useAccessToken();
@@ -169,11 +180,11 @@ export function useCreateLeave() {
       notes?: string;
       unavailable_start_time?: string | null;
       unavailable_end_time?: string | null;
-    }): Promise<{ created: number }> => {
+    }): Promise<CreateLeaveResult> => {
       if (!accessToken) {
         throw new Error('Missing access token');
       }
-      return apiFetch<{ created: number }>('/api/venue/practitioner-leave', {
+      return apiFetch<CreateLeaveResult>('/api/venue/practitioner-leave', {
         accessToken,
         method: 'POST',
         body: JSON.stringify(input),

@@ -622,6 +622,8 @@ export default function AvailabilityScreen() {
       const unavailableStart = blockType === 'window' ? minutesToHm(startMinutes) : null;
       const unavailableEnd = blockType === 'window' ? minutesToHm(endMinutes) : null;
 
+      // CLS-3: the classes this calendar teaches in that time, named back after the save.
+      let classWarning: string | null = null;
       if (editingLeaveId) {
         await updateLeave.mutateAsync({
           id: editingLeaveId,
@@ -633,7 +635,7 @@ export default function AvailabilityScreen() {
           unavailable_end_time: unavailableEnd,
         });
       } else {
-        await createLeave.mutateAsync({
+        const created = await createLeave.mutateAsync({
           ...(applyToAll ? { apply_to_all_active: true } : { practitioner_id: practitionerId! }),
           start_date: date,
           end_date: endDate,
@@ -642,10 +644,12 @@ export default function AvailabilityScreen() {
           unavailable_start_time: unavailableStart,
           unavailable_end_time: unavailableEnd,
         });
+        classWarning = typeof created?.warning === 'string' ? created.warning : null;
       }
       hapticSuccess();
       setSheetOpen(false);
-      toast.success(editingLeaveId ? 'Closure updated.' : 'Closure added to the calendar.');
+      if (classWarning) toast.info(classWarning, { duration: 12000 });
+      else toast.success(editingLeaveId ? 'Closure updated.' : 'Closure added to the calendar.');
     } catch (e) {
       hapticWarning();
       setSheetError(e instanceof ApiError ? e.message : 'Could not save. Try again.');
