@@ -733,7 +733,10 @@ export type DepositAction =
   // kept by a late cancellation. On hold bookings the server also swaps the
   // comms for `send_payment_link` (card request) and releases on `waive`.
   | 'charge_no_show_fee'
-  | 'release_hold';
+  | 'release_hold'
+  // A deposit paid in cash on a cancelled booking (web QA PAY-A-F17): handed back, or kept.
+  | 'refund_cash'
+  | 'keep_deposit';
 
 /**
  * POST /api/venue/bookings/[id]/deposit — deposit actions: send a payment link,

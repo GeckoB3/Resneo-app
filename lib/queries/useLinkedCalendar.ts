@@ -101,6 +101,16 @@ export function useCreateLinkedBooking() {
 }
 
 /**
+ * The PATCH's answer. A cancel of a deposit paid in cash, in time, adds `cash_deposit_to_settle`
+ * (web R1125-F4): the owning business holds the cash, and the partner is asked whether it was
+ * given back or is kept.
+ */
+export interface LinkedBookingChangeResponse {
+  booking: unknown;
+  cash_deposit_to_settle?: { amount_pence: number; booking_ids?: string[]; currency?: string | null } | null;
+}
+
+/**
  * PATCH /api/venue/linked-calendar/booking — edit or cancel a linked-venue
  * booking (RPC `linked_apply_booking_update`). Cancelling is `status:'Cancelled'`
  * and is only offered when the grant is `create_edit_cancel` (the caller gates).
@@ -112,9 +122,9 @@ export function useUpdateLinkedBooking() {
   return useMutation({
     mutationFn: async (
       input: LinkedBookingChangePayload,
-    ): Promise<{ booking: unknown }> => {
+    ): Promise<LinkedBookingChangeResponse> => {
       if (!accessToken) throw new Error('Missing access token');
-      return apiFetch<{ booking: unknown }>('/api/venue/linked-calendar/booking', {
+      return apiFetch<LinkedBookingChangeResponse>('/api/venue/linked-calendar/booking', {
         accessToken,
         method: 'PATCH',
         body: JSON.stringify(input),

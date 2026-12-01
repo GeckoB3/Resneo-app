@@ -16,10 +16,12 @@ import { QuickAction } from '@/components/ui/QuickAction';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { TimePickerField } from '@/components/ui/TimePickerField';
-import { ApiError } from '@/lib/api/client';
+import { ApiError, apiFetch } from '@/lib/api/client';
 import { hapticSelect } from '@/lib/haptics';
 import { LinkedComplianceSection } from '@/components/linked/LinkedComplianceSection';
 import { useCancelWithWhoQuestion, WhoCancelledChoice } from '@/components/bookings/detail/WhoCancelled';
+import { CashDepositToSettleChoice, cashDepositToSettleText } from '@/components/bookings/detail/CashDepositToSettle';
+import { formatPence } from '@/lib/format';
 import type { CancelledBy } from '@/lib/booking/cancel-scope';
 import { HiddenContactValue } from '@/components/roles/HiddenContact';
 import { linkedBookingLabel } from '@/lib/linked/linked-calendar-view';
@@ -136,6 +138,12 @@ export function LinkedBookingDetailSheet({
   const [status, setStatus] = useState<string>('Pending');
   const [note, setNote] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
+  /**
+   * The cancel answered that the client's deposit was paid in cash, and the owning business holds
+   * it (web QA PAY-A-F17, R1125-F4): asked before the sheet closes.
+   */
+  const [cashToSettle, setCashToSettle] = useState<{ amount_pence: number; currency: string | null } | null>(null);
+  const [settlingCash, setSettlingCash] = useState(false);
 
   const bookingId = booking?.id;
 
@@ -228,16 +236,43 @@ export function LinkedBookingDetailSheet({
     update.mutate(
       { bookingId: booking.id, changes: changes as never, ...(cancelledBy ? { cancelled_by: cancelledBy } : {}) },
       {
-        onSuccess: () => {
+        onSuccess: (data) => {
           toast.success(overrideStatus === 'Cancelled' ? 'Booking cancelled.' : 'Changes saved.');
           setCancelOpen(false);
           onSaved?.();
+          const cash = data?.cash_deposit_to_settle;
+          if (cash && typeof cash.amount_pence === 'number' && cash.amount_pence > 0) {
+            setCashToSettle({ amount_pence: cash.amount_pence, currency: cash.currency ?? null });
+            return;
+          }
           onClose();
         },
         onError: (err) =>
           toast.error(err instanceof ApiError ? err.message : 'Failed to save changes.'),
       },
     );
+  };
+
+  const cashAmount = cashToSettle ? formatPence(cashToSettle.amount_pence, cashToSettle.currency) : null;
+  /** POST /api/venue/bookings/[id]/deposit, as the booking screen settles a cash deposit. */
+  const settleCash = async (action: 'refund_cash' | 'keep_deposit') => {
+    if (settlingCash) return;
+    setSettlingCash(true);
+    try {
+      await apiFetch<{ success: boolean }>(`/api/venue/bookings/${booking.id}/deposit`, {
+        accessToken,
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      });
+      toast.success(action === 'refund_cash' ? 'Cash deposit recorded as given back.' : 'The deposit is kept.');
+      setCashToSettle(null);
+      onSaved?.();
+      onClose();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save what happened to the deposit.');
+    } finally {
+      setSettlingCash(false);
+    }
   };
 
   return (
@@ -520,6 +555,33 @@ export function LinkedBookingDetailSheet({
         onConfirm={() => void whoCancelled.sendCancel(null)}
         onClose={() => setCancelOpen(false)}
       />
+
+      {/* The owning business's cash deposit, after the cancel (web QA PAY-A-F17, R1125-F4). */}
+      <Sheet
+        visible={cashToSettle !== null}
+        onClose={() => {
+          setCashToSettle(null);
+          onClose();
+        }}
+      >
+        <View style={styles.body}>
+          <CashDepositToSettleChoice
+            text={cashDepositToSettleText({
+              guestName: booking.guestName,
+              amountLabel: cashAmount,
+              holderName: venueName,
+            })}
+            amountLabel={cashAmount}
+            loading={settlingCash}
+            onGiveBack={() => void settleCash('refund_cash')}
+            onKeep={() => void settleCash('keep_deposit')}
+            onLater={() => {
+              setCashToSettle(null);
+              onClose();
+            }}
+          />
+        </View>
+      </Sheet>
 
       {/* "Who cancelled?" when the cancel would keep a card hold or a deposit paid online (R1125-F4). */}
       <Sheet
