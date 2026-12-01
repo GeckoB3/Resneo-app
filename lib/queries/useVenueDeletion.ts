@@ -15,6 +15,10 @@ export interface VenueDeletionStatus {
   venue_name: string;
   /** ISO timestamp the venue is scheduled to be permanently deleted, or null. */
   deletion_scheduled_at: string | null;
+  /** The first day the business takes no bookings, in its own time zone (web X-F16). */
+  closing_date?: string | null;
+  /** The bookings still to come (web X-F16); absent from older servers, null when unread. */
+  upcoming_bookings?: import('@/components/manage/UpcomingClosureBookingsNotice').UpcomingClosureBookings | null;
 }
 
 /** POST /api/venue/delete-request response. */

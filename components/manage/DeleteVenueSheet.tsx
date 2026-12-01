@@ -8,6 +8,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { hapticError, hapticSuccess, hapticWarning } from '@/lib/haptics';
+import { UpcomingClosureBookingsNotice } from '@/components/manage/UpcomingClosureBookingsNotice';
 import { ROLES_COPY } from '@/lib/roles/roles';
 import {
   useCancelVenueDeletion,
@@ -183,6 +184,11 @@ export function DeleteVenueSheet({ visible, venueName, canAct = true, onClose }:
                 You can cancel any time before then. Your subscription was set to cancel at the end
                 of the billing period; cancelling deletion restores it.
               </Text>
+              {/* The bookings still to come, as the web's Close business shows them (QA-8 X-F16). */}
+              <UpcomingClosureBookingsNotice
+                upcoming={statusQuery.data?.upcoming_bookings}
+                closingDate={statusQuery.data?.closing_date ?? scheduledAt.slice(0, 10)}
+              />
               {feedback ? (
                 <Text variant="bodySmall" tone={feedback.tone}>
                   {feedback.text}
@@ -216,6 +222,7 @@ export function DeleteVenueSheet({ visible, venueName, canAct = true, onClose }:
                 businesses are notified. Your subscription is set to cancel at the end of the current
                 billing period.
               </Text>
+              <UpcomingClosureBookingsNotice upcoming={statusQuery.data?.upcoming_bookings} closingDate={null} />
               <Input
                 label={`Type the business name "${resolvedName}" to confirm`}
                 value={confirmation}
