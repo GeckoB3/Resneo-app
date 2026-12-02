@@ -57,6 +57,8 @@ export const POS_COPY = {
   'queue.status.started': 'In progress',
   'queue.status.completed': 'Completed',
   'queue.status.arrived': 'Arrived',
+  // A visit whose time has passed, still owing, that nobody marked Arrived or Started (web DD-13).
+  'queue.status.ended': 'Finished',
   'queue.chip.deposit': 'Deposit paid {amount}',
   'queue.chip.openSale': 'Sale {saleNo} open',
   'queue.chip.class': '{modelName} booking',

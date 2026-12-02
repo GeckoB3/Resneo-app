@@ -471,6 +471,9 @@ export interface PosSaleListResponse {
   next_cursor: string | null;
 }
 
+/** Where a visit in "Ready to check out" has got to. A string too, as a newer server may add one. */
+export type PosQueueStatus = 'arrived' | 'started' | 'completed' | 'ended' | (string & {});
+
 /** One visit in "Ready to check out" (`GET /api/venue/pos/queue`, #20). */
 export interface PosQueueRow {
   booking_id: string;
@@ -481,7 +484,12 @@ export interface PosQueueRow {
   booking_date: string;
   start_time: string;
   end_time: string | null;
-  status: 'arrived' | 'started' | 'completed';
+  /**
+   * `ended` (web DD-13, Phase 1): the visit's time has passed and it still owes, but nobody pressed
+   * Arrived or Start. A newer server may send a status this build does not know; render it through
+   * `queueStatusCopyId`, which never throws.
+   */
+  status: PosQueueStatus;
   services: {
     booking_id: string;
     name: string;
@@ -490,7 +498,7 @@ export interface PosQueueRow {
     calendar_name: string | null;
     start_time: string;
     end_time: string | null;
-    status: 'arrived' | 'started' | 'completed';
+    status: PosQueueStatus;
     price_pence: number | null;
     model: 'appointment' | 'class' | 'event' | 'resource';
   }[];

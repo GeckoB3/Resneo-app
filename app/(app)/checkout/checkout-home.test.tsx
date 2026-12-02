@@ -310,6 +310,33 @@ describe('the queue and open sales', () => {
     ).toBeTruthy();
     expect(screen.getByText('£25.00 to pay')).toBeTruthy();
   });
+  it('says Finished for an ended visit still owing, and never breaks on a status it does not know', async () => {
+    const row = (id: string, name: string, status: string) => ({
+      booking_id: id,
+      booking_ids: [id],
+      group_booking_id: null,
+      guest_id: null,
+      client_name: name,
+      booking_date: '2026-10-11',
+      start_time: '10:00:00',
+      end_time: '10:45:00',
+      status,
+      services: [],
+      price_pence: 3500,
+      price_unknown: false,
+      deposit_paid_pence: 0,
+      paid_pence: 0,
+      balance_due_pence: 3500,
+      open_sale_id: null,
+      open_sale_number_label: null,
+    });
+    mockQueue = [row('b1', 'Jane Murphy', 'ended'), row('b2', 'Sam Lee', 'something_new')];
+    await render(<CheckoutHomeScreen />);
+    expect(screen.getByRole('header', { name: 'Ready to pay, 2' })).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
+    // A newer server's status reads as Arrived, as before, rather than crashing the queue.
+    expect(screen.getByText('Arrived')).toBeTruthy();
+  });
 });
 
 describe('your sales and tips', () => {

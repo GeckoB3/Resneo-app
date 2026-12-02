@@ -8,6 +8,7 @@ import { AlertsCard } from '@/components/today/AlertsCard';
 import { BookingTypeChips } from '@/components/today/BookingTypeChips';
 import { CapacityCard } from '@/components/today/CapacityCard';
 import { CheckoutOfferCard } from '@/components/today/CheckoutOfferCard';
+import { CloseTheDayCard } from '@/components/today/CloseTheDayCard';
 import { DiarySection } from '@/components/today/DiarySection';
 import { ForecastChart } from '@/components/today/ForecastChart';
 import { GreetingHeader } from '@/components/today/GreetingHeader';
@@ -40,6 +41,7 @@ import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { hapticTap } from '@/lib/haptics';
 import { queryKeys } from '@/lib/queries/keys';
+import { closeTheDayKeyRoot } from '@/lib/queries/useCloseTheDay';
 import { useDashboardHome } from '@/lib/queries/useDashboardHome';
 import {
   markSetupStepClicked,
@@ -428,6 +430,8 @@ export default function TodayScreen() {
               void queryClient.invalidateQueries({ queryKey: queryKeys.feesToCharge.all() });
               // So does the waiting-for-payment card.
               void queryClient.invalidateQueries({ queryKey: queryKeys.depositsWaiting.all() });
+              // And Close the day.
+              void queryClient.invalidateQueries({ queryKey: closeTheDayKeyRoot() });
             }}
           />
         }>
@@ -440,6 +444,11 @@ export default function TodayScreen() {
         {/* "Waiting for you": sales the web till sent to this phone (POS app step 2). Hidden when
             none wait, and at venues without POS. */}
         <CollectRequestsCard />
+
+        {/* Close the day (web UX review DD-13, DD-14): once the last appointment has ended, the visits
+            not settled yet, earlier ones this week and open sales from earlier days, each with its
+            outcomes. Staff choose every one. Hidden when none wait, and on an older server. */}
+        <CloseTheDayCard />
 
         {/* Fees to charge (web Docs/fees-to-charge-plan.md §2.3): no-show and late-cancellation fees
             still to charge, first since each has a deadline. Admins only; hidden when none. */}

@@ -18,6 +18,7 @@ import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { ApiError, apiErrorCode } from '@/lib/api/client';
 import { canPos } from '@/lib/pos/pos-enabled';
+import { queueStatusCopyId } from '@/lib/pos/queue-status';
 import { queueChips } from '@/lib/pos/sale-math';
 import { businessDateLabel, isLeftOpen, tillsInOrder } from '@/lib/pos/till-math';
 import { todayInZone } from '@/lib/pos/voucher-math';
@@ -212,8 +213,8 @@ function QueueCard({
   onCheckout: () => void;
 }) {
   const t = usePosT();
-  const status =
-    row.status === 'started' ? t('queue.status.started') : row.status === 'completed' ? t('queue.status.completed') : t('queue.status.arrived');
+  // Finished: an ended visit still owing that nobody marked Arrived or Started (web DD-13).
+  const status = t(queueStatusCopyId(row.status));
   const services = row.services
     .map((s) => (s.calendar_name ? `${s.name} with ${s.calendar_name}` : s.name))
     .join(', ');

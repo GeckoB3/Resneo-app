@@ -26,6 +26,13 @@ jest.mock('@/lib/env', () => ({
 }));
 
 const mockSetStringAsync = jest.fn((..._a: unknown[]) => Promise.resolve(true));
+// Copy link reports the activation event (web PL-1); the token hook reads Supabase, so stub both.
+jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token-1' }));
+const mockReportActivation = jest.fn();
+jest.mock('@/lib/metrics/reportActivationEvent', () => ({
+  reportActivationEvent: (...args: unknown[]) => mockReportActivation(...args),
+}));
+
 jest.mock('expo-clipboard', () => ({
   setStringAsync: (...args: unknown[]) => mockSetStringAsync(...args),
 }));
