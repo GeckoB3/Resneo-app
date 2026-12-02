@@ -86,7 +86,8 @@
     "feature-graphic": "node scripts/generate-feature-graphic.mjs",
     "screenshots": "node scripts/generate-screenshots.mjs",
     "app-store": "node scripts/generate-app-store.mjs",
-    "app-store:ipad": "node scripts/generate-ipad.mjs"
+    "app-store:ipad": "node scripts/generate-ipad.mjs",
+    "sentry:upload-ota": "node scripts/sentry-upload-ota.mjs"
   },
   "private": true
 }

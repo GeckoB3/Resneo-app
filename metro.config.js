@@ -1,8 +1,16 @@
 // https://docs.expo.dev/guides/customizing-metro/
-const { getDefaultConfig } = require('expo/metro-config');
+//
+// Sentry's wrapper around Expo's getDefaultConfig: it stamps every bundle and its
+// source map with a matching debug ID. Without it Sentry pairs an OTA bundle with
+// the source maps of the STORE build (same release and dist), so every stack from
+// an OTA update was decoded against the wrong file: nonsense frames, and issues
+// named after random functions (Dec 2026, REACT-NATIVE-6R and friends). With debug
+// IDs each bundle finds its own map. Upload an OTA's maps with
+// `npm run sentry:upload-ota` straight after `eas update`.
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 
 /** @type {import('expo/metro-config').MetroConfig} */
-const config = getDefaultConfig(__dirname);
+const config = getSentryExpoConfig(__dirname);
 
 // react-native-svg ships platform-specific web files (.web.js) but some of its
 // internal modules (e.g. ./xml) only have a plain .js version. When Metro is

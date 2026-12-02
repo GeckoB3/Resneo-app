@@ -33,6 +33,12 @@ type SentrySdk = {
   init: (options: Record<string, unknown>) => void;
   captureException: (error: unknown, context?: Record<string, unknown>) => void;
   captureMessage: (message: string, level?: ObservabilityLevel) => void;
+  addBreadcrumb: (breadcrumb: {
+    message: string;
+    category?: string;
+    level?: ObservabilityLevel;
+    data?: Record<string, unknown>;
+  }) => void;
   setUser: (user: { id: string } | null) => void;
   reactNavigationIntegration?: (options?: Record<string, unknown>) => SentryNavigationIntegration;
 };
@@ -63,7 +69,36 @@ export function captureException(error: unknown, context?: ObservabilityContext)
   console.error('[observability]', err.message, { userId: currentUserId, ...context });
 }
 
-/** Report a non-error event / breadcrumb-level message. */
+/**
+ * Leave a breadcrumb: a line of context attached to the NEXT reported error, never
+ * an event of its own. Use this for "this happened" notes (start-up, a mode
+ * switch); use captureMessage only for something worth its own issue in Sentry.
+ */
+export function addBreadcrumb(
+  message: string,
+  category: string,
+  data?: ObservabilityContext,
+): void {
+  if (sentry) {
+    try {
+      sentry.addBreadcrumb({ message, category, level: 'info', ...(data ? { data } : {}) });
+      return;
+    } catch {
+      // fall through to console
+    }
+  }
+  if (__DEV__) {
+    // eslint-disable-next-line no-console
+    console.log(`[observability:${category}]`, message, data ?? '');
+  }
+}
+
+/**
+ * Report a message as its own Sentry event (an issue). Every call from every
+ * device is an event, so never call this on a path every launch takes: a
+ * start-up note sent this way filled Sentry with ~150 events a day (Dec 2026).
+ * For context, use addBreadcrumb.
+ */
 export function captureMessage(
   message: string,
   level: ObservabilityLevel = 'info',
@@ -279,9 +314,10 @@ export function initObservability(): void {
     initSentry();
   }
 
-  captureMessage(
+  // A breadcrumb, not an event: it rides along with the next real error.
+  addBreadcrumb(
     `observability ready (backend=${sentry ? 'sentry' : 'console'}, platform=${Platform.OS})`,
-    'info',
+    'app.start',
   );
 
   // Catch otherwise-unhandled JS errors so they're reported rather than

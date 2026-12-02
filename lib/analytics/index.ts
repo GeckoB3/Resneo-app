@@ -15,7 +15,7 @@
  * and typo-proof. Instrument the core funnels: login → calendar → create
  * booking → detail actions.
  */
-import { captureMessage } from '@/lib/observability';
+import { addBreadcrumb } from '@/lib/observability';
 
 type AnalyticsScalar = string | number | boolean | null | undefined;
 export type AnalyticsProps = Record<string, AnalyticsScalar>;
@@ -59,10 +59,7 @@ export function initAnalytics(): void {
   if (installed) return;
   installed = true;
   // When a backend is wired: init the SDK here, gated on isAnalyticsConfigured().
-  captureMessage(
-    `analytics ready (backend=${isAnalyticsConfigured() ? 'on' : 'noop'})`,
-    'info',
-  );
+  addBreadcrumb(`analytics ready (backend=${isAnalyticsConfigured() ? 'on' : 'noop'})`, 'app.start');
 }
 
 /** Record a product event. Never throws — instrumentation must not break a flow. */
