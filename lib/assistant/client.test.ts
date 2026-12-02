@@ -159,6 +159,32 @@ describe('streamAssistantAnswer', () => {
     expect(error.message).toBe(ASSISTANT_COPY.unavailable);
   });
 
+  it('starts a new conversation quietly when the saved one is gone (HF-17)', async () => {
+    mockStreamingFetch
+      .mockResolvedValueOnce(refusal(404, { error: 'Conversation not found', code: 'CONVERSATION_NOT_FOUND' }))
+      .mockResolvedValueOnce(streamingResponse(['event: token\ndata: {"t":"Hello"}\n\n']));
+    const h = handlers();
+    await streamAssistantAnswer({ ...BASE, conversationId: 'old-id', handlers: h });
+    expect(mockStreamingFetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(mockStreamingFetch.mock.calls[0]![1].body).conversationId).toBe('old-id');
+    expect(JSON.parse(mockStreamingFetch.mock.calls[1]![1].body).conversationId).toBeUndefined();
+    expect(h.tokens).toEqual(['Hello']);
+  });
+
+  it('retries a missing conversation only once', async () => {
+    mockStreamingFetch.mockResolvedValue(refusal(404, { error: 'Conversation not found' }));
+    const error = await streamAssistantAnswer({ ...BASE, conversationId: 'old-id', handlers: handlers() }).catch((e) => e);
+    expect(mockStreamingFetch).toHaveBeenCalledTimes(2);
+    expect(error).toBeInstanceOf(AssistantRequestError);
+  });
+
+  it('still reads the assistant being off as unavailable when a conversation was sent', async () => {
+    mockStreamingFetch.mockResolvedValue(refusal(404, { error: 'Not found' }));
+    const error = await streamAssistantAnswer({ ...BASE, conversationId: 'old-id', handlers: handlers() }).catch((e) => e);
+    expect(mockStreamingFetch).toHaveBeenCalledTimes(1);
+    expect(error.blocked).toBe('unavailable');
+  });
+
   it('refreshes an expired token once and asks again', async () => {
     mockStreamingFetch
       .mockResolvedValueOnce(refusal(401, { error: 'Unauthorised' }))

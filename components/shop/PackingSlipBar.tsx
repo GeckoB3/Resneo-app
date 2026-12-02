@@ -5,7 +5,8 @@ import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
 import { ErrorLine, usePosT } from '@/components/pos/parts';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
-import { getApiUrl, getWebUrl } from '@/lib/env';
+import { getApiUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { posHeaders, shopPaths } from '@/lib/pos/api';
 import { shareCachedFile } from '@/lib/share/share-binary-file';
 import {
@@ -57,7 +58,7 @@ export function PackingSlipBar({ selected, accessToken }: { selected: SlipOrder[
   }, []);
 
   function openOnWeb(ids: string[]) {
-    const base = getWebUrl() || 'https://reserve-ni.vercel.app';
+    const base = webOrigin();
     // Names this venue (`?site=`, web roles plan §6.2b), so the web opens the slips on this business.
     const url = siteLink(webPackingSlipsUrl(base, ids), base);
     toast.info(t('app.ord.bulk.web'));

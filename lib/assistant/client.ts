@@ -70,6 +70,12 @@ export interface AssistantStreamOptions {
   handlers: AssistantStreamHandlers;
 }
 
+/** The server's answer when a saved conversation no longer exists (not the "assistant is off" 404). */
+export function isConversationNotFound(payload: { error?: string; code?: string } | null | undefined): boolean {
+  if (!payload) return false;
+  return payload.code === 'CONVERSATION_NOT_FOUND' || /conversation not found/i.test(payload.error ?? '');
+}
+
 function blockedReasonFor(status: number, code: unknown): AssistantBlockedReason {
   if (status === 429) return code === 'daily_cap' ? 'daily_cap' : 'rate_limited';
   if (status === 404) return 'unavailable';
@@ -124,11 +130,13 @@ export async function streamAssistantAnswer({
   signal,
   handlers,
 }: AssistantStreamOptions): Promise<void> {
-  const body = JSON.stringify({
-    ...(conversationId ? { conversationId } : {}),
-    messages: messages.slice(-HISTORY_LIMIT),
-    client: 'app',
-  });
+  const bodyFor = (id: string | null | undefined) =>
+    JSON.stringify({
+      ...(id ? { conversationId: id } : {}),
+      messages: messages.slice(-HISTORY_LIMIT),
+      client: 'app',
+    });
+  let body = bodyFor(conversationId);
 
   let token = accessToken;
   let response = await postAssistant(token, body, signal);
@@ -143,8 +151,21 @@ export async function streamAssistantAnswer({
     }
   }
 
+  type ErrorPayload = { error?: string; code?: string };
+  let failure: ErrorPayload | null = null;
+  if (response.status === 404 && conversationId) {
+    // The saved conversation is gone (cleared by retention, or another device). Start a new one
+    // quietly instead of reporting Ask ResNeo as unavailable (web HF-17). Once only.
+    failure = (await response.json().catch(() => ({}))) as ErrorPayload;
+    if (isConversationNotFound(failure)) {
+      body = bodyFor(null);
+      response = await postAssistant(token, body, signal);
+      failure = null;
+    }
+  }
+
   if (!response.ok) {
-    const payload = (await response.json().catch(() => ({}))) as { error?: string; code?: string };
+    const payload = failure ?? ((await response.json().catch(() => ({}))) as ErrorPayload);
     const blocked = blockedReasonFor(response.status, payload.code);
     throw new AssistantRequestError(
       noticeFor(blocked, payload.error),

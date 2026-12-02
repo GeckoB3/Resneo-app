@@ -28,7 +28,9 @@ import { PressableScale } from "@/components/ui/PressableScale";
 import { Screen } from "@/components/ui/Screen";
 import { Sheet } from "@/components/ui/Sheet";
 import { Text } from "@/components/ui/Text";
-import { getAppVersion, getWebUrl } from "@/lib/env";
+import { planStatusWarning } from "@/lib/billing/plan-status";
+import { getAppVersion } from "@/lib/env";
+import { webOrigin } from "@/lib/web/web-origin";
 import {
   isLoyaltyEnabled,
   isPosEnabled,
@@ -73,8 +75,7 @@ const WARN_PLAN_STATUSES = new Set(["past_due", "cancelling", "cancelled"]);
 
 /** Resolve a staff-dashboard URL on the WEB origin (not the API origin). */
 function webDashboardUrl(path = "/dashboard"): string {
-  const base = getWebUrl();
-  return base ? `${base}${path}` : `https://reserve-ni.vercel.app${path}`;
+  return `${webOrigin()}${path}`;
 }
 
 /** Time-of-day eyebrow for the hero. */
@@ -381,7 +382,7 @@ export default function MoreScreen() {
               Subscription issue
             </Text>
             <Text variant="caption" color={colors.warning}>
-              Your plan is {planStatus}. Tap to manage billing.
+              {planStatusWarning(planStatus)}
             </Text>
           </View>
         </PressableScale>

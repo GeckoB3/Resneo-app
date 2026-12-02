@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { saleStatusCopyId } from '@/lib/pos/sale-math';
 import { longBusinessDateLabel } from '@/lib/pos/till-math';
 import { knownVenueAlerts, venueAlertLink, venueAlertSentence } from '@/lib/pos/venue-alerts';
@@ -190,7 +190,7 @@ export function AttentionCard({ alerts }: { alerts: PosVenueAlert[] | null | und
                 return;
               }
               // The dashboard path names this venue (`?site=`, web roles plan §6.2b).
-              const url = `${getWebUrl() || 'https://reserve-ni.vercel.app'}${siteLink(link.path)}`;
+              const url = `${webOrigin()}${siteLink(link.path)}`;
               void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => undefined));
             }
           : undefined;

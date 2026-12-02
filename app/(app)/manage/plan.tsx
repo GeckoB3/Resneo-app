@@ -32,9 +32,9 @@ import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
+import { planStatusLabel } from '@/lib/billing/plan-status';
 import { resolveResumeSubscriptionOutcome } from '@/lib/billing/resume-subscription-outcome';
 import { mustManageSubscriptionOnWeb } from '@/lib/billing/store-billing-policy';
-import { getWebUrl } from '@/lib/env';
 import { hapticError, hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { openStripeOnboarding, STRIPE_ONBOARDING_COPY } from '@/lib/payments/stripe-onboarding';
 import {
@@ -51,6 +51,7 @@ import {
 import { useSmsUsage } from '@/lib/queries/useSmsUsage';
 import { ROLES_COPY, venueBillingPayoutsAdmins } from '@/lib/roles/roles';
 import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { webOrigin } from '@/lib/web/web-origin';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -78,27 +79,6 @@ function formatDate(iso: string | null | undefined): string {
     month: 'short',
     year: 'numeric',
   });
-}
-
-function planStatusLabel(
-  status: PlanStatus,
-): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' | 'brand' } {
-  switch (status) {
-    case 'active':
-      return { label: 'Active', tone: 'success' };
-    case 'trialing':
-      return { label: 'Trial', tone: 'brand' };
-    case 'past_due':
-      return { label: 'Payment due', tone: 'danger' };
-    case 'cancelling':
-      return { label: 'Cancelling', tone: 'warning' };
-    case 'cancelled':
-      return { label: 'Cancelled', tone: 'danger' };
-    case 'incomplete':
-      return { label: 'Incomplete', tone: 'warning' };
-    default:
-      return { label: 'Unknown', tone: 'neutral' };
-  }
 }
 
 /**
@@ -274,7 +254,7 @@ export default function PlanScreen() {
   // A dashboard path names this venue (`?site=`, web roles plan §6.2b).
   const siteLink = useWebDashboardLink();
   const openWeb = useCallback(
-    (path: string) => openExternal(`${getWebUrl()}${siteLink(path)}`),
+    (path: string) => openExternal(`${webOrigin()}${siteLink(path)}`),
     [openExternal, siteLink],
   );
 

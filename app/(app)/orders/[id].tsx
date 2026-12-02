@@ -21,7 +21,8 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Screen } from '@/components/ui/Screen';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
-import { getApiUrl, getWebUrl } from '@/lib/env';
+import { getApiUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { posErrorMessage, posHeaders, shopPaths } from '@/lib/pos/api';
 import { posFinishingOpen } from '@/lib/pos/pos-enabled';
 import { shortWhen, timeOfDay } from '@/lib/retail/stock-words';
@@ -178,7 +179,7 @@ function OrderBody({
   }
 
   function openSlipOnWeb() {
-    const base = getWebUrl() || 'https://reserve-ni.vercel.app';
+    const base = webOrigin();
     // Names this venue (`?site=`, web roles plan §6.2b), so the web opens the slip on this business.
     const url = `${base}${siteLink(`/dashboard/orders/${encodeURIComponent(o.id)}/packing-slip`)}`;
     toast.info(t('app.ord.slip.web'));

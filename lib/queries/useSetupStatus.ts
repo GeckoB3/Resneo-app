@@ -28,6 +28,8 @@ export interface SetupStatus {
   enabled_models?: unknown;
   secondary_event_catalog_ready?: boolean;
   secondary_class_catalog_ready?: boolean;
+  /** The public booking page's slug, for the first test booking step (web FR-11, 2 Dec 2026). */
+  venue_slug?: string | null;
   secondary_resource_catalog_ready?: boolean;
 }
 

@@ -234,3 +234,25 @@ describe('snoozing optional steps', () => {
     expect(p.incompleteSteps.map((s) => s.key)).toEqual(['first_booking_made']);
   });
 });
+
+describe('First test booking (FR-11)', () => {
+  function firstBooking(s: SetupStatus) {
+    return getSetupSteps(s).find((step) => step.key === 'first_booking_made');
+  }
+
+  it('opens the public booking page, not the staff booking form', () => {
+    const step = firstBooking({ ...status(), venue_slug: 'studio-one' } as SetupStatus);
+    expect(step).toMatchObject({
+      description: 'Book yourself an appointment on your booking page to see what clients see.',
+      webPath: '/book/studio-one',
+      optional: true,
+    });
+    expect(step?.route).toBeUndefined();
+  });
+
+  it('opens the Booking page screen while the server sends no booking page address', () => {
+    const step = firstBooking(status());
+    expect(step?.route).toBe('/manage/booking-page');
+    expect(step?.webPath).toBeUndefined();
+  });
+});

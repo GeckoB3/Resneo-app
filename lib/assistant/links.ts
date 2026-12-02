@@ -11,20 +11,16 @@
  * (the prompt tells it to), so opening the web dashboard is the answer, not a
  * guess at the equivalent app screen.
  */
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 
 import { isRenderableHref } from './markdown';
-
-/** Fallback origin, matching `webDashboardUrl` on the More tab. */
-const FALLBACK_WEB_ORIGIN = 'https://reserve-ni.vercel.app';
 
 /** Absolute URL for a link we allow, or null for one we do not. */
 export function assistantLinkUrl(href: string): string | null {
   const target = href.trim();
   if (!isRenderableHref(target)) return null;
   if (target.startsWith('http')) return target;
-  const base = getWebUrl() || FALLBACK_WEB_ORIGIN;
-  return `${base}${target}`;
+  return `${webOrigin()}${target}`;
 }
 
 /** True for a video link, which is better handed to the YouTube app. */

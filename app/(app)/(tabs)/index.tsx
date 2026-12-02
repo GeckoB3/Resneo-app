@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
@@ -52,6 +52,7 @@ import {
 } from '@/lib/linked/collective-booking-target';
 import { useStaffCollective } from '@/lib/queries/useStaffCollective';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { ADD_CALENDAR_ROUTE, noCalendarsCopy } from '@/lib/calendar/no-calendars-copy';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Fab } from '@/components/ui/Fab';
@@ -2612,6 +2613,8 @@ export default function CalendarScreen() {
   // ---- Add-action sheet (FAB + empty-slot tap) ----
 
   const closeAddSheet = useCallback(() => setAddSheetTarget(null), []);
+  /** The empty Calendar, by role (AP-2): admins can add a calendar here in the app. */
+  const noCalendars = noCalendarsCopy(staffMe.data?.staff.role ?? null);
 
   return (
     <Screen padded={false} bottomInset={false}>
@@ -2636,8 +2639,8 @@ export default function CalendarScreen() {
               size={44}
             />
           }
-          title="No practitioners yet"
-          message="Add practitioners on the web dashboard and they'll appear here as calendars."
+          {...noCalendars}
+          onAction={noCalendars.actionLabel ? () => router.push(ADD_CALENDAR_ROUTE as Href) : undefined}
         />
       ) : (
         <>

@@ -27,6 +27,8 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Segmented } from '@/components/ui/Segmented';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
+import { reportActivationEvent } from '@/lib/metrics/reportActivationEvent';
+import { useAccessToken } from '@/lib/queries/useAccessToken';
 import {
   collectiveEmbedOptions,
   combinedScopeEmbedTarget,
@@ -447,12 +449,14 @@ export default function BookingPageScreen() {
   const slug = venue?.slug ?? null;
   const webBase = getWebUrl() || 'https://app.resneo.com';
   const publicUrl = slug ? `${webBase}/book/${slug}` : null;
+  const accessToken = useAccessToken();
   const handleCopyUrl = useCallback(async () => {
     if (!publicUrl) return;
     await Clipboard.setStringAsync(publicUrl);
     hapticSuccess();
     toast.success('Booking link copied.');
-  }, [publicUrl, toast]);
+    reportActivationEvent(accessToken, 'booking_link_copied');
+  }, [publicUrl, toast, accessToken]);
   const handleOpenPublic = useCallback(() => {
     if (!publicUrl) return;
     void WebBrowser.openBrowserAsync(publicUrl).catch(() => undefined);

@@ -60,8 +60,8 @@ export interface SetupStep {
   /** In-app route. Omitted for web-only steps, which carry {@link webPath}. */
   route?: Href;
   /**
-   * Web-dashboard path opened in the browser instead of an in-app route, for a
-   * step whose tool lives only on the web (none at present).
+   * Web path opened in the browser instead of an in-app route: the public
+   * booking page for "First test booking" (FR-11).
    */
   webPath?: string;
   /** Marks the step complete once its row is tapped (see clicked-steps storage). */
@@ -217,6 +217,27 @@ function getSecondaryCatalogSteps(enabledModels: string[], onboardingDone: boole
 }
 
 /**
+ * "First test booking" opens your own public booking page, to book as a client
+ * would (web parity, FR-11, review 2 Dec 2026). It opened the staff booking
+ * form, which never shows what clients see. The server sends `venue_slug` from
+ * the same release; before that, or with no booking page address yet, it opens
+ * the Booking page screen, which links to the page.
+ */
+export function firstTestBookingStep(status: SetupStatus): SetupStep {
+  const raw: unknown = status.venue_slug;
+  const slug = typeof raw === 'string' ? raw.trim() : '';
+  const base = {
+    key: 'first_booking_made' as const,
+    label: 'First test booking',
+    description: 'Book yourself an appointment on your booking page to see what clients see.',
+    optional: true,
+  };
+  return slug
+    ? { ...base, webPath: `/book/${encodeURIComponent(slug)}` }
+    : { ...base, route: '/manage/booking-page' };
+}
+
+/**
  * Build the ordered step list for a venue, mirroring the web `getSteps`.
  * Order: profile → availability (model-aware) → [booking page for table/USE] →
  * secondary catalog steps (per enabled add-on model) → Stripe → first booking.
@@ -252,13 +273,7 @@ export function getSetupSteps(status: SetupStatus): SetupStep[] {
       route: '/manage/plan',
       optional: true,
     },
-    {
-      key: 'first_booking_made',
-      label: 'First test booking',
-      description: 'Try the client flow once to confirm booking and emails look right.',
-      route: '/booking/new',
-      optional: true,
-    },
+    firstTestBookingStep(status),
   );
 
   // Post-onboarding "What's next" prompts, shown alongside the required steps.
