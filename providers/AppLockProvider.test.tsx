@@ -124,8 +124,26 @@ const renderProvider = async () => {
 
 const lockVisible = () => screen.queryByLabelText('ResNeo is locked') != null;
 
+// With the lock on, a cold start now covers the app and asks for Face ID at once.
+// Tests about the resume path start from an unlocked app: open it, pass the
+// cold-start prompt, and forget that prompt in the call counts.
+const renderArmedAndUnlocked = async () => {
+  await renderProvider();
+  expect(lockVisible()).toBe(true);
+  await resolveAuth({ success: true });
+  expect(lockVisible()).toBe(false);
+  jest.mocked(LocalAuthentication.authenticateAsync).mockClear();
+};
+
+// jest's AppState mock makes `currentState` a mock function, never a state. The
+// provider reads it as the starting state, so give it a real one per test.
+const realCurrentState = Object.getOwnPropertyDescriptor(AppState, 'currentState');
+const setCurrentState = (s: AppStateStatus) =>
+  Object.defineProperty(AppState, 'currentState', { value: s, configurable: true, writable: true });
+
 beforeEach(() => {
   jest.clearAllMocks();
+  setCurrentState('active');
   changeHandler = undefined;
   pendingAuth = undefined;
   captured.current = undefined;
@@ -153,11 +171,12 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   jest.restoreAllMocks();
+  if (realCurrentState) Object.defineProperty(AppState, 'currentState', realCurrentState);
 });
 
 describe('AppLockProvider — biometric prompt AppState churn', () => {
   it('does not re-lock when the prompt’s own `active` lands after a successful unlock', async () => {
-    await renderProvider();
+    await renderArmedAndUnlocked();
 
     // Armed (enabled + supported loaded from the mocks): backgrounding covers.
     await emit('background');
@@ -183,7 +202,7 @@ describe('AppLockProvider — biometric prompt AppState churn', () => {
   });
 
   it('re-arms after a prompt so a genuine later background still locks', async () => {
-    await renderProvider();
+    await renderArmedAndUnlocked();
 
     // First lock → unlock cycle, including the prompt's trailing `active`.
     await emit('background');
@@ -266,7 +285,7 @@ describe('AppLockProvider — biometric prompt AppState churn', () => {
   // successful Face ID unlock, the sheet's extra inactive↔active transitions
   // must not be mistaken for ANOTHER resume.
   it('does not loop on the EXTRA iOS active churn after unlocking', async () => {
-    await renderProvider();
+    await renderArmedAndUnlocked();
 
     await emit('background'); // armed (getItem 'true') → cover
     expect(lockVisible()).toBe(true);
@@ -289,7 +308,7 @@ describe('AppLockProvider — biometric prompt AppState churn', () => {
   // arrives as background → inactive → active (iOS interposes `inactive`), not
   // just a bare background → active.
   it('still prompts on a real background→inactive→active resume', async () => {
-    await renderProvider();
+    await renderArmedAndUnlocked();
 
     await emit('background');
     await emit('inactive');
@@ -299,5 +318,74 @@ describe('AppLockProvider — biometric prompt AppState churn', () => {
 
     await resolveAuth({ success: true });
     expect(lockVisible()).toBe(false);
+  });
+});
+
+// A phone closes background apps all the time, so many opens are cold starts.
+// With the lock on, those must be covered too (world-class review, Dec 2026).
+describe('AppLockProvider — cold start', () => {
+  it('covers the app and asks for Face ID once when opened with the lock on', async () => {
+    await renderProvider();
+
+    expect(lockVisible()).toBe(true);
+    expect(LocalAuthentication.authenticateAsync).toHaveBeenCalledTimes(1);
+
+    await emit('inactive'); // Face ID on screen
+    await resolveAuth({ success: true });
+    await emit('active'); // the prompt closes
+    expect(lockVisible()).toBe(false);
+    expect(LocalAuthentication.authenticateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cover the app when the lock is off', async () => {
+    jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null);
+    await renderProvider();
+
+    expect(lockVisible()).toBe(false);
+    expect(LocalAuthentication.authenticateAsync).not.toHaveBeenCalled();
+  });
+
+  it('does not cover the app when the device has no biometrics enrolled', async () => {
+    jest.mocked(LocalAuthentication.isEnrolledAsync).mockResolvedValue(false);
+    await renderProvider();
+
+    expect(lockVisible()).toBe(false);
+    expect(LocalAuthentication.authenticateAsync).not.toHaveBeenCalled();
+  });
+
+  it('stays covered after a failed Face ID, without prompting in a loop', async () => {
+    await renderProvider();
+    await emit('inactive');
+    await resolveAuth({ success: false, error: 'authentication_failed' });
+    await emit('active');
+    await emit('inactive');
+    await emit('active');
+
+    expect(lockVisible()).toBe(true);
+    expect(LocalAuthentication.authenticateAsync).toHaveBeenCalledTimes(1);
+
+    // The Unlock button retries.
+    await act(async () => {
+      void captured.current?.unlock();
+      await Promise.resolve();
+    });
+    await resolveAuth({ success: true });
+    expect(lockVisible()).toBe(false);
+  });
+
+  it('waits for the app to come on screen when launched in the background', async () => {
+    setCurrentState('background');
+    await renderProvider();
+
+    // Covered at once, but no prompt while nobody can see it.
+    expect(lockVisible()).toBe(true);
+    expect(LocalAuthentication.authenticateAsync).not.toHaveBeenCalled();
+
+    await emit('active'); // the person opens it
+    expect(LocalAuthentication.authenticateAsync).toHaveBeenCalledTimes(1);
+    await resolveAuth({ success: true });
+    await emit('active');
+    expect(lockVisible()).toBe(false);
+    expect(LocalAuthentication.authenticateAsync).toHaveBeenCalledTimes(1);
   });
 });

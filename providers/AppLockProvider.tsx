@@ -42,7 +42,7 @@ type AppLockContextValue = {
   setAppLockEnabled: (next: boolean) => Promise<boolean>;
   /** True only when the device has biometric hardware AND an enrolled biometric. */
   supported: boolean;
-  /** True while the lock overlay covers the app (raised on background, cleared after unlock on resume). */
+  /** True while the lock overlay covers the app (raised on cold start and on background, cleared after unlock). */
   isLocked: boolean;
   /** True while a biometric prompt is on screen (drives the cover's busy state). */
   authInFlight: boolean;
@@ -88,13 +88,18 @@ type AppLockProviderProps = {
 /**
  * Optional biometric gate (W9.1). OFF by default and fully opt-in.
  *
- * When enabled on a supported device, returning to the app from the background
- * raises a full-screen overlay that the user clears with Face ID / fingerprint.
+ * When enabled on a supported device, opening the app (a cold start) and returning
+ * to it from the background both raise a full-screen overlay that the user clears
+ * with Face ID / fingerprint. Cold start counts because phones close background
+ * apps all the time: locking only on resume left the app open to anyone who picked
+ * up the phone after the OS had closed it (world-class review, Dec 2026).
  * Designed to be impossible to crash or hard-lock:
  *   - every native call is wrapped; an unsupported device disarms the lock.
  *   - the overlay always offers a retry button (no infinite prompt loop, no
  *     permanent lockout) and falls back to the device passcode.
- *   - it never locks on cold start — only on resume once a setting exists.
+ *   - the preference is read before any client data can arrive (it is a local
+ *     SecureStore read; screens wait on the network), so a cold start never
+ *     shows client records before the cover.
  */
 export function AppLockProvider({ children }: AppLockProviderProps) {
   const [appLockEnabled, setAppLockEnabledState] = useState(false);
@@ -110,6 +115,10 @@ export function AppLockProvider({ children }: AppLockProviderProps) {
   const supportedRef = useRef(supported);
   const isLockedRef = useRef(isLocked);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  // Set when a cold start raised the cover and its unlock prompt has not been
+  // asked yet (the app was not on screen at the time). The first `active` consumes
+  // it, exactly like a genuine resume; the prompt's own churn cannot re-set it.
+  const coldStartPromptPendingRef = useRef(false);
   useEffect(() => {
     appLockEnabledRef.current = appLockEnabled;
     supportedRef.current = supported;
@@ -134,6 +143,17 @@ export function AppLockProvider({ children }: AppLockProviderProps) {
       // If the device lost biometric support (removed enrolment), the lock is
       // inert — keep the stored preference but it simply won't engage.
       setAppLockEnabledState(enabled);
+      // Cold start with the lock on: cover now. The auto-prompt effect below asks
+      // for Face ID straight away if the app is on screen; if it was launched in
+      // the background (a notification, a background fetch), the prompt waits for
+      // the first `active`, which `coldStartPromptPendingRef` lets through.
+      if (enabled && isSupported) {
+        appLockEnabledRef.current = true;
+        supportedRef.current = true;
+        coldStartPromptPendingRef.current = true;
+        isLockedRef.current = true;
+        setIsLocked(true);
+      }
     })();
     return () => {
       active = false;
@@ -151,6 +171,7 @@ export function AppLockProvider({ children }: AppLockProviderProps) {
   // the prompt's trailing `active` too. A boolean guard that cleared on the first
   // `active` then leaked on iOS's EXTRA inactive↔active churn, re-locking forever.)
   const wentToBackgroundRef = useRef(false);
+
 
   // True only while OUR biometric prompt is on screen, so the AppState listener
   // ignores the churn the prompt itself produces. Cleared the instant the prompt
@@ -225,8 +246,9 @@ export function AppLockProvider({ children }: AppLockProviderProps) {
 
       // Only a genuine return from background unlocks. Consume the flag so the
       // prompt we're about to raise (and its trailing `active`) is a no-op here.
-      if (next === 'active' && wentToBackgroundRef.current) {
+      if (next === 'active' && (wentToBackgroundRef.current || coldStartPromptPendingRef.current)) {
         wentToBackgroundRef.current = false;
+        coldStartPromptPendingRef.current = false;
         if (!isLockedRef.current) {
           // Resumed uncovered (e.g. backgrounded before the lock was armed) —
           // cover now; the active-guarded effect below fires the prompt.
@@ -251,6 +273,8 @@ export function AppLockProvider({ children }: AppLockProviderProps) {
   useEffect(() => {
     if (isLocked && !lockShownRef.current && appStateRef.current === 'active') {
       lockShownRef.current = true;
+      // Asked now, so a cold start's pending prompt must not be asked again later.
+      coldStartPromptPendingRef.current = false;
       void unlock();
     } else if (!isLocked) {
       lockShownRef.current = false;
@@ -272,6 +296,7 @@ export function AppLockProvider({ children }: AppLockProviderProps) {
       setIsLocked(false);
       lockShownRef.current = false;
       wentToBackgroundRef.current = false;
+      coldStartPromptPendingRef.current = false;
       promptInFlightRef.current = false;
       if (Platform.OS !== 'web') {
         SecureStore.deleteItemAsync(APP_LOCK_KEY).catch(() => {
@@ -310,7 +335,10 @@ export function AppLockProvider({ children }: AppLockProviderProps) {
 
       // Turning the lock OFF clears any pending resume so a later re-enable can't
       // inherit a stale "was backgrounded" flag and lock the instant it arms.
-      if (!next) wentToBackgroundRef.current = false;
+      if (!next) {
+        wentToBackgroundRef.current = false;
+        coldStartPromptPendingRef.current = false;
+      }
 
       setAppLockEnabledState(next);
       return true;

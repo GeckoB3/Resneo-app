@@ -464,8 +464,8 @@ export default function MoreScreen() {
                   : "Require fingerprint or face unlock"}
               </Text>
               <Text variant="caption" tone="muted">
-                Lock the app when it returns from the background so client
-                records stay private.
+                Lock the app whenever you open it or come back to it, so
+                client records stay private.
               </Text>
             </View>
             <Switch
