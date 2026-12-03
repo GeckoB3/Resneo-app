@@ -14,6 +14,7 @@ import { ApiError, apiFetch } from '@/lib/api/client';
 import { takeHandoff } from '@/lib/assistant/handoff';
 import { hapticSuccess } from '@/lib/haptics';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
 import {
   SUPPORT_CATEGORY_OPTIONS,
   SUPPORT_URGENT_HINT,
@@ -40,6 +41,7 @@ interface SupportPayload {
 export default function SupportScreen() {
   const accessToken = useAccessToken();
   const toast = useToast();
+  const openWeb = useOpenWebDashboard(toast.error);
 
   /*
     A question that started in Ask ResNeo and did not get there arrives as a
@@ -149,7 +151,8 @@ export default function SupportScreen() {
         </Text>
 
         {/* Help centre link */}
-        <Card onPress={() => void Linking.openURL('https://resneo.com/help').catch(() => undefined)}>
+        {/* HF-19: in the in-app browser, as every other web page the app opens, not out of the app. */}
+        <Card onPress={() => openWeb('/help')}>
           <View style={styles.helpRow}>
             <View style={styles.helpText}>
               <Text variant="label">Browse the help centre</Text>
@@ -213,7 +216,7 @@ export default function SupportScreen() {
               label="Phone number (optional)"
               value={contactPhone}
               onChangeText={setContactPhone}
-              placeholder="e.g. +44 7700 900000"
+              placeholder="Best number to call you on"
               keyboardType="phone-pad"
               maxLength={40}
             />
