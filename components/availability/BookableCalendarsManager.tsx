@@ -47,7 +47,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import {
   useCalendarUpcomingBookingsCheck,
@@ -265,14 +265,14 @@ function CalendarCard({
 
   const bookingUrl =
     venueSlug && savedSlug
-      ? `${getWebUrl() || 'https://app.resneo.com'}/book/${encodeURIComponent(venueSlug)}/${encodeURIComponent(savedSlug)}`
+      ? `${webOrigin()}/book/${encodeURIComponent(venueSlug)}/${encodeURIComponent(savedSlug)}`
       : null;
 
   // Only a person the collective page offers has a link there; anyone else's goes back to the own page.
   const onCollectivePage = collectiveLinks?.calendar_ids?.includes(calendar.id) ?? true;
   const collectiveUrl =
     collectiveLinks && onCollectivePage && venueSlug && savedSlug
-      ? `${getWebUrl() || 'https://app.resneo.com'}/book/c/${encodeURIComponent(collectiveLinks.collective_slug)}/${encodeURIComponent(venueSlug)}/${encodeURIComponent(savedSlug)}`
+      ? `${webOrigin()}/book/c/${encodeURIComponent(collectiveLinks.collective_slug)}/${encodeURIComponent(venueSlug)}/${encodeURIComponent(savedSlug)}`
       : null;
   const [collectiveCopied, setCollectiveCopied] = useState(false);
 
@@ -438,7 +438,7 @@ function CalendarCard({
         {venueSlug ? (
           <>
             <Text variant="caption" tone="muted">
-              {`${(getWebUrl() || 'app.resneo.com').replace(/^https?:\/\//, '')}/book/${venueSlug}/`}
+              {`${webOrigin().replace(/^https?:\/\//, '')}/book/${venueSlug}/`}
             </Text>
             <Input
               label="URL segment (optional)"

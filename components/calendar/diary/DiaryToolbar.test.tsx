@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 const mockPush = jest.fn();
+// The sun icon's needs-attention count (AP-6) has its own suite; nothing needs attention here.
+jest.mock('@/lib/queries/useNeedsAttentionCount', () => ({ useNeedsAttentionCount: () => 0 }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
 }));

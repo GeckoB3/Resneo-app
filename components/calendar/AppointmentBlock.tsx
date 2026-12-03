@@ -2,7 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ComplianceFlagDot } from '@/components/compliance/ComplianceFlagBadge';
-import { Text } from '@/components/ui/Text';
+import { FixedTextScale, Text } from '@/components/ui/Text';
 import { ACTION_COLORS, type ActionColors } from '@/lib/booking/booking-action-colors';
 import type { ComplianceBookingFlag } from '@/lib/queries/useCompliance';
 import {
@@ -716,6 +716,8 @@ export function AppointmentBlock({
   return (
     // The pale ring: the grid's surface colour drawn as a hairline outside the
     // bar's own border, so touching bars of one hue stay two bars.
+    // A bar's text is planned to fit its measured width (planBlockText), so it keeps the 130% cap (AX-8).
+    <FixedTextScale>
     <View testID="bar-ring" style={styles.ring}>
     <Pressable
       accessibilityRole="button"
@@ -931,6 +933,7 @@ export function AppointmentBlock({
       </View>
     ) : null}
     </View>
+    </FixedTextScale>
   );
 }
 

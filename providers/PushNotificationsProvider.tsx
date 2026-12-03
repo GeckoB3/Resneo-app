@@ -245,7 +245,9 @@ export function PushNotificationsProvider({ children }: PushNotificationsProvide
     // never registered for the rest of the session).
     registeredForUserRef.current = userId;
 
-    void registerCurrentDeviceForPush({ accessToken, audience })
+    // Staff are asked with a reason first (AP-11, `NotificationPermissionAsk`): this pass registers
+    // only where permission is already given. Customers are asked here, as before.
+    void registerCurrentDeviceForPush({ accessToken, audience, askPermission: audience !== 'staff' })
       .then((result) => {
         if (!result.registered) {
           if (result.reason) console.info('[push] not registered:', result.reason);

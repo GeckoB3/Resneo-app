@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { useAppMode } from '@/lib/mode/useAppMode';
 import { useAuth } from '@/providers/AuthProvider';
 import { spacing } from '@/theme/index';
@@ -34,7 +34,7 @@ export default function ChooseAccountScreen() {
   const email = session?.user?.email ?? null;
 
   const openPlatformAdmin = () => {
-    const base = getWebUrl() || 'https://app.resneo.com';
+    const base = webOrigin();
     const url = `${base}/super`;
     void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => undefined));
   };

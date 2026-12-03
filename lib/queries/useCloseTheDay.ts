@@ -40,14 +40,16 @@ export function closeTheDayKey(accessToken: string | null, date: string | null) 
  * front (the query client's focus manager) and every five minutes while Today is open, so the card
  * appears once the last appointment ends without a pull to refresh.
  */
-export function useCloseTheDay(date: string | null = null, enabled = true) {
+export function useCloseTheDay(date: string | null = null, enabled = true, options?: { poll?: boolean }) {
   const accessToken = useAccessToken();
   return useQuery({
     queryKey: closeTheDayKey(accessToken, date),
     enabled: enabled && isBackendConfigured() && accessToken !== null,
     staleTime: 30_000,
     refetchOnWindowFocus: true,
-    refetchInterval: 5 * 60_000,
+    // The needs-attention badge (AP-6) reads the same cache without polling of its own: only Today
+    // polls, so the app does not read the route every five minutes all day.
+    refetchInterval: options?.poll === false ? false : 5 * 60_000,
     retry: false,
     queryFn: async (): Promise<CloseTheDayResponse> => {
       const path = date ? `${CLOSE_THE_DAY_PATH}?date=${encodeURIComponent(date)}` : CLOSE_THE_DAY_PATH;

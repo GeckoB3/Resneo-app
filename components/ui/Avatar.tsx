@@ -45,7 +45,8 @@ export function Avatar({ name, size = 40 }: AvatarProps) {
         styles.avatar,
         { width: size, height: size, borderRadius: size / 2, backgroundColor },
       ]}>
-      <Text color={textColor} style={{ fontFamily: 'Inter_600SemiBold', fontSize: size * 0.36 }}>
+      {/* Initials in a circle of set size: the 130% cap stays (AX-8). */}
+      <Text fixedLayout color={textColor} style={{ fontFamily: 'Inter_600SemiBold', fontSize: size * 0.36 }}>
         {initials(name)}
       </Text>
     </View>

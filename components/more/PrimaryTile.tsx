@@ -1,6 +1,7 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { StyleSheet, View } from 'react-native';
 
+import { Badge } from '@/components/ui/Badge';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Text } from '@/components/ui/Text';
 import { hexToRgba } from '@/lib/color';
@@ -14,6 +15,11 @@ type PrimaryTileProps = {
   label: string;
   hint: string;
   onPress: () => void;
+  /**
+   * What needs doing there, said under the hint with a count beside the chevron (Today, AP-13:
+   * "3 things need your attention"). Read out with the label.
+   */
+  attention?: { count: string; line: string } | null;
 };
 
 /**
@@ -23,7 +29,7 @@ type PrimaryTileProps = {
  * chevron, all on a colour-washed raised surface. Pairs with the smaller
  * two-up {@link FeatureTile}s below it to form a clear size hierarchy.
  */
-export function PrimaryTile({ icon, tint, label, hint, onPress }: PrimaryTileProps) {
+export function PrimaryTile({ icon, tint, label, hint, onPress, attention = null }: PrimaryTileProps) {
   const { colors, isDark } = useTheme();
   const washAlpha = isDark ? 0.2 : 0.08;
   const borderAlpha = isDark ? 0.36 : 0.18;
@@ -32,7 +38,7 @@ export function PrimaryTile({ icon, tint, label, hint, onPress }: PrimaryTilePro
     <PressableScale
       onPress={onPress}
       haptic
-      accessibilityLabel={label}
+      accessibilityLabel={attention ? `${label}, ${attention.line}` : label}
       accessibilityHint={hint}
       style={[
         styles.tile,
@@ -53,7 +59,13 @@ export function PrimaryTile({ icon, tint, label, hint, onPress }: PrimaryTilePro
         <Text variant="bodySmall" tone="muted" numberOfLines={2}>
           {hint}
         </Text>
+        {attention ? (
+          <Text variant="bodySmall" tone="danger" testID="primary-tile-attention">
+            {attention.line}
+          </Text>
+        ) : null}
       </View>
+      {attention ? <Badge label={attention.count} tone="danger" solid /> : null}
       <SymbolView
         name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
         tintColor={colors.textMuted}

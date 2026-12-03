@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef } from 'react';
+import { useCallback, useContext, useEffect, useRef, type ReactNode } from 'react';
 import {
   Dimensions,
   Keyboard,
@@ -47,6 +47,19 @@ type ScreenProps = ScrollViewProps & {
    * keeps its state when a screen switches into it.
    */
   fullBleed?: boolean;
+  /**
+   * Drawn after the scroll, over the bottom of the screen (a sticky save bar), so it never scrolls
+   * with the content. The caller positions it (absolutely, usually) and reserves room for it with
+   * `contentBottomPadding`. Scroll mode only.
+   */
+  footer?: ReactNode;
+  /**
+   * Extra room at the end of a `scroll keyboardAvoiding` form, added to the padding and safe area
+   * the screen already reserves (and to the keyboard lift): a screen whose sticky bar comes and
+   * goes passes its height here. A plain `paddingBottom` in `contentContainerStyle` cannot do it in
+   * that mode, because the keyboard lift owns the bottom padding.
+   */
+  contentBottomPadding?: number;
 };
 
 /**
@@ -59,6 +72,8 @@ export function Screen({
   keyboardAvoiding = false,
   bottomInset = true,
   fullBleed = false,
+  footer,
+  contentBottomPadding = 0,
   style,
   contentContainerStyle,
   children,
@@ -108,7 +123,7 @@ export function Screen({
   const keyboardInset = useSharedValue(0);
   const scrollRef = useRef<ScrollView>(null);
   const scrollOffset = useRef(0);
-  const basePad = (padded ? spacing.base : 0) + safeBottom;
+  const basePad = (padded ? spacing.base : 0) + safeBottom + contentBottomPadding;
 
   const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollOffset.current = event.nativeEvent.contentOffset.y;
@@ -177,6 +192,7 @@ export function Screen({
               {children}
             </Animated.View>
           </ScrollView>
+          {footer}
         </SafeAreaView>
       );
     }
@@ -194,6 +210,7 @@ export function Screen({
           {...props}>
           {children}
         </ScrollView>
+        {footer}
       </SafeAreaView>
     );
   }

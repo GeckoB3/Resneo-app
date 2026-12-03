@@ -88,12 +88,13 @@ import {
 import { useSelectedPillScroll } from '@/lib/ui/useSelectedPillScroll';
 import { isAppointmentFromVenue } from '@/lib/venue/venue-experience';
 import { useVenueContext } from '@/providers/VenueProvider';
+import { RangePresetChips, type ReportRangeKey } from '@/components/reports/RangePresetChips';
 import { minTouchTarget, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { OverviewBusinessRow, OverviewHeadline } from '@/types/reports';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-type RangeKey = '7d' | '30d' | '90d' | 'custom';
+type RangeKey = ReportRangeKey;
 type MainTab = 'overview' | 'new-bookings' | 'revenue' | 'team' | 'clients' | 'takings' | 'sales' | 'vouchers' | 'commission';
 
 const TAB_PARAMS: MainTab[] = ['new-bookings', 'revenue', 'team', 'clients', 'takings', 'sales', 'vouchers', 'commission'];
@@ -529,45 +530,8 @@ export default function ReportsScreen() {
         {/* Preset chips. The Revenue and New bookings tabs carry their own
             ranges (web parity: the date-range card is hidden on both). */}
         {shownTab !== 'revenue' && shownTab !== 'new-bookings' && !ownRangeTab ? (
-        <View style={styles.presetRow}>
-          {(['7d', '30d', '90d'] as const).map((key) => (
-            <Pressable
-              key={key}
-              onPress={() => handlePresetChange(key)}
-              style={({ pressed }) => [
-                styles.presetChip,
-                {
-                  backgroundColor: rangeKey === key ? colors.brand : colors.surface,
-                  borderColor: rangeKey === key ? colors.brand : colors.border,
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}>
-              <Text
-                variant="caption"
-                style={{ color: rangeKey === key ? colors.onBrand : colors.textSecondary }}>
-                {key === '7d' ? '7 days' : key === '30d' ? '30 days' : '90 days'}
-              </Text>
-            </Pressable>
-          ))}
-          <Pressable
-            onPress={() => handlePresetChange('custom')}
-            style={({ pressed }) => [
-              styles.presetChip,
-              {
-                backgroundColor: rangeKey === 'custom' ? colors.brand : colors.surface,
-                borderColor: rangeKey === 'custom' ? colors.brand : colors.border,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}>
-            <Text
-              variant="caption"
-              style={{
-                color: rangeKey === 'custom' ? colors.onBrand : colors.textSecondary,
-              }}>
-              Custom
-            </Text>
-          </Pressable>
-        </View>
+        // 44pt chips that say which range is selected (AX-9).
+        <RangePresetChips value={rangeKey} onChange={handlePresetChange} />
         ) : null}
 
         {/* Custom date inputs (shown when custom is selected) — native OS pickers
@@ -1421,16 +1385,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   tabChips: { flexDirection: 'row', gap: spacing.sm, paddingVertical: spacing.xs },
-  presetRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  presetChip: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-  },
   customRange: {
     flexDirection: 'row',
     alignItems: 'flex-end',

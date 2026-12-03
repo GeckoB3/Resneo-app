@@ -91,3 +91,16 @@ describe('what gets registered, and as what', () => {
     expect(mockRegister).not.toHaveBeenCalled();
   });
 });
+
+describe('asking for permission (AP-11)', () => {
+  it('never asks a staff member cold: the notifications sheet asks, with a reason', async () => {
+    await mount();
+    expect((mockRegister.mock.calls[0]?.[0] as { askPermission?: unknown }).askPermission).toBe(false);
+  });
+
+  it('still asks a customer here, as before', async () => {
+    state.role = 'customer';
+    await mount();
+    expect((mockRegister.mock.calls[0]?.[0] as { askPermission?: unknown }).askPermission).toBe(true);
+  });
+});

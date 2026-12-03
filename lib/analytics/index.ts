@@ -35,6 +35,8 @@ export const ANALYTICS_EVENTS = {
   walkInCreated: 'walk_in_created',
   bookingDetailOpened: 'booking_detail_opened',
   bookingStatusChanged: 'booking_status_changed',
+  /** Undo pressed after Cancel, No-show or Complete (web UX review DD-3: "measure undo use"). */
+  bookingStatusUndone: 'booking_status_undone',
   bookingRescheduledByDrag: 'booking_rescheduled_drag',
   bookingResizedByDrag: 'booking_resized_drag',
   rebookStarted: 'rebook_started',

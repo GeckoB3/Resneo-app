@@ -226,7 +226,7 @@ export const SETUP_COPY = {
   'setup.collective.hosts': 'You already host {collective}, so this link cannot start another shared page.',
   'setup.collective.member': 'You are part of {collective}, so you can link with {venue} but not start a shared page.',
   // What the web's wizard shows a venue with an open invitation, which the member sentence would not be true of.
-  'create.refused.invited': 'Your business has been invited to {collective}. Accept or decline the invitation in Settings, Linked Accounts first.',
+  'create.refused.invited': 'Your business has been invited to {collective}. Accept or decline the invitation in Linked Accounts first.',
   'setup.collective.sameCollective': 'Already in {collective} with you',
   'setup.collective.invite.heading': 'Bring {venue} onto the {collective} page?',
   'setup.collective.invite': 'Also invite them to {collective}',

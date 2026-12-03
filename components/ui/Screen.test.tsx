@@ -103,3 +103,44 @@ describe('Screen bottom safe area', () => {
     expect(bottomPad()).toBe(spacing.base);
   });
 });
+
+/**
+ * A form with a sticky save bar (Communications, AP-9): the bar is drawn over the bottom of the
+ * screen, outside the scroll, and the scroll keeps room for it beneath the last field.
+ */
+describe('Screen keyboard-avoiding form with a footer', () => {
+  it('draws the footer outside the scroll content', async () => {
+    await render(
+      <Screen scroll keyboardAvoiding footer={<Text>Bar</Text>}>
+        <Text>Body</Text>
+      </Screen>,
+    );
+    // Walk up from the footer: no ScrollView between it and the screen.
+    let node = screen.getByText('Bar') as unknown as { parent: unknown; type?: unknown; props: Record<string, unknown> } | null;
+    let insideScroll = false;
+    for (let i = 0; node && i < 10; i += 1) {
+      if (node.props && 'keyboardShouldPersistTaps' in node.props) insideScroll = true;
+      node = node.parent as typeof node;
+    }
+    expect(insideScroll).toBe(false);
+    expect(screen.getByText('Body')).toBeTruthy();
+  });
+
+  it('adds the caller’s room for the bar to the bottom padding', async () => {
+    await render(
+      <Screen scroll keyboardAvoiding padded={false} bottomInset={false} contentBottomPadding={120}>
+        <Text>Body</Text>
+      </Screen>,
+    );
+    expect(bottomPad()).toBe(120);
+  });
+
+  it('keeps the default padding when no room is asked for', async () => {
+    await render(
+      <Screen scroll keyboardAvoiding>
+        <Text>Body</Text>
+      </Screen>,
+    );
+    expect(bottomPad()).toBe(spacing.base + 34);
+  });
+});

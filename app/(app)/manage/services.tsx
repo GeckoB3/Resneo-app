@@ -131,7 +131,7 @@ import {
   normalizeBookingStartForStorage,
   sanitizeBookingStartTimes,
 } from '@/lib/appointments/booking-interval';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { currencySymbol, parsePoundsToPence, penceToPoundsInput } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { queryKeys } from '@/lib/queries/keys';
@@ -2524,7 +2524,7 @@ export default function ServicesScreen() {
             venue?.slug
               ? () =>
                   void WebBrowser.openBrowserAsync(
-                    `${getWebUrl() || 'https://app.resneo.com'}/book/${venue.slug}`,
+                    `${webOrigin()}/book/${venue.slug}`,
                   ).catch(() => undefined)
               : null
           }

@@ -23,12 +23,20 @@ export interface RegisterDeviceInput {
    * must know who this is, and if it does not it must not register.
    */
   audience: 'staff' | 'customer';
+  /**
+   * Ask the OS for permission when it has not been given yet (the default). The staff app's
+   * automatic registration passes `false` (AP-11): it registers only where permission is already
+   * granted, and otherwise leaves the question to the "Get new bookings and cancellations" sheet
+   * (`NotificationPermissionAsk`), which explains it first.
+   */
+  askPermission?: boolean;
 }
 
 export interface RegisterDeviceResult {
   registered: boolean;
   pushToken: string | null;
-  reason?: 'simulator' | 'denied' | 'no-token' | 'web' | 'expo-go' | 'error';
+  /** `needs-ask`: not granted yet, and `askPermission: false` left the question for later. */
+  reason?: 'simulator' | 'denied' | 'no-token' | 'web' | 'expo-go' | 'error' | 'needs-ask';
 }
 
 function currentPlatform(): DevicePlatform | null {
@@ -82,6 +90,13 @@ export async function registerCurrentDeviceForPush(
   try {
     permission = await Notifications.getPermissionsAsync();
     if (permission.status !== 'granted') {
+      if (input.askPermission === false) {
+        return {
+          registered: false,
+          pushToken: null,
+          reason: permission.canAskAgain === false ? 'denied' : 'needs-ask',
+        };
+      }
       permission = await Notifications.requestPermissionsAsync();
     }
   } catch (error) {

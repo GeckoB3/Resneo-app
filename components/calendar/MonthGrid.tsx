@@ -2,7 +2,7 @@ import { addDays, format, isSameMonth, startOfMonth, startOfWeek } from 'date-fn
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Text } from '@/components/ui/Text';
+import { FixedTextScale, Text } from '@/components/ui/Text';
 import { KIND_ACCENT } from '@/lib/calendar/schedule-block-view';
 import { hexToRgba } from '@/lib/color';
 import { radius, spacing } from '@/theme/index';
@@ -124,6 +124,8 @@ export function MonthGrid({ anchor, today, dayData, counts, onSelectDay }: Month
   }, [dayData, counts]);
 
   return (
+    // Day cells of set size: their text keeps the 130% cap (AX-8).
+    <FixedTextScale>
     <View style={styles.container}>
       <View style={styles.weekdayRow}>
         {WEEKDAY_LABELS.map((label) => (
@@ -224,6 +226,7 @@ export function MonthGrid({ anchor, today, dayData, counts, onSelectDay }: Month
         </View>
       ))}
     </View>
+    </FixedTextScale>
   );
 }
 

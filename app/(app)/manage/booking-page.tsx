@@ -52,7 +52,7 @@ import {
   type BookingTeamProfile,
 } from '@/lib/booking/bookingPageConfig';
 import { normalizeEmbedAccentHex } from '@/lib/embed/embedSnippet';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useUpdateBookingPageConfig } from '@/lib/queries/useBookingPage';
 import { useCollectives } from '@/lib/queries/useCollectives';
@@ -448,7 +448,7 @@ export default function BookingPageScreen() {
   );
 
   const slug = venue?.slug ?? null;
-  const webBase = getWebUrl() || 'https://app.resneo.com';
+  const webBase = webOrigin();
   const publicUrl = slug ? `${webBase}/book/${slug}` : null;
   const accessToken = useAccessToken();
   const handleCopyUrl = useCallback(async () => {

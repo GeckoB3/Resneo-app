@@ -1,9 +1,9 @@
-import { useRouter } from 'expo-router';
 import { type Dispatch, type SetStateAction } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { type AmendHoursTarget } from '@/components/calendar/AmendHoursSheet';
+import { TodayAttentionButton } from '@/components/calendar/diary/TodayAttentionButton';
 import { Chip } from '@/components/ui/Chip';
 import { IconButton } from '@/components/ui/IconButton';
 import { LiveDot } from '@/components/ui/LiveDot';
@@ -107,7 +107,6 @@ export function DiaryToolbar({
   activeLinkedCalendarId,
   setOwnerVenueId,
 }: DiaryToolbarProps) {
-  const router = useRouter();
   const { colors } = useTheme();
   const reduceMotion = useReduceMotion();
 
@@ -162,13 +161,9 @@ export function DiaryToolbar({
           />
         ) : null}
         {/* Quick jump to the "Today" home (KPI / day-at-a-glance), distinct
-            from the in-grid Today pill that re-anchors the diary to today. */}
-        <IconButton
-          icon={{ ios: 'sun.max', android: 'wb_sunny', web: 'wb_sunny' }}
-          accessibilityLabel="Open Today overview"
-          variant="bordered"
-          onPress={() => router.push('/today')}
-        />
+            from the in-grid Today pill that re-anchors the diary to today. Carries the count
+            of things there that need someone to act (AP-6). */}
+        <TodayAttentionButton />
         {/* The web toolbar's contact search and colour key, behind one
             button so the phone row keeps room for Day / Week / Month. */}
         <IconButton
@@ -197,7 +192,8 @@ export function DiaryToolbar({
           accessibilityLabel={label}
           accessibilityHint="Pick a date to jump to"
           style={({ pressed }) => [styles.dateLabel, { opacity: pressed ? 0.55 : 1 }]}>
-          <Text variant="heading" numberOfLines={1}>
+          {/* A one-line label in a row fixed by the arrows: capped like other fixed layouts (AX-8). */}
+          <Text variant="heading" numberOfLines={1} fixedLayout>
             {label}
           </Text>
         </Pressable>
@@ -217,7 +213,7 @@ export function DiaryToolbar({
                   opacity: pressed ? 0.7 : 1,
                 },
               ]}>
-              <Text variant="label" color={colors.brand}>
+              <Text variant="label" color={colors.brand} fixedLayout>
                 Today
               </Text>
             </Pressable>

@@ -105,6 +105,15 @@ async function renderAs(access: ViewerAccess, booking: BookingDetail) {
   });
 }
 
+/** Opens the action bar's More menu (DD-16), where Call, Email and Rebook live now. */
+async function openMore() {
+  const more = screen.queryByLabelText('More');
+  if (!more) return;
+  await act(async () => {
+    fireEvent.press(more);
+  });
+}
+
 beforeEach(() => {
   mockPush.mockReset();
   mockWriteRebook.mockClear();
@@ -122,6 +131,7 @@ describe('the booking detail for someone whose client contacts are hidden', () =
     );
     expect(screen.getByText('Hidden')).toBeTruthy();
     expect(screen.getByText(TIP)).toBeTruthy();
+    await openMore();
     expect(screen.queryByText('Call')).toBeNull();
     expect(screen.queryByText('Email')).toBeNull();
     expect(screen.queryByLabelText('Call Ada Lovelace')).toBeNull();
@@ -131,6 +141,7 @@ describe('the booking detail for someone whose client contacts are hidden', () =
     await renderAs(HIDDEN, makeBooking());
     expect(screen.getByText('Hidden')).toBeTruthy();
     expect(screen.queryByText('ada@example.com')).toBeNull();
+    await openMore();
     expect(screen.queryByText('Call')).toBeNull();
   });
 
@@ -160,6 +171,7 @@ describe('the booking detail for someone whose client contacts are hidden', () =
 
   it('rebooks the same client by id', async () => {
     await renderAs(HIDDEN, makeBooking({ contacts_hidden: true }));
+    await openMore();
     await act(async () => {
       fireEvent.press(screen.getByText('Rebook'));
     });
@@ -174,6 +186,7 @@ describe('the booking detail for everyone else', () => {
     await renderAs(FULL, makeBooking());
     expect(screen.queryByText('Hidden')).toBeNull();
     expect(screen.getByText('ada@example.com')).toBeTruthy();
+    await openMore();
     expect(screen.getByText('Call')).toBeTruthy();
     expect(screen.getByText('Email')).toBeTruthy();
   });

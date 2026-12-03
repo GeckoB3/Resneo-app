@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { FIXED_LAYOUT_FONT_SCALE } from '@/lib/ui/font-scale';
 import { minTouchTarget, radius, spacing, typography } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
@@ -70,6 +71,8 @@ function ModeTab({ label, selected, onPress }: ModeTabProps) {
           : undefined,
       ]}>
       <Text
+        // A segmented control of two equal tabs: the 130% cap stays (AX-8).
+        maxFontSizeMultiplier={FIXED_LAYOUT_FONT_SCALE}
         style={[
           styles.tabLabel,
           { color: selected ? colors.text : colors.textSecondary },

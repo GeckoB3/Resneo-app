@@ -39,7 +39,6 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { CollapsibleCard } from '@/components/ui/CollapsibleCard';
 import { MetaChip } from '@/components/ui/MetaChip';
-import { QuickAction } from '@/components/ui/QuickAction';
 import { Text } from '@/components/ui/Text';
 import { areaCopy } from '@/lib/collective-area/copy';
 import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
@@ -115,7 +114,6 @@ import {
   type LinkedBookingContext,
 } from '@/lib/linked/linked-detail-policy';
 import { showPosCheckout } from '@/lib/pos/pos-enabled';
-import { writeRebookBootstrap } from '@/lib/rebook-bootstrap';
 import {
   canShowStaffAttendanceToggle,
   depositPillAppliesToStatus,
@@ -152,6 +150,10 @@ import {
 import { ContactRow, DetailRow } from '@/components/bookings/detail/DetailRows';
 import { GuestHistoryBody, LinkedGuestHistoryBody } from '@/components/bookings/detail/GuestHistoryBodies';
 import { useCancelWithWhoQuestion, WhoCancelledChoice } from '@/components/bookings/detail/WhoCancelled';
+import { ActionBarPortal } from '@/components/bookings/detail/ActionBarSlot';
+import { BookingActionBar } from '@/components/bookings/detail/BookingActionBar';
+import { bookingMoreActions } from '@/components/bookings/detail/bookingMoreActions';
+import { bookingMoneyOwed, resolveNextAction, type NextAction } from '@/lib/booking/next-action';
 
 type BookingDetailContentProps = {
   booking: BookingDetail;
@@ -255,10 +257,6 @@ export function BookingDetailContent({
   // Other people's diaries (roles plan §5.11, §7.3): the open scope for everyone on "Can book and
   // change", which allows everything, so nothing below changes for them.
   const diary = useDiaryScope();
-  // A rebook of a partner's guest opens the form over the partner's venue.
-  const linkedFormParams = linked
-    ? { ownerVenueId: linked.venueId, ownerVenueName: linked.venueName }
-    : undefined;
   // Resolve the service name from the staff service list when neither the detail
   // nor the list row supplied it (covers entry points other than the bookings
   // list — calendar, contacts, the full-screen route). Cached + staff-readable.
@@ -1004,9 +1002,30 @@ export function BookingDetailContent({
     onStatusChange(target);
   };
 
+  /**
+   * The ONE next step, in the bar fixed at the bottom of the sheet (DD-16; never No-show, decision
+   * 7). The card below keeps everything else, without a second copy of what the bar shows.
+   */
+  const next = resolveNextAction({
+    status: headerStatus,
+    primaryStatus: primaryAction ? { target: primaryAction.target, label: primaryAction.label } : null,
+    canChange,
+    arrivedOffered: showArrivedToggle,
+    arrived,
+    posCheckout,
+    canTakePayment,
+    moneyOwed: bookingMoneyOwed(booking),
+  });
+  const runNext = (n: NextAction) => {
+    if (n.kind === 'arrived') toggleAttendance('client_arrived', true);
+    else if (n.kind === 'status') handleActionPress(n.target, n.label);
+    else if (n.kind === 'take_payment') openTakePayment();
+  };
+  const cardArrived = showArrivedToggle && next?.kind !== 'arrived';
+  const cardPayment = showPaymentToolbarAction && next?.kind !== 'checkout' && next?.kind !== 'take_payment';
   // Attendance toggles + (optionally) the primary action all live in one card;
   // skip rendering it entirely when there's nothing actionable.
-  const showInlinePrimary = showPrimaryAction && !!primaryAction;
+  const showInlinePrimary = showPrimaryAction && !!primaryAction && next?.kind !== 'status';
   /**
    * The toggle row and the divider beneath it MUST share one condition. They
    * were two copies of the same expression, and only the row's copy gained
@@ -1014,15 +1033,12 @@ export function BookingDetailContent({
    * hides both attendance toggles, so the row rendered with Take payment alone
    * while the divider vanished, leaving it flush against Undo start / Cancel.
    */
-  const showToolbarRow =
-    showArrivedToggle || showAttendanceConfirmToggle || showPaymentToolbarAction;
+  const showToolbarRow = cardArrived || showAttendanceConfirmToggle || posCheckout || cardPayment;
   // A view-only link has no actions at all (web: the actions bar is hidden).
   const showActionsCard =
     policy.canEdit &&
     (showInlinePrimary ||
-      showArrivedToggle ||
-      showAttendanceConfirmToggle ||
-      showPaymentToolbarAction ||
+      showToolbarRow ||
       !!revertAction ||
       destructiveActions.length > 0);
 
@@ -1101,7 +1117,7 @@ export function BookingDetailContent({
                 {openGuestContact ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Open ${guestName} in Contacts`}
+                    accessibilityLabel={`Open ${guestName} in Clients`}
                     hitSlop={8}
                     onPress={openGuestContact}
                     style={({ pressed }) => [styles.openContact, { opacity: pressed ? 0.55 : 1 }]}>
@@ -1193,8 +1209,8 @@ export function BookingDetailContent({
             ) : null}
           </View>
 
-          {/* Contact + quick actions */}
-          {guestPhone || guestEmail || showHiddenContact || canReschedule || canModify || booking.guest_id ? (
+          {/* Contact (Call, Email and the other quick actions are in the bar's More menu, DD-16) */}
+          {guestPhone || guestEmail || showHiddenContact ? (
             <View style={[styles.heroBlock, { borderTopColor: colors.border }]}>
               {/* Roles plan §5.6: "Hidden" with the tip, and no call or email
                   actions, for someone whose business hides client contacts. */}
@@ -1219,185 +1235,26 @@ export function BookingDetailContent({
                   onPress={() => contactLinks.email(guestEmail)}
                 />
               ) : null}
-
-              {/* Wraps rather than scrolls sideways: on a phone only four of up to six fit, and
-                  Rebook / New for guest sat off the edge with nothing to say they were there. */}
-              <View style={styles.quickActions} testID="booking-quick-actions">
-                {guestPhone ? (
-                  <QuickAction
-                    icon={{ ios: 'phone.fill', android: 'call', web: 'call' }}
-                    label="Call"
-                    onPress={() => contactLinks.call(guestPhone)}
-                  />
-                ) : null}
-                {guestEmail ? (
-                  <QuickAction
-                    icon={{ ios: 'envelope.fill', android: 'mail', web: 'mail' }}
-                    label="Email"
-                    onPress={() => contactLinks.email(guestEmail)}
-                  />
-                ) : null}
-                {canReschedule && isClassBooking && booking.class_instance_id ? (
-                  <QuickAction
-                    icon={{ ios: 'calendar', android: 'event', web: 'event' }}
-                    label="Move"
-                    onPress={() =>
-                      setClassMoveTarget({
-                        bookingId: booking.id,
-                        guestName,
-                        classInstanceId: booking.class_instance_id ?? '',
-                        partySize: booking.party_size ?? 1,
-                        ownerVenueId: linked?.venueId ?? null,
-                        // The version this sheet opens on (web QA X-F2).
-                        updatedAt: booking.updated_at ?? null,
-                      })
-                    }
-                  />
-                ) : null}
-                {/* The staff resource routes read our own venue only, so a
-                    partner's resource booking is moved from their dashboard. */}
-                {canReschedule && isResourceBooking && !linked && (booking.resource_id || booking.calendar_id) ? (
-                  <QuickAction
-                    icon={{ ios: 'calendar', android: 'event', web: 'event' }}
-                    label="Move"
-                    onPress={() =>
-                      setResourceMoveTarget({
-                        bookingId: booking.id,
-                        guestName,
-                        resourceId: booking.resource_id ?? booking.calendar_id ?? '',
-                        resourceName: booking.practitioner_name ?? null,
-                        date: booking.booking_date,
-                        time: booking.booking_time,
-                        durationMinutes: rowDurationMinutes,
-                        updatedAt: booking.updated_at ?? null,
-                      })
-                    }
-                  />
-                ) : null}
-                {canReschedule && !isClassBooking && !isEventBooking && !isResourceBooking ? (
-                  <QuickAction
-                    icon={{ ios: 'calendar', android: 'event', web: 'event' }}
-                    label="Reschedule"
-                    onPress={() =>
-                      setRescheduleTarget({
-                        id: booking.id,
-                        guestName,
-                        date: booking.booking_date,
-                        time: visit ? `${visit.startHm}:00` : booking.booking_time,
-                        // A visit over several days has no one length to step;
-                        // null hides the control and the move stays a shift.
-                        durationMinutes: visit?.spansDays ? null : durationMinutes,
-                        keepLength: isAppointmentBooking && !isTable,
-                        visit: visitEdit,
-                        linkedVisitId: booking.linked_visit_id ?? null,
-                        updatedAt: booking.updated_at ?? null,
-                      })
-                    }
-                  />
-                ) : null}
-                {canModify ? (
-                  <QuickAction
-                    icon={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }}
-                    label="Modify"
-                    onPress={openModify}
-                  />
-                ) : null}
-                {booking.guest_id && policy.canRebook ? (
-                  <QuickAction
-                    icon={{ ios: 'arrow.clockwise', android: 'autorenew', web: 'autorenew' }}
-                    label="Rebook"
-                    onPress={() => {
-                      // Pre-select the same service/practitioner/variant (for an
-                      // appointment) AND the guest, via the one-shot rebook
-                      // bootstrap that /booking/new applies on mount. Falls back to
-                      // the guest-id prefill when there's no appointment to repeat.
-                      void (async () => {
-                        const g = booking.guest;
-                        // Mirror openModify's id fallbacks (calendar_id /
-                        // service_item_id) so unified-scheduling bookings rebook too.
-                        const practitionerId =
-                          booking.practitioner_id ?? booking.calendar_id ?? null;
-                        const serviceId =
-                          booking.appointment_service_id ?? booking.service_item_id ?? null;
-                        const hasAppointment = Boolean(practitionerId && serviceId);
-                        if (hasAppointment || g) {
-                          await writeRebookBootstrap({
-                            v: 1,
-                            guest: {
-                              // Joins the new booking to this client (roles plan §5.6).
-                              guestId: booking.guest_id,
-                              firstName: g?.first_name ?? undefined,
-                              lastName: g?.last_name ?? undefined,
-                              email: g?.email ?? null,
-                              phone: g?.phone ?? null,
-                            },
-                            ...(hasAppointment
-                              ? {
-                                  appointment: {
-                                    serviceId: serviceId as string,
-                                    practitionerId: practitionerId as string,
-                                    variantId: booking.service_variant_id ?? null,
-                                    // THIS row's length, not the visit's span:
-                                    // rebooking seeds one service, so a visit's
-                                    // 135 minutes would propose a 135-minute
-                                    // booking of a 60-minute service.
-                                    durationMinutes: rowDurationMinutes ?? null,
-                                  },
-                                }
-                              : {}),
-                          });
-                          // A partner's guest is rebooked at the partner's venue
-                          // (web: the rebook form opens over the owner venue).
-                          router.push({
-                            pathname: '/booking/new',
-                            ...(linkedFormParams ? { params: linkedFormParams } : {}),
-                          });
-                          return;
-                        }
-                        router.push({
-                          pathname: '/booking/new',
-                          params: linkedFormParams ?? { guestId: booking.guest_id },
-                        });
-                      })();
-                    }}
-                  />
-                ) : null}
-                {booking.guest_id && policy.canRebook ? (
-                  <QuickAction
-                    icon={{ ios: 'plus.circle', android: 'add_circle', web: 'add_circle' }}
-                    label="New for client"
-                    onPress={() => {
-                      // Blank new booking pre-seeded with ONLY this guest's
-                      // contact (no service/practitioner) so staff can pick a
-                      // fresh offering. The bootstrap omits `appointment`; the
-                      // guest field is the only required part of the payload.
-                      void (async () => {
-                        const g = booking.guest;
-                        await writeRebookBootstrap({
-                          v: 1,
-                          guest: {
-                            // Joins the new booking to this client (roles plan §5.6).
-                            guestId: booking.guest_id,
-                            firstName: g?.first_name ?? undefined,
-                            lastName: g?.last_name ?? undefined,
-                            email: g?.email ?? null,
-                            phone: g?.phone ?? null,
-                          },
-                        });
-                        // A partner's guest is booked at the partner's venue.
-                        router.push({
-                          pathname: '/booking/new',
-                          ...(linkedFormParams ? { params: linkedFormParams } : {}),
-                        });
-                      })();
-                    }}
-                  />
-                ) : null}
-              </View>
             </View>
           ) : null}
         </View>
       </Card>
+
+      <ActionBarPortal>
+        <BookingActionBar
+          bookingId={booking.id}
+          next={next}
+          loading={next?.kind === 'arrived' ? attendance.isPending : actionLoading}
+          onNext={runNext}
+          onOpenedSale={onOpenedSale}
+          more={bookingMoreActions({
+            booking, guestName, guestPhone, guestEmail, contactLinks, router, linked, canReschedule, canModify,
+            canRebook: policy.canRebook, isClassBooking, isEventBooking, isResourceBooking, isAppointmentBooking,
+            isTable, visit, visitEdit, durationMinutes, rowDurationMinutes, openModify,
+            setClassMoveTarget, setResourceMoveTarget, setRescheduleTarget,
+          })}
+        />
+      </ActionBarPortal>
 
       {/* Status & attendance — primary transition (inline contexts only), then
           arrived/confirm toggles, then a divided revert/destructive row. */}
@@ -1417,7 +1274,7 @@ export function BookingDetailContent({
           ) : null}
           {showToolbarRow ? (
             <View style={styles.toolbarGrid}>
-              {posCheckout ? (
+              {posCheckout && cardPayment ? (
                 <View style={styles.toolbarCell}>
                   <PosCheckoutButton bookingId={booking.id} onOpened={onOpenedSale} />
                 </View>
@@ -1429,7 +1286,7 @@ export function BookingDetailContent({
                   label={[booking.booking_time?.slice(0, 5), guestName].filter(Boolean).join(', ')}
                   containerStyle={styles.toolbarCell}
                 />
-              ) : showPaymentToolbarAction ? (
+              ) : cardPayment ? (
                 <View style={styles.toolbarCell}>
                   <Button
                     label={isPaidInPerson ? 'Paid' : 'Take payment'}
@@ -1443,7 +1300,7 @@ export function BookingDetailContent({
                   />
                 </View>
               ) : null}
-              {showArrivedToggle ? (
+              {cardArrived ? (
                 <View style={styles.toolbarCell}>
                   <Button
                     label={arrived ? 'Clear arrived' : 'Arrived'}

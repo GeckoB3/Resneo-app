@@ -5,7 +5,7 @@ import { Linking, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { hapticSuccess } from '@/lib/haptics';
 import { collectivePublicPath } from '@/lib/linked/collective-page';
 import { spacing } from '@/theme/index';
@@ -13,7 +13,7 @@ import type { CollectiveView } from '@/types/collectives';
 
 /** The combined page's full address, with Copy link and Open (web `CombinedPageAddressRow`). */
 export function CombinedPageAddressRow({ collective }: { collective: CollectiveView }) {
-  const base = getWebUrl() || 'https://app.resneo.com';
+  const base = webOrigin();
   const url = `${base}${collectivePublicPath(collective)}`;
   const [copied, setCopied] = useState(false);
 

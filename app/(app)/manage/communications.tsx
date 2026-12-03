@@ -7,7 +7,6 @@ import {
   Linking,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Switch,
   View,
@@ -861,133 +860,136 @@ export default function CommunicationsScreen() {
     updatePolicies.isPending || updateVenue.isPending;
 
   return (
-    /* `bottomInset={false}`: this screen reserves the home-indicator strip
+    /* Scrolls with the keyboard (AP-9): the extra-line and email fields lift clear of it on
+       Android too, where the window no longer resizes.
+
+       `bottomInset={false}`: this screen reserves the home-indicator strip
        itself — inside the sticky bar when it is armed, and in the scroll
-       content when it is not. Letting `Screen` reserve it too would pad the
-       CONTAINER, which on a screen that brings its own ScrollView leaves a
-       band of background the content can never scroll into. */
-    <Screen scroll={false} padded={false} bottomInset={false}>
+       content when it is not. Letting `Screen` reserve it too would count it
+       twice. The bar is the screen's `footer`, drawn over the bottom outside
+       the scroll, and `contentBottomPadding` keeps room for it (or the strip). */
+    <Screen
+      scroll
+      keyboardAvoiding
+      padded={false}
+      bottomInset={false}
+      contentContainerStyle={styles.content}
+      contentBottomPadding={spacing['2xl'] + (hasChanges ? barHeight : insets.bottom)}
+      refreshControl={
+        <RefreshControl
+          refreshing={policiesQuery.isRefetching}
+          onRefresh={() => {
+            void policiesQuery.refetch();
+          }}
+          tintColor={colors.brand}
+        />
+      }
+      footer={
+        // Sticky save bar: armed by unsaved changes; Save blocked while the
+        // owner-alert email is invalid (the inline field error explains why).
+        isAdmin ? (
+          <StickyBar
+            hasChanges={hasChanges}
+            isSaving={isSaving}
+            saveDisabled={ownerAlertEmailInvalid}
+            onSave={handleSave}
+            onHeight={setBarHeight}
+          />
+        ) : null
+      }>
       {header}
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: spacing['2xl'] + (hasChanges ? barHeight : insets.bottom) },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <RefreshControl
-            refreshing={policiesQuery.isRefetching}
-            onRefresh={() => {
-              void policiesQuery.refetch();
-            }}
-            tintColor={colors.brand}
-          />
-        }>
-        <Text variant="bodySmall" tone="secondary">
-          Messages for appointments and other bookings. Switch each one on or off, choose
-          email and/or SMS, and optionally add an extra line to the standard template.
+      <Text variant="bodySmall" tone="secondary">
+        Messages for appointments and other bookings. Switch each one on or off, choose
+        email and/or SMS, and optionally add an extra line to the standard template.
+      </Text>
+      {liveCollective ? (
+        <Text variant="caption" tone="muted" testID="collective-messages-note">
+          {`${collectiveSettingsCopy.perVenueMessages(liveCollective.params)} ${collectiveSettingsCopy.perVenueSms(liveCollective.params)}`}
         </Text>
-        {liveCollective ? (
-          <Text variant="caption" tone="muted" testID="collective-messages-note">
-            {`${collectiveSettingsCopy.perVenueMessages(liveCollective.params)} ${collectiveSettingsCopy.perVenueSms(liveCollective.params)}`}
-          </Text>
-        ) : null}
+      ) : null}
 
-        {/* SMS Light-plan upsell */}
-        {showSmsLightBanner ? <SmsLightBanner /> : null}
+      {/* SMS Light-plan upsell */}
+      {showSmsLightBanner ? <SmsLightBanner /> : null}
 
-        {/* Message policy cards */}
-        {defs.map((def) => (
-          <MessageCard
-            key={def.key}
-            def={def}
-            policy={policyFor(def)}
-            isAdmin={!!isAdmin}
-            onChange={(next) => setPolicy(def.key, next)}
-            onPreview={handlePreview}
-          />
-        ))}
-
-        {/* Checkout and online shop messages (web PosMessageSwitchesBlock): only with Checkout on */}
-        {posFeatures.pos ? (
-          <PosMessageSwitchesCard
-            features={posFeatures}
-            switches={posDraft}
-            isAdmin={!!isAdmin}
-            onToggle={setPosSwitch}
-          />
-        ) : null}
-
-        {/*
-          The "Staff alerts" card (Daily schedule email, New booking alerts, Cancellation alerts)
-          is gone: the switches were saved and nothing ever read them, so owners believed they had
-          set up alerts they would never get (web QA 2026-11-08 COM-F9). Bring it back with its
-          senders. Team members choose their own pushes under More, Push notifications.
-        */}
-
-        {/* Business notifications — "New booking alert" owner email (web parity) */}
-        <OwnerAlertCard
-          enabled={ownerAlertEnabled}
-          email={ownerAlertEmail}
-          venueEmail={venue?.email}
+      {/* Message policy cards */}
+      {defs.map((def) => (
+        <MessageCard
+          key={def.key}
+          def={def}
+          policy={policyFor(def)}
           isAdmin={!!isAdmin}
-          error={ownerAlertError}
-          onToggle={(next) => {
-            setOwnerAlertEnabled(next);
-            setSaved(false);
-          }}
-          onChangeEmail={(next) => {
-            setOwnerAlertEmail(next);
-            setSaved(false);
-          }}
+          onChange={(next) => setPolicy(def.key, next)}
+          onPreview={handlePreview}
         />
+      ))}
 
-        <GoogleReviewCard
-          enabled={reviewEnabled}
-          link={reviewLink}
+      {/* Checkout and online shop messages (web PosMessageSwitchesBlock): only with Checkout on */}
+      {posFeatures.pos ? (
+        <PosMessageSwitchesCard
+          features={posFeatures}
+          switches={posDraft}
           isAdmin={!!isAdmin}
-          error={reviewError}
-          onToggle={(next) => {
-            setReviewEnabled(next);
-            setSaved(false);
-          }}
-          onChangeLink={(next) => {
-            setReviewLink(next);
-            setSaved(false);
-          }}
-        />
-
-        {saveError ? (
-          <Text variant="bodySmall" tone="danger">
-            {saveError}
-          </Text>
-        ) : null}
-        {saved && !hasChanges ? (
-          <Text variant="bodySmall" tone="success" style={styles.savedText}>
-            Settings saved.
-          </Text>
-        ) : null}
-
-        {!isAdmin ? (
-          <Text variant="caption" tone="muted" style={styles.footnote}>
-            Only admins can change these settings.
-          </Text>
-        ) : null}
-
-        <View style={styles.spacer} />
-      </ScrollView>
-
-      {/* Sticky save bar — armed by unsaved changes; Save blocked while the
-          owner-alert email is invalid (the inline field error explains why). */}
-      {isAdmin ? (
-        <StickyBar
-          hasChanges={hasChanges}
-          isSaving={isSaving}
-          saveDisabled={ownerAlertEmailInvalid}
-          onSave={handleSave}
-          onHeight={setBarHeight}
+          onToggle={setPosSwitch}
         />
       ) : null}
+
+      {/*
+        The "Staff alerts" card (Daily schedule email, New booking alerts, Cancellation alerts)
+        is gone: the switches were saved and nothing ever read them, so owners believed they had
+        set up alerts they would never get (web QA 2026-11-08 COM-F9). Bring it back with its
+        senders. Team members choose their own pushes under More, Push notifications.
+      */}
+
+      {/* Business notifications — "New booking alert" owner email (web parity) */}
+      <OwnerAlertCard
+        enabled={ownerAlertEnabled}
+        email={ownerAlertEmail}
+        venueEmail={venue?.email}
+        isAdmin={!!isAdmin}
+        error={ownerAlertError}
+        onToggle={(next) => {
+          setOwnerAlertEnabled(next);
+          setSaved(false);
+        }}
+        onChangeEmail={(next) => {
+          setOwnerAlertEmail(next);
+          setSaved(false);
+        }}
+      />
+
+      <GoogleReviewCard
+        enabled={reviewEnabled}
+        link={reviewLink}
+        isAdmin={!!isAdmin}
+        error={reviewError}
+        onToggle={(next) => {
+          setReviewEnabled(next);
+          setSaved(false);
+        }}
+        onChangeLink={(next) => {
+          setReviewLink(next);
+          setSaved(false);
+        }}
+      />
+
+      {saveError ? (
+        <Text variant="bodySmall" tone="danger">
+          {saveError}
+        </Text>
+      ) : null}
+      {saved && !hasChanges ? (
+        <Text variant="bodySmall" tone="success" style={styles.savedText}>
+          Settings saved.
+        </Text>
+      ) : null}
+
+      {!isAdmin ? (
+        <Text variant="caption" tone="muted" style={styles.footnote}>
+          Only admins can change these settings.
+        </Text>
+      ) : null}
+
+      <View style={styles.spacer} />
 
       {/* Preview sheet */}
       <CommunicationPreviewSheet
@@ -1073,10 +1075,10 @@ function StickyBar({
 // Styles
 // ---------------------------------------------------------------------------
 const styles = StyleSheet.create({
+  // The bottom padding is `contentBottomPadding` on the Screen (it moves with the bar).
   content: {
     padding: spacing.base,
     gap: spacing.base,
-    paddingBottom: spacing['2xl'],
   },
   cardHeader: {
     flexDirection: 'row',

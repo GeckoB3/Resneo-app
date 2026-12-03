@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { RefreshControl, StyleSheet, Switch, View } from 'react-native';
 
 import { ComplianceServiceRequirementsPanel } from '@/components/compliance/ComplianceServiceRequirementsPanel';
 import { ComplianceTemplatesPanel } from '@/components/compliance/ComplianceTemplatesPanel';
@@ -173,103 +173,101 @@ export default function ComplianceSettingsScreen() {
   }
 
   return (
-    <Screen scroll={false} padded={false}>
+    // Scrolls with the keyboard (AP-9): the template and requirement fields lift clear of it.
+    <Screen
+      scroll
+      keyboardAvoiding
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={flags.isRefetching} onRefresh={handleRefresh} />}>
       {header}
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <RefreshControl refreshing={flags.isRefetching} onRefresh={handleRefresh} />
-        }>
-        <Segmented options={TAB_OPTIONS} value={tab} onChange={setTab} />
+      <Segmented options={TAB_OPTIONS} value={tab} onChange={setTab} />
 
-        {tab === 'templates' ? <ComplianceTemplatesPanel /> : null}
+      {tab === 'templates' ? <ComplianceTemplatesPanel /> : null}
 
-        {tab === 'requirements' ? (
-          <ComplianceServiceRequirementsPanel complianceEnabled={savedEnabled} />
-        ) : null}
+      {tab === 'requirements' ? (
+        <ComplianceServiceRequirementsPanel complianceEnabled={savedEnabled} />
+      ) : null}
 
-        {tab === 'general' ? (
-          <>
-            <SectionCard>
-              <SectionCard.Header
-                eyebrow="Compliance"
-                title="Compliance records"
-                description="Track consent forms, patch tests and other records against bookings."
-              />
-              <SectionCard.Body>
-                <View style={styles.switchRow}>
-                  <View style={styles.switchText}>
-                    <Text variant="bodyMedium">Enable compliance records</Text>
-                    <Text variant="caption" tone="muted">
-                      Turns the compliance dashboard, forms and booking checks on for this business.
-                    </Text>
-                  </View>
-                  <Switch
-                    value={recordsEnabled}
-                    onValueChange={setRecordsEnabled}
-                    trackColor={{ true: colors.brand }}
-                    accessibilityLabel="Enable compliance records"
-                  />
-                </View>
-              </SectionCard.Body>
-            </SectionCard>
-
-            <SectionCard>
-              <SectionCard.Header
-                eyebrow="Form links"
-                title="Sending, reminders & expiry"
-                description="How form links are sent, how long they last and when clients are nudged."
-              />
-              <SectionCard.Body style={styles.cardBody}>
-                <View style={styles.field}>
-                  <Text variant="label" tone="secondary">
-                    Default form-link channel
-                  </Text>
-                  <Segmented options={LINK_CHANNEL_OPTIONS} value={linkChannel} onChange={setLinkChannel} />
-                  {linkChannel !== 'email' ? (
-                    <Text variant="caption" tone="muted">
-                      SMS uses your plan’s messaging allowance; if SMS can’t be sent we email the link instead so it always reaches the client.
-                    </Text>
-                  ) : null}
-                </View>
-                <Input
-                  label="Reminder cadence (days before expiry)"
-                  value={reminderDays}
-                  onChangeText={setReminderDays}
-                  keyboardType="number-pad"
-                  helper="How many days before a record expires we remind the client to renew it. Set 0 to turn expiry reminders off."
-                />
-                <Input
-                  label="Form-link expiry (days)"
-                  value={expiryDays}
-                  onChangeText={setExpiryDays}
-                  keyboardType="number-pad"
-                  // Web QA FD-7 (2026-09-23): booking links last until the end of the
-                  // appointment day, whatever this is set to.
-                  helper="How long a form link stays valid after you send it. A link sent for a booking lasts at least until the end of the appointment day."
-                />
-              </SectionCard.Body>
-            </SectionCard>
-
-            <Button
-              label="Save settings"
-              fullWidth
-              loading={update.isPending}
-              onPress={handleSave}
+      {tab === 'general' ? (
+        <>
+          <SectionCard>
+            <SectionCard.Header
+              eyebrow="Compliance"
+              title="Compliance records"
+              description="Track consent forms, patch tests and other records against bookings."
             />
-          </>
-        ) : null}
+            <SectionCard.Body>
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <Text variant="bodyMedium">Enable compliance records</Text>
+                  <Text variant="caption" tone="muted">
+                    Turns the compliance dashboard, forms and booking checks on for this business.
+                  </Text>
+                </View>
+                <Switch
+                  value={recordsEnabled}
+                  onValueChange={setRecordsEnabled}
+                  trackColor={{ true: colors.brand }}
+                  accessibilityLabel="Enable compliance records"
+                />
+              </View>
+            </SectionCard.Body>
+          </SectionCard>
 
-        <View style={styles.spacer} />
-      </ScrollView>
+          <SectionCard>
+            <SectionCard.Header
+              eyebrow="Form links"
+              title="Sending, reminders & expiry"
+              description="How form links are sent, how long they last and when clients are nudged."
+            />
+            <SectionCard.Body style={styles.cardBody}>
+              <View style={styles.field}>
+                <Text variant="label" tone="secondary">
+                  Default form-link channel
+                </Text>
+                <Segmented options={LINK_CHANNEL_OPTIONS} value={linkChannel} onChange={setLinkChannel} />
+                {linkChannel !== 'email' ? (
+                  <Text variant="caption" tone="muted">
+                    SMS uses your plan’s messaging allowance; if SMS can’t be sent we email the link instead so it always reaches the client.
+                  </Text>
+                ) : null}
+              </View>
+              <Input
+                label="Reminder cadence (days before expiry)"
+                value={reminderDays}
+                onChangeText={setReminderDays}
+                keyboardType="number-pad"
+                helper="How many days before a record expires we remind the client to renew it. Set 0 to turn expiry reminders off."
+              />
+              <Input
+                label="Form-link expiry (days)"
+                value={expiryDays}
+                onChangeText={setExpiryDays}
+                keyboardType="number-pad"
+                // Web QA FD-7 (2026-09-23): booking links last until the end of the
+                // appointment day, whatever this is set to.
+                helper="How long a form link stays valid after you send it. A link sent for a booking lasts at least until the end of the appointment day."
+              />
+            </SectionCard.Body>
+          </SectionCard>
+
+          <Button
+            label="Save settings"
+            fullWidth
+            loading={update.isPending}
+            onPress={handleSave}
+          />
+        </>
+      ) : null}
+
+      <View style={styles.spacer} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  // Screen pads the column (spacing.base) and the bottom safe area itself.
   content: {
-    padding: spacing.base,
     gap: spacing.base,
   },
   cardBody: {

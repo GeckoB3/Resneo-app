@@ -10,6 +10,8 @@ import { render, screen } from '@testing-library/react-native';
 
 import MoreScreen from '@/app/(app)/(tabs)/settings';
 
+// Today's needs-attention count (AP-6, AP-13) has its own suites.
+jest.mock('@/lib/queries/useNeedsAttentionCount', () => ({ useNeedsAttentionCount: () => 0 }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('@/components/ui/PlatformAnnouncementBanners', () => ({ PlatformAnnouncementBanners: () => null }));
 jest.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.2.3' } } }));

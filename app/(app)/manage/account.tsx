@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { DeleteAccountSheet, formatScheduledDate } from '@/components/manage/DeleteAccountSheet';
 import { Button } from '@/components/ui/Button';
@@ -125,157 +125,156 @@ export default function AccountScreen() {
   }
 
   return (
-    <Screen scroll={false} padded={false}>
+    // Scrolls with the keyboard (AP-9): the name, phone and password fields lift clear of it on Android too.
+    <Screen scroll keyboardAvoiding contentContainerStyle={styles.content}>
       {header}
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {/* Pending account deletion — grace-window banner + in-app cancel. */}
-        {deletionScheduledAt !== null ? (
-          <Card
-            style={[
-              styles.pendingCard,
-              { backgroundColor: colors.dangerSurface, borderColor: colors.danger },
-            ]}>
-            <Text variant="label" tone="danger" style={styles.sectionTitle}>
-              {t('account.delete.pendingTitle')}
-            </Text>
-            <Text variant="caption" tone="muted" style={styles.sectionDesc}>
-              {deletionDate
-                ? t('account.delete.pendingBody', { date: deletionDate })
-                : t('account.delete.pendingBodyNoDate')}
-            </Text>
-            <Button
-              label={
-                cancelDeletion.isPending
-                  ? t('account.delete.cancelWorking')
-                  : t('account.delete.cancelCta')
-              }
-              variant="secondary"
-              fullWidth
-              loading={cancelDeletion.isPending}
-              onPress={() => void handleCancelDeletion()}
-            />
-          </Card>
-        ) : null}
-
-        {/* Profile section */}
-        <Card>
-          <Text variant="label" style={styles.sectionTitle}>
-            {t('account.profile.title')}
+      {/* Pending account deletion — grace-window banner + in-app cancel. */}
+      {deletionScheduledAt !== null ? (
+        <Card
+          style={[
+            styles.pendingCard,
+            { backgroundColor: colors.dangerSurface, borderColor: colors.danger },
+          ]}>
+          <Text variant="label" tone="danger" style={styles.sectionTitle}>
+            {t('account.delete.pendingTitle')}
           </Text>
           <Text variant="caption" tone="muted" style={styles.sectionDesc}>
-            {t('account.profile.description')}
+            {deletionDate
+              ? t('account.delete.pendingBody', { date: deletionDate })
+              : t('account.delete.pendingBodyNoDate')}
           </Text>
-          <View style={styles.fields}>
-            <Input
-              label={t('account.profile.nameLabel')}
-              value={form.name}
-              onChangeText={form.setName}
-              placeholder={t('account.profile.namePlaceholder')}
-              maxLength={200}
-              autoCapitalize="words"
-              returnKeyType="next"
-            />
-            <Input
-              label={t('account.profile.emailLabel')}
-              value={form.email}
-              onChangeText={(v) => {
-                form.setEmail(v);
-                form.setEmailError(null);
-              }}
-              placeholder={t('account.profile.emailPlaceholder')}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              helper={t('account.profile.emailHelper')}
-              error={form.emailError ?? undefined}
-              returnKeyType="next"
-            />
-            <PhoneInput
-              label={t('account.profile.phoneLabel')}
-              value={form.phone}
-              onChangeText={form.setPhone}
-              placeholder={t('account.profile.phonePlaceholder')}
-              helper={t('account.profile.phoneHelper')}
-              optional
-            />
-            <Button
-              label={t('account.profile.save')}
-              fullWidth
-              loading={form.patchMe.isPending}
-              disabled={!form.hasProfileChanges}
-              onPress={() => void handleSaveProfile()}
-            />
-          </View>
+          <Button
+            label={
+              cancelDeletion.isPending
+                ? t('account.delete.cancelWorking')
+                : t('account.delete.cancelCta')
+            }
+            variant="secondary"
+            fullWidth
+            loading={cancelDeletion.isPending}
+            onPress={() => void handleCancelDeletion()}
+          />
         </Card>
+      ) : null}
 
-        {/* Password section */}
+      {/* Profile section */}
+      <Card>
+        <Text variant="label" style={styles.sectionTitle}>
+          {t('account.profile.title')}
+        </Text>
+        <Text variant="caption" tone="muted" style={styles.sectionDesc}>
+          {t('account.profile.description')}
+        </Text>
+        <View style={styles.fields}>
+          <Input
+            label={t('account.profile.nameLabel')}
+            value={form.name}
+            onChangeText={form.setName}
+            placeholder={t('account.profile.namePlaceholder')}
+            maxLength={200}
+            autoCapitalize="words"
+            returnKeyType="next"
+          />
+          <Input
+            label={t('account.profile.emailLabel')}
+            value={form.email}
+            onChangeText={(v) => {
+              form.setEmail(v);
+              form.setEmailError(null);
+            }}
+            placeholder={t('account.profile.emailPlaceholder')}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            helper={t('account.profile.emailHelper')}
+            error={form.emailError ?? undefined}
+            returnKeyType="next"
+          />
+          <PhoneInput
+            label={t('account.profile.phoneLabel')}
+            value={form.phone}
+            onChangeText={form.setPhone}
+            placeholder={t('account.profile.phonePlaceholder')}
+            helper={t('account.profile.phoneHelper')}
+            optional
+          />
+          <Button
+            label={t('account.profile.save')}
+            fullWidth
+            loading={form.patchMe.isPending}
+            disabled={!form.hasProfileChanges}
+            onPress={() => void handleSaveProfile()}
+          />
+        </View>
+      </Card>
+
+      {/* Password section */}
+      <Card>
+        <Text variant="label" style={styles.sectionTitle}>
+          {t('account.password.title')}
+        </Text>
+        <Text variant="caption" tone="muted" style={styles.sectionDesc}>
+          {t('account.password.description')}
+        </Text>
+        <View style={styles.fields}>
+          <PasswordInput
+            label={t('account.password.newLabel')}
+            value={form.newPassword}
+            onChangeText={(v) => {
+              form.setNewPassword(v);
+              form.setPasswordError(null);
+            }}
+            placeholder={t('account.password.newPlaceholder')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="next"
+          />
+          <PasswordInput
+            label={t('account.password.confirmLabel')}
+            value={form.confirmPassword}
+            onChangeText={(v) => {
+              form.setConfirmPassword(v);
+              form.setPasswordError(null);
+            }}
+            placeholder={t('account.password.confirmPlaceholder')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            error={form.passwordError ?? undefined}
+            returnKeyType="done"
+            onSubmitEditing={() => void handleChangePassword()}
+          />
+          <Button
+            label={t('account.password.submit')}
+            fullWidth
+            loading={form.changePassword.isPending}
+            disabled={!form.newPassword || !form.confirmPassword}
+            onPress={() => void handleChangePassword()}
+          />
+        </View>
+      </Card>
+
+      {/* Danger zone — account deletion (Apple Guideline 5.1.1(v)). Available to
+          all roles; deletes the signed-in user's own account, not the venue.
+          Hidden while a deletion is already scheduled — the pending banner above
+          owns that state, and re-requesting would be a no-op. */}
+      {deletionScheduledAt === null ? (
         <Card>
-          <Text variant="label" style={styles.sectionTitle}>
-            {t('account.password.title')}
+          <Text variant="label" tone="danger" style={styles.sectionTitle}>
+            {t('account.delete.title')}
           </Text>
           <Text variant="caption" tone="muted" style={styles.sectionDesc}>
-            {t('account.password.description')}
+            {t('account.delete.description')}
           </Text>
-          <View style={styles.fields}>
-            <PasswordInput
-              label={t('account.password.newLabel')}
-              value={form.newPassword}
-              onChangeText={(v) => {
-                form.setNewPassword(v);
-                form.setPasswordError(null);
-              }}
-              placeholder={t('account.password.newPlaceholder')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="next"
-            />
-            <PasswordInput
-              label={t('account.password.confirmLabel')}
-              value={form.confirmPassword}
-              onChangeText={(v) => {
-                form.setConfirmPassword(v);
-                form.setPasswordError(null);
-              }}
-              placeholder={t('account.password.confirmPlaceholder')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              error={form.passwordError ?? undefined}
-              returnKeyType="done"
-              onSubmitEditing={() => void handleChangePassword()}
-            />
-            <Button
-              label={t('account.password.submit')}
-              fullWidth
-              loading={form.changePassword.isPending}
-              disabled={!form.newPassword || !form.confirmPassword}
-              onPress={() => void handleChangePassword()}
-            />
-          </View>
+          <Button
+            label={t('account.delete.cta')}
+            variant="danger"
+            fullWidth
+            onPress={() => setDeleteOpen(true)}
+          />
         </Card>
+      ) : null}
 
-        {/* Danger zone — account deletion (Apple Guideline 5.1.1(v)). Available to
-            all roles; deletes the signed-in user's own account, not the venue.
-            Hidden while a deletion is already scheduled — the pending banner above
-            owns that state, and re-requesting would be a no-op. */}
-        {deletionScheduledAt === null ? (
-          <Card>
-            <Text variant="label" tone="danger" style={styles.sectionTitle}>
-              {t('account.delete.title')}
-            </Text>
-            <Text variant="caption" tone="muted" style={styles.sectionDesc}>
-              {t('account.delete.description')}
-            </Text>
-            <Button
-              label={t('account.delete.cta')}
-              variant="danger"
-              fullWidth
-              onPress={() => setDeleteOpen(true)}
-            />
-          </Card>
-        ) : null}
-
-        <View style={styles.spacer} />
-      </ScrollView>
+      <View style={styles.spacer} />
 
       <DeleteAccountSheet
         visible={deleteOpen}
@@ -291,8 +290,8 @@ export default function AccountScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Screen pads the column (spacing.base) and the bottom safe area itself.
   content: {
-    padding: spacing.base,
     gap: spacing.md,
   },
   pendingCard: {

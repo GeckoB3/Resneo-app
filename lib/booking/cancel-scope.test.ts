@@ -87,3 +87,29 @@ describe('cancelled_by on the cancel (web R1125-F4)', () => {
     });
   });
 });
+
+describe('holding the cancellation message for Undo (DD-3)', () => {
+  it('sends the flag on a cancel only', () => {
+    expect(bookingStatusPatchBody({ status: 'Cancelled', deferNotification: true })).toEqual({
+      status: 'Cancelled',
+      defer_cancellation_guest_notification: true,
+    });
+    expect(bookingStatusPatchBody({ status: 'No-Show', deferNotification: true })).toEqual({ status: 'No-Show' });
+    expect(bookingStatusPatchBody({ status: 'Cancelled' })).toEqual({ status: 'Cancelled' });
+  });
+
+  it('carries it with the scope and who cancelled', () => {
+    expect(bookingStatusChange('Cancelled', { deferNotification: true })).toEqual({
+      status: 'Cancelled',
+      defer_cancellation_guest_notification: true,
+    });
+    expect(bookingStatusChange('Cancelled', { cancelScope: 'service', cancelledBy: 'client', deferNotification: true })).toEqual({
+      status: 'Cancelled',
+      cancel_scope: 'service',
+      cancelled_by: 'client',
+      defer_cancellation_guest_notification: true,
+    });
+    // A status that is not a cancel stays bare.
+    expect(bookingStatusChange('Completed', { deferNotification: true })).toBe('Completed');
+  });
+});

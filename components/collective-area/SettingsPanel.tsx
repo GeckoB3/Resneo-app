@@ -27,7 +27,7 @@ import {
   settingsCopy,
   type CollectiveRuleKey,
 } from '@/lib/collective-area/settings-copy';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { hapticSuccess, hapticTap, hapticWarning } from '@/lib/haptics';
 import {
   isStaleCollectiveSave,
@@ -131,7 +131,7 @@ function useOpenSettingsLink() {
       router.push(route as Href);
       return;
     }
-    const url = `${(getWebUrl() || 'https://app.resneo.com').replace(/\/$/, '')}${siteLink(href)}`;
+    const url = `${webOrigin().replace(/\/$/, '')}${siteLink(href)}`;
     void WebBrowser.openBrowserAsync(url).catch(() =>
       Linking.openURL(url).catch(() => toast.error('Could not open the browser.')),
     );
@@ -492,7 +492,7 @@ function CollectivePagePart({ data }: { data: CollectiveSettingsPayload }) {
   const toast = useToast();
   const openLink = useOpenSettingsLink();
   const page = data.page;
-  const address = `${(getWebUrl() || 'https://app.resneo.com').replace(/\/$/, '')}${page.path}`;
+  const address = `${webOrigin().replace(/\/$/, '')}${page.path}`;
   return (
     <Card>
       <View style={styles.part}>

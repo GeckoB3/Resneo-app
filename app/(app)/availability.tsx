@@ -42,6 +42,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { ConfirmPanel } from '@/components/ui/ConfirmPanel';
+import { LeaveClashesPanel } from '@/components/availability/LeaveClashesPanel';
+import { leaveClashesFrom, leaveOverBookings, type LeaveClashList } from '@/lib/availability/leave-clashes';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -400,6 +402,8 @@ export default function AvailabilityScreen() {
   const [editingAmended, setEditingAmended] = useState<AmendedHoursEntry | null>(null);
   /** The 409 "save anyway?" for amended hours, asked as a step of this sheet. */
   const [amendedAck, setAmendedAck] = useState<{ message: string } | null>(null);
+  // Time off over appointments (DD-19): the list to confirm, or what is still in that time once saved.
+  const [leaveClash, setLeaveClash] = useState<{ mode: 'confirm' | 'saved'; list: LeaveClashList } | null>(null);
 
   function defaultPractitionerId(): string | null {
     if (!isAdmin) return selectablePractitioners[0]?.id ?? null;
@@ -600,7 +604,7 @@ export default function AvailabilityScreen() {
     }
   }
 
-  async function handleSave() {
+  async function handleSave(confirmClashes = false) {
     if (!practitionerId && !applyToAll && !editingLeaveId && !editingAmended) {
       setSheetError('Select a calendar.');
       return;
@@ -624,8 +628,11 @@ export default function AvailabilityScreen() {
 
       // CLS-3: the classes this calendar teaches in that time, named back after the save.
       let classWarning: string | null = null;
+      const confirm = confirmClashes ? { confirm_clashes: true as const } : {};
+      let saved: unknown;
       if (editingLeaveId) {
-        await updateLeave.mutateAsync({
+        saved = await updateLeave.mutateAsync({
+          ...confirm,
           id: editingLeaveId,
           start_date: date,
           end_date: endDate,
@@ -636,6 +643,7 @@ export default function AvailabilityScreen() {
         });
       } else {
         const created = await createLeave.mutateAsync({
+          ...confirm,
           ...(applyToAll ? { apply_to_all_active: true } : { practitioner_id: practitionerId! }),
           start_date: date,
           end_date: endDate,
@@ -645,13 +653,19 @@ export default function AvailabilityScreen() {
           unavailable_end_time: unavailableEnd,
         });
         classWarning = typeof created?.warning === 'string' ? created.warning : null;
+        saved = created;
       }
       hapticSuccess();
+      const stillIn = leaveClashesFrom(saved);
+      if (stillIn && stillIn.clashes.length > 0) return setLeaveClash({ mode: 'saved', list: stillIn });
+      setLeaveClash(null);
       setSheetOpen(false);
       if (classWarning) toast.info(classWarning, { duration: 12000 });
       else toast.success(editingLeaveId ? 'Closure updated.' : 'Closure added to the calendar.');
     } catch (e) {
       hapticWarning();
+      const clashes = leaveOverBookings(e);
+      if (clashes) return setLeaveClash({ mode: 'confirm', list: clashes });
       setSheetError(e instanceof ApiError ? e.message : 'Could not save. Try again.');
     }
   }
@@ -1214,7 +1228,7 @@ export default function AvailabilityScreen() {
       )}
 
       {/* One sheet for a closure or a run of amended hours (web: the form). */}
-      <Sheet visible={sheetOpen} onClose={() => setSheetOpen(false)} maxHeight="92%">
+      <Sheet visible={sheetOpen} onClose={() => (setSheetOpen(false), setLeaveClash(null))} maxHeight="92%">
         <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
@@ -1478,7 +1492,17 @@ export default function AvailabilityScreen() {
             </Text>
           ) : null}
 
-          {amendedAck ? (
+          {leaveClash ? (
+            <LeaveClashesPanel
+              mode={leaveClash.mode}
+              list={leaveClash.list}
+              loading={saving}
+              onConfirm={() => void handleSave(true)}
+              onBack={() => setLeaveClash(null)}
+              onOpenBooking={(id) => (setSheetOpen(false), setLeaveClash(null), router.push(`/booking/${id}` as Href))}
+              onDone={() => (setSheetOpen(false), setLeaveClash(null))}
+            />
+          ) : amendedAck ? (
             <ConfirmPanel
               title="Save these hours anyway?"
               message={amendedAck.message}

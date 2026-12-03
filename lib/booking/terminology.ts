@@ -145,9 +145,9 @@ export function todaySectionTitle(
   return `Today's ${booking.toLowerCase()}s`;
 }
 
-/** The CRM tab/page is always "Contacts", mirroring the web dashboard nav. */
+/** The CRM tab/page is always "Clients", mirroring the web dashboard nav (it said "Contacts" until the web's Phase 3 navigation). */
 export function clientsScreenTitle(_terminology?: VenueTerminology | null | undefined): string {
-  return 'Contacts';
+  return 'Clients';
 }
 
 /**

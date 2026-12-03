@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
+import { reportActivationEvent } from '@/lib/metrics/reportActivationEvent';
+import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { useToast } from '@/providers/ToastProvider';
 import { spacing } from '@/theme/index';
 
@@ -45,6 +47,7 @@ export function BookingPageQrCard({
   combined?: boolean;
 }) {
   const toast = useToast();
+  const accessToken = useAccessToken();
   // The QR component hands us a ref to its underlying SVG via getRef(); that ref
   // exposes toDataURL(cb) → base64 PNG (no data: prefix). Stored in a ref so the
   // share handler can read it without re-rendering.
@@ -100,6 +103,9 @@ export function BookingPageQrCard({
           dialogTitle: `Booking QR code for ${label}`,
           UTI: 'public.png',
         });
+        // The code went out: that is sharing the booking link (web PL-1, as the web's QR download
+        // reports it). Best effort; an older web answers 404, which is ignored.
+        reportActivationEvent(accessToken, 'booking_link_shared');
         hapticSuccess();
       } catch {
         hapticWarning();
@@ -108,7 +114,7 @@ export function BookingPageQrCard({
         setSharing(false);
       }
     });
-  }, [slug, label, toast]);
+  }, [slug, label, toast, accessToken]);
 
   return (
     <Card style={styles.card}>

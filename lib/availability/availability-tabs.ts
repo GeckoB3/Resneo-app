@@ -9,7 +9,8 @@ export const AVAILABILITY_TABS: { key: AvailabilityTab; label: string }[] = [
   { key: 'team', label: 'Calendars' },
   { key: 'hours', label: 'Availability' },
   { key: 'breaks', label: 'Breaks' },
-  { key: 'daysoff', label: 'Closures & amended hours' },
+  // The web's name for this tab since its Phase 3 navigation (was "Closures & amended hours").
+  { key: 'daysoff', label: 'Time off & closures' },
 ];
 
 /** `?tab=` on /availability — the same aliases the web page accepts. */

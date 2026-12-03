@@ -14,6 +14,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+// Offline (AP-7): flipped by the offline cases below.
+let mockOffline = false;
+jest.mock('@/lib/network/useIsOffline', () => ({ useIsOffline: () => mockOffline }));
 
 /**
  * A real build that can take cards has this set; without it `TerminalProvider`
@@ -263,6 +266,7 @@ beforeEach(() => {
   mockTapToPayCtx.showEducation.mockReset();
   mockTapToPayCtx.showEducation.mockResolvedValue(true);
   mockNotifyNotApproved.mockClear();
+  mockOffline = false;
 });
 
 describe('known balance', () => {
@@ -1477,5 +1481,24 @@ describe('Tap to Pay on iPhone at checkout (Apple checklist, iOS)', () => {
     const message = (Share.share as jest.Mock).mock.calls[0][0].message as string;
     expect(message).toContain('Card payment: Approved');
     expect(message).toContain('pi_ok');
+  });
+});
+
+describe('offline (AP-7)', () => {
+  it('says the payment will not be taken, and holds every way of taking it', async () => {
+    mockOffline = true;
+    await render(<TakePaymentSheet target={target()} onClose={jest.fn()} />);
+    expect(screen.getByText("You're offline. This payment will not be taken until you reconnect.")).toBeTruthy();
+    for (const label of ['Card payment', 'Record cash', 'Record other payment']) {
+      expect(screen.getByLabelText(label).props.accessibilityState).toMatchObject({ disabled: true });
+    }
+    await press('Record cash');
+    expect(screen.queryByText('Record £25.00 taken in cash?')).toBeNull();
+  });
+
+  it('says nothing online', async () => {
+    await render(<TakePaymentSheet target={target()} onClose={jest.fn()} />);
+    expect(screen.queryByText("You're offline. This payment will not be taken until you reconnect.")).toBeNull();
+    expect(screen.getByLabelText('Record cash').props.accessibilityState).toMatchObject({ disabled: false });
   });
 });

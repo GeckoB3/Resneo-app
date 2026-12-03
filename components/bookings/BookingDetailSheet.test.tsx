@@ -1,17 +1,17 @@
 /**
- * The booking sheet has NO pinned action bar (2026-09-10). It used to pin the
- * forward status action at the bottom, where it sat behind Android's
- * navigation bar, started only one row of a multi-service visit, and was not
- * visit-aware. The primary action now lives in the body's own actions card
- * (`BookingDetailContent`, alongside Take payment / Arrived / Confirm), which
- * hides it for a visit because every row of the visit carries its own.
+ * The booking sheet draws no action of its own. Its fixed bottom bar (DD-16) is the BODY's: the
+ * panel (`BookingDetailContent`) decides the one next step, visit-aware (a multi-service visit's
+ * Start and Complete stay on its rows, which the sheet's own bar got wrong until it was removed on
+ * 2026-09-10), and hands it to the sheet through the action bar slot, drawn after the scroll. The
+ * Sheet pads the bottom safe area, so the bar clears Android's navigation bar. Above it, Undo after
+ * Cancel, No-show and Complete (DD-3).
  *
- * These tests pin that: no bar-level action, and the body not re-rendering
- * when the keyboard toggles (there is no keyboard subscription left to do so).
+ * These tests pin that: no sheet-level status action, the undo bar from the status flow, and the
+ * body not re-rendering when the keyboard toggles (there is no keyboard subscription to do so).
  *
  * jest hoists mock factories above imports, so closed-over vars are `mock*`.
  */
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
@@ -70,10 +70,21 @@ jest.mock('@/lib/queries/useDashboardHome', () => ({
 jest.mock('@/lib/queries/useStaffMe', () => ({
   useStaffMe: () => ({ data: { staff: { role: 'admin' } } }),
 }));
-jest.mock('@/lib/queries/useBookingMutations', () => ({
-  useUpdateBookingStatus: () => ({ mutate: jest.fn(), isPending: false }),
-  // Feeds the unpaid-promotion guard's "Send payment link" action.
-  useSendDepositPaymentLinkById: () => ({ mutate: jest.fn(), isPending: false }),
+// The status flow (PATCH, unpaid guard, Undo) has its own suite; here it is a stable stub whose
+// pending undo a test can set.
+let mockPendingUndo: unknown = null;
+const mockFlow = {
+  handleStatusChange: jest.fn(),
+  actionLoading: false,
+  guardSheet: null,
+  undo: jest.fn(),
+  sendNow: jest.fn(),
+};
+jest.mock('@/components/bookings/detail/useBookingStatusFlow', () => ({
+  useBookingStatusFlow: () => ({ ...mockFlow, pendingUndo: mockPendingUndo }),
+}));
+jest.mock('@/components/bookings/detail/useBookingDetailRefresh', () => ({
+  useBookingDetailRefresh: () => ({ refreshing: false, onRefresh: jest.fn() }),
 }));
 jest.mock('@/providers/VenueProvider', () => ({
   useVenueContext: () => ({ venue: { pricing_tier: 'appointments', booking_model: 'unified_scheduling', enabled_models: [] } }),
@@ -99,6 +110,7 @@ const listeners: Record<KeyboardEventName, Set<() => void>> = {
 };
 
 beforeEach(() => {
+  mockPendingUndo = null;
   listeners.keyboardDidShow.clear();
   listeners.keyboardDidHide.clear();
   jest.spyOn(Keyboard, 'addListener').mockImplementation(((
@@ -151,7 +163,7 @@ describe('BookingDetailSheet for a linked booking', () => {
   });
 });
 
-describe('BookingDetailSheet has no pinned action bar', () => {
+describe('BookingDetailSheet draws no status action of its own', () => {
   it('leaves the primary action to the body', async () => {
     await act(async () => {
       renderSheet();
@@ -175,5 +187,72 @@ describe('BookingDetailSheet has no pinned action bar', () => {
     await emitKeyboard('keyboardDidHide');
 
     expect(mockContentRender).not.toHaveBeenCalled();
+  });
+
+  it('pulls to refresh the booking (AP-10)', async () => {
+    await act(async () => {
+      renderSheet();
+    });
+    // The body's nearest scrolling ancestor carries the refresh control.
+    type Node = { props: Record<string, unknown>; parent: Node | null };
+    let node = screen.getByText('__detail_body__') as unknown as Node | null;
+    while (node && !node.props.refreshControl) node = node.parent;
+    expect(node?.props.refreshControl).toBeTruthy();
+  });
+
+  it('hands the body the status flow', async () => {
+    await act(async () => {
+      renderSheet();
+    });
+    const props = mockContentRender.mock.calls.at(-1)![0] as { onStatusChange?: unknown };
+    expect(props.onStatusChange).toBe(mockFlow.handleStatusChange);
+  });
+});
+
+describe('Undo after a status change (DD-3)', () => {
+  it('shows nothing when there is nothing to undo', async () => {
+    await act(async () => {
+      renderSheet();
+    });
+    expect(screen.queryByTestId('booking-undo-bar')).toBeNull();
+  });
+
+  it('shows Undo and Send now for a cancel whose message is held', async () => {
+    mockPendingUndo = { kind: 'cancel', bookingId: 'bk-1', notifyDeferred: true, expiresAt: Date.now() + 60_000 };
+    await act(async () => {
+      renderSheet();
+    });
+    expect(screen.getByText('Appointment cancelled.')).toBeTruthy();
+    expect(screen.getByText(/We'll message the client in (59|60) seconds\./)).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Undo'));
+    });
+    expect(mockFlow.undo).toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Send now'));
+    });
+    expect(mockFlow.sendNow).toHaveBeenCalled();
+  });
+
+  it('says nothing about sending when the server sent the message already', async () => {
+    mockPendingUndo = { kind: 'cancel', bookingId: 'bk-1', notifyDeferred: false, expiresAt: Date.now() + 10_000 };
+    await act(async () => {
+      renderSheet();
+    });
+    expect(screen.getByText('Appointment cancelled.')).toBeTruthy();
+    expect(screen.queryByText('Send now')).toBeNull();
+    expect(screen.queryByText(/message the client/)).toBeNull();
+  });
+
+  it.each([
+    ['no_show', 'Marked as no-show.'],
+    ['complete', 'Marked complete.'],
+  ])('offers Undo after %s', async (kind, words) => {
+    mockPendingUndo = { kind, bookingId: 'bk-1', notifyDeferred: false, expiresAt: Date.now() + 10_000 };
+    await act(async () => {
+      renderSheet();
+    });
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.getByText('Undo')).toBeTruthy();
   });
 });

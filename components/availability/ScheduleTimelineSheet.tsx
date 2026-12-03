@@ -407,8 +407,8 @@ export function ScheduleTimelineSheet({
                             label={
                               selectedSummary.reason === 'amended' ||
                               selectedSummary.overrideReason != null
-                                ? 'Edit amended hours on the Closures & amended hours tab'
-                                : 'Amend hours for this date on the Closures & amended hours tab'
+                                ? 'Edit amended hours on the Time off & closures tab'
+                                : 'Amend hours for this date on the Time off & closures tab'
                             }
                             variant="ghost"
                             size="sm"

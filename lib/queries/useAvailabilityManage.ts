@@ -16,6 +16,7 @@ import type {
   UpdateBlockInput,
   UpdateLeaveInput,
 } from '@/types/availability-manage';
+import type { LeaveClashFields } from '@/lib/availability/leave-clashes';
 
 function invalidateAvailability(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: queryKeys.availabilityManage.all() });
@@ -163,7 +164,10 @@ export type CreateLeaveResult = {
   ids?: string[];
   class_sessions_affected?: { instance_id: string; class_name: string; date: string; start_time: string }[];
   warning?: string | null;
-};
+} & LeaveClashFields;
+
+/** PATCH /api/venue/practitioner-leave: the saved row, and the appointments still in that time (DD-19). */
+export type UpdateLeaveResult = Record<string, unknown> & LeaveClashFields;
 
 /** POST /api/venue/practitioner-leave — create a leave period (full-day or partial). */
 export function useCreateLeave() {
@@ -180,6 +184,8 @@ export function useCreateLeave() {
       notes?: string;
       unavailable_start_time?: string | null;
       unavailable_end_time?: string | null;
+      /** Save over the appointments in that time (DD-19); they stay where they are. */
+      confirm_clashes?: true;
     }): Promise<CreateLeaveResult> => {
       if (!accessToken) {
         throw new Error('Missing access token');
@@ -200,11 +206,11 @@ export function useUpdateLeave() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (input: UpdateLeaveInput): Promise<unknown> => {
+    mutationFn: async (input: UpdateLeaveInput & { confirm_clashes?: true }): Promise<UpdateLeaveResult> => {
       if (!accessToken) {
         throw new Error('Missing access token');
       }
-      return apiFetch<unknown>('/api/venue/practitioner-leave', {
+      return apiFetch<UpdateLeaveResult>('/api/venue/practitioner-leave', {
         accessToken,
         method: 'PATCH',
         body: JSON.stringify(input),

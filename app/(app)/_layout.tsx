@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AccountSuspended } from '@/components/auth/AccountSuspended';
 import { RestaurantRetired } from '@/components/auth/RestaurantRetired';
@@ -9,9 +10,11 @@ import { TapToPayIntroduction } from '@/components/payments/TapToPayIntroduction
 import { CardCapabilityReporter } from '@/components/pos/CardCapabilityReporter';
 import { CollectRequestPrompt } from '@/components/pos/CollectRequestPrompt';
 import { CollectRequestsBanner } from '@/components/pos/CollectRequests';
+import { NotificationPermissionAsk } from '@/components/push/NotificationPermissionAsk';
 import { PendingPushRouteHandler } from '@/components/push/PendingPushRouteHandler';
 import { SiteChoiceOffer } from '@/components/sites/SiteChoiceOffer';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { WaitlistAvailabilityBanner } from '@/components/waitlist/WaitlistAvailabilityBanner';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useRole } from '@/lib/queries/useRole';
@@ -97,6 +100,13 @@ export default function AppLayout() {
     // screen in the staff app.
     <LiveViewerAccessProvider>
     <View style={{ flex: 1 }}>
+      {/* Offline, on every staff screen (AP-7): booking detail, Checkout and New booking too, not
+          only the four tabs. It clears the status bar itself. */}
+      <OfflineBanner />
+      {/* Everything below reads its safe area from here, so while the banner shows, the screens'
+          own top inset (a native header's included) is not counted twice. The same metrics as the
+          root's otherwise. */}
+      <SafeAreaProvider style={styles.flex}>
       {/* Cross-dashboard waitlist open-slot alerts (renders null unless in staff_choose mode with a match). */}
       <WaitlistAvailabilityBanner />
       {/* POS app step 2: a sale the web till sent to this phone (renders nothing without POS), and
@@ -325,12 +335,22 @@ export default function AppLayout() {
       {/* Tap to Pay on iPhone, introduced once to each eligible user (Apple 3.2 /
           6.2). Renders nothing unless it applies; waits out the staff check. */}
       {!checkingStaffAccess ? <TapToPayIntroduction /> : null}
+      {/* "Get new bookings and cancellations as they happen" before the notification permission
+          question (AP-11). Takes turns with the Tap to Pay introduction and waits out the site picker. */}
+      <NotificationPermissionAsk ready={!checkingStaffAccess && role === 'staff'} />
       {checkingStaffAccess ? (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}>
           <LoadingState message="Checking staff access…" />
         </View>
       ) : null}
+      </SafeAreaProvider>
     </View>
     </LiveViewerAccessProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: {
+    flex: 1,
+  },
+});

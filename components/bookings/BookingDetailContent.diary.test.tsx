@@ -137,7 +137,17 @@ async function openPayments() {
   });
 }
 
-function expectEditActions(present: boolean) {
+/** Opens the action bar's More menu (DD-16), where Reschedule, Modify and Rebook live now. */
+async function openMore() {
+  const more = screen.queryByLabelText('More');
+  if (!more) return;
+  await act(async () => {
+    fireEvent.press(more);
+  });
+}
+
+async function expectEditActions(present: boolean) {
+  await openMore();
   for (const label of ['Reschedule', 'Modify', 'Start', 'Cancel booking', 'Arrived', 'Confirm']) {
     if (present) expect({ label, shown: screen.queryByText(label) !== null }).toEqual({ label, shown: true });
     else expect({ label, shown: screen.queryByText(label) !== null }).toEqual({ label, shown: false });
@@ -154,7 +164,7 @@ describe("someone else's appointment, for a View only person", () => {
   it('says why, and offers no change, status, attendance or cancel', async () => {
     await renderAs(VIEW_ONLY, makeBooking());
     expect(screen.getByText(NOTE)).toBeTruthy();
-    expectEditActions(false);
+    await expectEditActions(false);
     await openPayments();
     expect(screen.queryByText('Resend confirmation')).toBeNull();
   });
@@ -167,6 +177,7 @@ describe("someone else's appointment, for a View only person", () => {
 
   it("still lets them rebook the client (the form offers only their own calendars)", async () => {
     await renderAs(VIEW_ONLY, makeBooking());
+    await openMore();
     expect(screen.getByText('Rebook')).toBeTruthy();
   });
 
@@ -187,7 +198,7 @@ describe('for a Hidden person', () => {
   it("treats someone else's appointment the same way", async () => {
     await renderAs(HIDDEN_DIARIES, makeBooking());
     expect(screen.getByText(NOTE)).toBeTruthy();
-    expectEditActions(false);
+    await expectEditActions(false);
   });
 
   it("lists the client's visit on someone else's calendar as date, service and who with, with no Rebook", async () => {
@@ -211,7 +222,8 @@ describe('for a Hidden person', () => {
     });
     expect(screen.getByText('Colour')).toBeTruthy();
     expect(screen.getByText('2026-03-02 · With Marcus')).toBeTruthy();
-    // The only Rebook is the hero's quick action for this booking's client.
+    // The only Rebook is the More menu's, for this booking's client.
+    await openMore();
     expect(screen.getAllByText('Rebook')).toHaveLength(1);
   });
 });
@@ -226,6 +238,7 @@ describe('a visit shared with a colleague the person cannot see', () => {
     expect(screen.getByText(HIDDEN_PART_NOTE)).toBeTruthy();
     expect(screen.queryByText(NOTE)).toBeNull();
     expect(screen.getByText('Start')).toBeTruthy();
+    await openMore();
     for (const label of ['Reschedule', 'Modify', 'Cancel booking', 'Arrived', 'Confirm']) {
       expect({ label, shown: screen.queryByText(label) !== null }).toEqual({ label, shown: false });
     }
@@ -234,7 +247,7 @@ describe('a visit shared with a colleague the person cannot see', () => {
   it('shows nothing extra when every service is visible', async () => {
     await renderAs(HIDDEN_DIARIES, makeBooking({ calendar_id: 'cal_mine', visit_hidden_booking_count: 0 }));
     expect(screen.queryByText(HIDDEN_PART_NOTE)).toBeNull();
-    expectEditActions(true);
+    await expectEditActions(true);
   });
 });
 
@@ -242,18 +255,19 @@ describe('everything stays as before', () => {
   it("on a View only person's own appointment", async () => {
     await renderAs(VIEW_ONLY, makeBooking({ calendar_id: 'cal_mine' }));
     expect(screen.queryByText(NOTE)).toBeNull();
-    expectEditActions(true);
+    await expectEditActions(true);
     await openPayments();
     expect(screen.getByText('Resend confirmation')).toBeTruthy();
     await openNotes();
     expect(mockNotesProps.at(-1)).toMatchObject({ bookingReadOnly: false });
   });
 
-  it('wraps the quick actions onto a second row rather than hiding Rebook off the edge', async () => {
+  it("keeps the quick actions in the action bar's More menu (DD-16)", async () => {
     await renderAs(BOOK, makeBooking());
-    const row = screen.getByTestId('booking-quick-actions');
-    expect(row.props.horizontal).toBeUndefined();
-    expect(row.props.style).toMatchObject({ flexWrap: 'wrap' });
+    expect(screen.queryByTestId('booking-more-menu')).toBeNull();
+    await openMore();
+    const menu = screen.getByTestId('booking-more-menu');
+    expect(menu).toBeTruthy();
     for (const label of ['Call', 'Email', 'Reschedule', 'Modify', 'Rebook', 'New for client']) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
@@ -262,7 +276,7 @@ describe('everything stays as before', () => {
   it('for everyone on Can book and change, on anyone\'s calendar', async () => {
     await renderAs(BOOK, makeBooking());
     expect(screen.queryByText(NOTE)).toBeNull();
-    expectEditActions(true);
+    await expectEditActions(true);
     expect(mockVisitSummaryProps.at(-1)?.canChangeRow).toBeUndefined();
   });
 

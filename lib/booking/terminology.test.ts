@@ -223,9 +223,9 @@ describe('todaySectionTitle', () => {
 });
 
 describe('clientsScreenTitle', () => {
-  it('is always "Contacts" regardless of terminology', () => {
-    expect(clientsScreenTitle()).toBe('Contacts');
-    expect(clientsScreenTitle({ client: 'Client' } as never)).toBe('Contacts');
+  it('is always "Clients", as the web names it, regardless of terminology', () => {
+    expect(clientsScreenTitle()).toBe('Clients');
+    expect(clientsScreenTitle({ client: 'Client' } as never)).toBe('Clients');
   });
 });
 

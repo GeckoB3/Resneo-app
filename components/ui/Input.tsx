@@ -17,6 +17,7 @@ import Animated, {
 import { Text } from '@/components/ui/Text';
 import { SELECT_TEXT_ON_FOCUS_PROP, selectAllOnFocus } from '@/components/ui/selectAllOnFocus';
 import { useReduceMotion } from '@/lib/motion';
+import { DEFAULT_FONT_SCALE_MAX } from '@/lib/ui/font-scale';
 import { minTouchTarget, motion, radius, spacing, typography } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
@@ -135,6 +136,8 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
         <TextInput
           ref={setRefs}
           placeholderTextColor={colors.textMuted}
+          // As far as the field's other text (AX-8); the field grows by `minHeight`.
+          maxFontSizeMultiplier={DEFAULT_FONT_SCALE_MAX}
           style={[styles.input, { color: colors.text }, style]}
           selectTextOnFocus={selectOnFocus && SELECT_TEXT_ON_FOCUS_PROP}
           // The visible label names the field for screen readers too; a caller can still pass its own.

@@ -64,6 +64,8 @@ import { useVenueContext } from "@/providers/VenueProvider";
 import { radius, spacing } from "@/theme/index";
 import { useTheme } from "@/theme/useTheme";
 import type { BookingModel } from "@/types/venue";
+import { useNeedsAttentionCount } from "@/lib/queries/useNeedsAttentionCount";
+import { attentionBadgeLabel, attentionLine } from "@/lib/today/needs-attention";
 
 /**
  * Subscription/plan statuses that warrant a warning banner. These are the exact
@@ -289,6 +291,8 @@ export default function MoreScreen() {
 
   // The hero tile (single most-used) sits above the two-up grid of the other
   // daily-driver tools, giving the top zone a clear size hierarchy.
+  // The same count as the More tab's badge and the Calendar's sun icon (AP-6, AP-13).
+  const attentionCount = useNeedsAttentionCount();
   const primary = useMemo(
     () => destinations.find((d) => d.primary) ?? null,
     [destinations],
@@ -406,6 +410,12 @@ export default function MoreScreen() {
             label={primary.label}
             hint={primary.hint}
             onPress={() => handlePress(primary)}
+            // Today's tile says how many things there need someone to act (AP-13).
+            attention={
+              primary.id === 'today' && attentionCount > 0
+                ? { count: attentionBadgeLabel(attentionCount) ?? '', line: attentionLine(attentionCount) }
+                : null
+            }
           />
         ) : null}
         {featured.length ? (

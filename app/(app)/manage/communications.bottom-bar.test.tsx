@@ -105,15 +105,17 @@ function barStyle(): Record<string, unknown> {
 /**
  * Bottom padding on the page's scroll content.
  *
- * Anchored on content INSIDE the ScrollView — the Save button is in the sticky
- * bar, which is a sibling of the scroll, so walking up from it never passes
- * through the content container at all.
+ * Anchored on content INSIDE the scroll — the Save button is in the sticky
+ * bar, which is the screen's footer outside the scroll, so walking up from it
+ * never passes through the content at all. Since AP-9 the screen is a
+ * keyboard-avoiding `Screen`, whose content column (`flexGrow: 1`, inside the
+ * ScrollView) carries the bottom padding and the keyboard lift.
  */
 function scrollContentPad(): number | undefined {
   let node = screen.getByText('Business notifications') as unknown as TreeNode | null;
-  for (let i = 0; node && i < 20; i += 1) {
-    const pad = flatten(node.props?.contentContainerStyle).paddingBottom;
-    if (typeof pad === 'number') return pad;
+  for (let i = 0; node && i < 30; i += 1) {
+    const flat = flatten(node.props?.style);
+    if (flat.flexGrow === 1 && typeof flat.paddingBottom === 'number') return flat.paddingBottom;
     node = node.parent;
   }
   return undefined;

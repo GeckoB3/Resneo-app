@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/Button';
@@ -128,116 +128,113 @@ export default function SupportScreen() {
   }
 
   return (
-    <Screen scroll={false} padded={false}>
+    // Scrolls with the keyboard (AP-9): the message field sits low on a phone, and a plain
+    // ScrollView left it under the keyboard on Android, where the window no longer resizes.
+    <Screen scroll keyboardAvoiding>
       {header}
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {/* One column of fields, capped and centred on a tablet — a label at the
-            far left of a 1000dp row is nowhere near the input it names. */}
-        <ContentColumn style={styles.column}>
-          <Text variant="bodySmall" tone="secondary">
-            Need help? Send us a message and we&apos;ll get back to you as soon as we can.
-          </Text>
+      {/* One column of fields, capped and centred on a tablet — a label at the
+          far left of a 1000dp row is nowhere near the input it names. */}
+      <ContentColumn style={styles.column}>
+        <Text variant="bodySmall" tone="secondary">
+          Need help? Send us a message and we&apos;ll get back to you as soon as we can.
+        </Text>
 
-          {/* Help centre link */}
-          <Card onPress={() => void Linking.openURL('https://resneo.com/help').catch(() => undefined)}>
-            <View style={styles.helpRow}>
-              <View style={styles.helpText}>
-                <Text variant="label">Browse the help centre</Text>
-                <Text variant="caption" tone="muted">
-                  Find guides and answers before contacting support.
-                </Text>
-              </View>
-            </View>
-          </Card>
-
-          {/* Form */}
-          <Card>
-            <View style={styles.form}>
-              <View>
-                <Text variant="label" tone="secondary" style={styles.fieldLabel}>
-                  Category
-                </Text>
-                <Segmented options={CATEGORY_OPTIONS} value={category} onChange={setCategory} />
-              </View>
-
-              <Input
-                label="Subject"
-                value={subject}
-                onChangeText={setSubject}
-                placeholder="Brief summary of your question"
-                maxLength={200}
-                returnKeyType="next"
-              />
-
-              <Input
-                label="Message"
-                value={message}
-                onChangeText={setMessage}
-                placeholder="Describe your issue or question in detail…"
-                multiline
-                style={styles.messageInput}
-                maxLength={5000}
-              />
-              <Text variant="caption" tone="muted" style={styles.charCount}>
-                {message.length}/5000
+        {/* Help centre link */}
+        <Card onPress={() => void Linking.openURL('https://resneo.com/help').catch(() => undefined)}>
+          <View style={styles.helpRow}>
+            <View style={styles.helpText}>
+              <Text variant="label">Browse the help centre</Text>
+              <Text variant="caption" tone="muted">
+                Find guides and answers before contacting support.
               </Text>
-
-              <Input
-                label="Your email (optional)"
-                value={contactEmail}
-                onChangeText={setContactEmail}
-                placeholder="Best address to reach you"
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                helper="Helps us reply directly if it differs from your login email."
-                maxLength={255}
-              />
-
-              <Input
-                label="Phone number (optional)"
-                value={contactPhone}
-                onChangeText={setContactPhone}
-                placeholder="e.g. +44 7700 900000"
-                keyboardType="phone-pad"
-                maxLength={40}
-              />
-
-              <Button
-                label="Send message"
-                fullWidth
-                loading={mutation.isPending}
-                disabled={!subject.trim() || !message.trim()}
-                onPress={() => void handleSubmit()}
-              />
             </View>
-          </Card>
+          </View>
+        </Card>
 
-          {/* Other contact methods */}
-          <Card>
-            <Text variant="label" style={styles.otherContactTitle}>
-              Other ways to reach us
-            </Text>
-            <Text
-              variant="bodySmall"
-              tone="secondary"
-              style={styles.emailLink}
-              onPress={() => void Linking.openURL('mailto:support@resneo.com').catch(() => undefined)}>
-              support@resneo.com
-            </Text>
-          </Card>
+        {/* Form */}
+        <Card>
+          <View style={styles.form}>
+            <View>
+              <Text variant="label" tone="secondary" style={styles.fieldLabel}>
+                Category
+              </Text>
+              <Segmented options={CATEGORY_OPTIONS} value={category} onChange={setCategory} />
+            </View>
 
-          <View style={styles.spacer} />
-        </ContentColumn>
-      </ScrollView>
+            <Input
+              label="Subject"
+              value={subject}
+              onChangeText={setSubject}
+              placeholder="Brief summary of your question"
+              maxLength={200}
+              returnKeyType="next"
+            />
+
+            <Input
+              label="Message"
+              value={message}
+              onChangeText={setMessage}
+              placeholder="Describe your issue or question in detail…"
+              multiline
+              style={styles.messageInput}
+              maxLength={5000}
+            />
+            <Text variant="caption" tone="muted" style={styles.charCount}>
+              {message.length}/5000
+            </Text>
+
+            <Input
+              label="Your email (optional)"
+              value={contactEmail}
+              onChangeText={setContactEmail}
+              placeholder="Best address to reach you"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              helper="Helps us reply directly if it differs from your login email."
+              maxLength={255}
+            />
+
+            <Input
+              label="Phone number (optional)"
+              value={contactPhone}
+              onChangeText={setContactPhone}
+              placeholder="e.g. +44 7700 900000"
+              keyboardType="phone-pad"
+              maxLength={40}
+            />
+
+            <Button
+              label="Send message"
+              fullWidth
+              loading={mutation.isPending}
+              disabled={!subject.trim() || !message.trim()}
+              onPress={() => void handleSubmit()}
+            />
+          </View>
+        </Card>
+
+        {/* Other contact methods */}
+        <Card>
+          <Text variant="label" style={styles.otherContactTitle}>
+            Other ways to reach us
+          </Text>
+          <Text
+            variant="bodySmall"
+            tone="secondary"
+            style={styles.emailLink}
+            onPress={() => void Linking.openURL('mailto:support@resneo.com').catch(() => undefined)}>
+            support@resneo.com
+          </Text>
+        </Card>
+
+        <View style={styles.spacer} />
+      </ContentColumn>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    padding: spacing.base,
-  },
   column: {
     gap: spacing.md,
   },

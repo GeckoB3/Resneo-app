@@ -196,3 +196,11 @@ jest.mock('react-native-reanimated', () => {
     FadeOutUp: layoutAnim(),
   };
 });
+
+// NetInfo has no native module under jest, and its real code throws reading the missing state
+// ("Cannot read properties of undefined (reading 'isInternetReachable')"). Since the offline banner
+// and the payment screens' offline guard (AP-7, `useIsOffline`) read it, every suite gets the
+// package's own jest mock: online. A suite can still mock it itself; its jest.mock takes precedence.
+jest.mock('@react-native-community/netinfo', () =>
+  require('@react-native-community/netinfo/jest/netinfo-mock.js'),
+);

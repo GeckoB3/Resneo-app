@@ -1059,7 +1059,7 @@ export default function BookingSettingsScreen() {
     if (item.appRoute) {
       router.push(item.appRoute as Parameters<typeof router.push>[0]);
     } else {
-      // EXPO_PUBLIC_WEB_URL is the web dashboard origin (e.g. https://app.resneo.com).
+      // EXPO_PUBLIC_WEB_URL is the web dashboard origin (e.g. https://www.resneo.com).
       // Fall back to EXPO_PUBLIC_API_URL only if the web URL is not explicitly set,
       // but never blindly strip '/api' from the API origin as that breaks the hostname.
       const webUrl =

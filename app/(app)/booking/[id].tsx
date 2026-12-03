@@ -1,24 +1,22 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
 
-import { useAcceptUnpaidGuard } from '@/components/bookings/AcceptUnpaidSheet';
 import { BookingDetailContent } from '@/components/bookings/BookingDetailContent';
+import { ActionBarSlotOutlet, ActionBarSlotProvider, useActionBarSlot } from '@/components/bookings/detail/ActionBarSlot';
+import { UndoBar } from '@/components/bookings/detail/UndoBar';
+import { useBookingDetailRefresh } from '@/components/bookings/detail/useBookingDetailRefresh';
+import { useBookingStatusFlow } from '@/components/bookings/detail/useBookingStatusFlow';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Screen } from '@/components/ui/Screen';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { ApiError } from '@/lib/api/client';
-import { bookingStatusChange, type CancelScope, type CancelledBy } from '@/lib/booking/cancel-scope';
-import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import type { LinkedBookingContext } from '@/lib/linked/linked-detail-policy';
-import { useUpdateBookingStatus } from '@/lib/queries/useBookingMutations';
 import { useBookingDetail } from '@/lib/queries/useBookingDetail';
 import { useDashboardHome } from '@/lib/queries/useDashboardHome';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { isAppointmentExperience } from '@/lib/venue/venue-experience';
-import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
-import type { BookingStatus } from '@/types/booking-detail';
 import type { LinkActionLevel } from '@/types/linked-venues';
 
 const LINK_ACTS: readonly LinkActionLevel[] = ['none', 'edit_existing', 'create_edit_cancel'];
@@ -41,14 +39,17 @@ export default function BookingDetailScreen() {
   const { id, linkedAct, linkedVenueId, linkedVenueName, linkedPii, linkedPractitionerName } =
     useLocalSearchParams<Params>();
   const router = useRouter();
-  const toast = useToast();
   const bookingId = typeof id === 'string' ? id : undefined;
   const detailQuery = useBookingDetail(bookingId);
   const dashboardQuery = useDashboardHome();
   const staffQuery = useStaffMe();
   const { venue } = useVenueContext();
-  const updateStatus = useUpdateBookingStatus(bookingId ?? '');
-  const acceptUnpaidGuard = useAcceptUnpaidGuard();
+  // Status changes, the unpaid guard and Undo after Cancel, No-show and Complete (DD-3).
+  const flow = useBookingStatusFlow(bookingId ?? null, { errorHaptic: true });
+  // The panel's primary action bar is drawn below the scroll, fixed at the bottom (DD-16).
+  const slot = useActionBarSlot();
+  // Pull to refresh (AP-10).
+  const refresh = useBookingDetailRefresh(detailQuery.refetch);
   const isAdmin = staffQuery.data?.staff?.role === 'admin';
 
   // The link context, only when the params spell out a real grant and venue.
@@ -67,7 +68,7 @@ export default function BookingDetailScreen() {
     };
   }, [linkedAct, linkedVenueId, linkedVenueName, linkedPii, linkedPractitionerName]);
 
-  const actionLoading = updateStatus.isPending;
+  const actionLoading = flow.actionLoading;
 
   const payload = dashboardQuery.data;
   const isAppointmentVenue = payload
@@ -83,46 +84,6 @@ export default function BookingDetailScreen() {
         venue?.enabled_models,
         false,
       );
-
-  const handleStatusChange = (
-    status: BookingStatus,
-    options?: { cancelScope?: CancelScope; cancelledBy?: CancelledBy },
-  ) => {
-    if (!bookingId) {
-      return;
-    }
-    const run = (acceptUnpaid: boolean) => {
-      // Cancel just this service of a visit when asked (split-visit plan G17).
-      // And who cancelled, when the cancel asked (web R1125-F4).
-      updateStatus.mutate(
-        bookingStatusChange(status, {
-          acceptUnpaid,
-          cancelScope: options?.cancelScope,
-          cancelledBy: options?.cancelledBy,
-        }),
-        {
-          onSuccess: () => {
-            // Warning buzz for the destructive states; success for forward progress.
-            if (status === 'Cancelled' || status === 'No-Show') {
-              hapticWarning();
-            } else {
-              hapticSuccess();
-            }
-          },
-          onError: (error) => {
-            // Accepting a Pending booking whose deposit is still owed: offer the
-            // payment link or an explicit accept rather than an error toast.
-            if (!acceptUnpaid && acceptUnpaidGuard.intercept(bookingId, error, () => run(true))) {
-              return;
-            }
-            hapticWarning();
-            toast.error(error instanceof ApiError ? error.message : 'Could not update booking.');
-          },
-        },
-      );
-    };
-    run(false);
-  };
 
   if (!bookingId) {
     return (
@@ -156,20 +117,25 @@ export default function BookingDetailScreen() {
     <Screen scroll={false} padded={false}>
       <ScrollView
         contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled">
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} />}>
+        <ActionBarSlotProvider store={slot}>
         <BookingDetailContent
           actionLoading={actionLoading}
           booking={detailQuery.data}
           detailPending={detailQuery.isPlaceholderData || detailQuery.isFetching}
           isAdmin={isAdmin}
           isAppointmentVenue={isAppointmentVenue}
-          onStatusChange={handleStatusChange}
+          onStatusChange={flow.handleStatusChange}
           onDeleted={() => router.back()}
           fallbackPractitionerName={linked?.practitionerName}
           linked={linked}
         />
+        </ActionBarSlotProvider>
       </ScrollView>
-      {acceptUnpaidGuard.sheet}
+      <UndoBar pending={flow.pendingUndo} onUndo={flow.undo} onSendNow={flow.sendNow} />
+      <ActionBarSlotOutlet store={slot} />
+      {flow.guardSheet}
     </Screen>
   );
 }

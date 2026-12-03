@@ -1,30 +1,28 @@
 import { useRouter, type Href } from 'expo-router';
 import { useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SymbolView } from 'expo-symbols';
 
 import { BookingDetailContent } from '@/components/bookings/BookingDetailContent';
+import { ActionBarSlotOutlet, ActionBarSlotProvider, useActionBarSlot } from '@/components/bookings/detail/ActionBarSlot';
+import { UndoBar } from '@/components/bookings/detail/UndoBar';
+import { useBookingDetailRefresh } from '@/components/bookings/detail/useBookingDetailRefresh';
+import { useBookingStatusFlow } from '@/components/bookings/detail/useBookingStatusFlow';
 import { useSheetKeyboardScroll } from '@/components/bookings/sheet-scroll-context';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Sheet } from '@/components/ui/Sheet';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
-import { bookingStatusChange, type CancelScope, type CancelledBy } from '@/lib/booking/cancel-scope';
-import { useToast } from '@/providers/ToastProvider';
-import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useBookingDetail } from '@/lib/queries/useBookingDetail';
 import { useDashboardHome } from '@/lib/queries/useDashboardHome';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
-import { useAcceptUnpaidGuard } from '@/components/bookings/AcceptUnpaidSheet';
-import { useUpdateBookingStatus } from '@/lib/queries/useBookingMutations';
 import type { LinkedBookingContext } from '@/lib/linked/linked-detail-policy';
 import { isAppointmentExperience } from '@/lib/venue/venue-experience';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { minTouchTarget, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
-import type { BookingStatus } from '@/types/booking-detail';
 
 type BookingDetailSheetProps = {
   /** When set, the sheet is visible and loads this booking. */
@@ -55,8 +53,12 @@ type BookingDetailSheetProps = {
  * scrollable bottom sheet so staff can open a booking from the calendar grid,
  * the bookings list, or a contact's history without losing their place.
  *
- * The most common next step — advancing the booking's status — is pinned to a
- * bottom bar so it stays reachable however far the body is scrolled.
+ * The booking's ONE next step (Arrived, Start, Check out or Complete) is pinned to a bar at the
+ * bottom of the sheet with More beside it (DD-16), drawn here through the panel's action bar slot
+ * so it stays reachable however far the body is scrolled. It is visit-aware: a multi-service
+ * visit's Start and Complete stay on its rows, which is what the bar removed on 2026-09-10 got
+ * wrong. Above it, Undo after Cancel, No-show and Complete (DD-3). Pull to refresh reads the
+ * booking again (AP-10).
  */
 export function BookingDetailSheet({
   bookingId,
@@ -68,13 +70,13 @@ export function BookingDetailSheet({
 }: BookingDetailSheetProps) {
   const router = useRouter();
   const { colors } = useTheme();
-  const toast = useToast();
   const { venue } = useVenueContext();
   const detailQuery = useBookingDetail(bookingId ?? undefined);
   const dashboardQuery = useDashboardHome();
   const staffQuery = useStaffMe();
-  const updateStatus = useUpdateBookingStatus(bookingId ?? '');
-  const acceptUnpaidGuard = useAcceptUnpaidGuard();
+  const flow = useBookingStatusFlow(bookingId);
+  const slot = useActionBarSlot();
+  const refresh = useBookingDetailRefresh(detailQuery.refetch);
   const isAdmin = staffQuery.data?.staff?.role === 'admin';
   const scrollRef = useRef<ScrollView>(null);
   const { onScroll, onLayout, onContentSizeChange, spacerStyle } =
@@ -89,42 +91,6 @@ export function BookingDetailSheet({
         Boolean(payload.table_focus_secondaries_enabled),
       )
     : isAppointmentExperience(venue?.pricing_tier, venue?.booking_model, venue?.enabled_models, false);
-
-  const handleStatusChange = (
-    status: BookingStatus,
-    options?: { cancelScope?: CancelScope; cancelledBy?: CancelledBy },
-  ) => {
-    if (!bookingId) return;
-    const run = (acceptUnpaid: boolean) => {
-      // Cancel just this service of a visit when asked (split-visit plan G17).
-      // And who cancelled, when the cancel asked (web R1125-F4).
-      updateStatus.mutate(
-        bookingStatusChange(status, {
-          acceptUnpaid,
-          cancelScope: options?.cancelScope,
-          cancelledBy: options?.cancelledBy,
-        }),
-        {
-          onSuccess: () => {
-            if (status === 'Cancelled' || status === 'No-Show') {
-              hapticWarning();
-            } else {
-              hapticSuccess();
-            }
-          },
-          onError: (error) => {
-            // Accepting a Pending booking whose deposit is still owed: offer the
-            // payment link or an explicit accept rather than an error toast.
-            if (!acceptUnpaid && acceptUnpaidGuard.intercept(bookingId, error, () => run(true))) {
-              return;
-            }
-            toast.error(error instanceof ApiError ? error.message : 'Could not update booking.');
-          },
-        },
-      );
-    };
-    run(false);
-  };
 
   const openFull = () => {
     if (!bookingId) return;
@@ -213,6 +179,7 @@ export function BookingDetailSheet({
         <>
           <ScrollView
             ref={scrollRef}
+            refreshControl={<RefreshControl refreshing={refresh.refreshing} onRefresh={refresh.onRefresh} />}
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled"
@@ -225,13 +192,14 @@ export function BookingDetailSheet({
             {/* Keyboard overlays the body; this spacer adds scrollable room at the
                 bottom so the focused field can be lifted clear of the keyboard. */}
             <Animated.View style={spacerStyle}>
+              <ActionBarSlotProvider store={slot}>
               <BookingDetailContent
-                actionLoading={updateStatus.isPending}
+                actionLoading={flow.actionLoading}
                 booking={booking}
                 detailPending={detailQuery.isPlaceholderData || detailQuery.isFetching}
                 isAdmin={isAdmin}
                 isAppointmentVenue={isAppointmentVenue}
-                onStatusChange={handleStatusChange}
+                onStatusChange={flow.handleStatusChange}
                 onDeleted={onClose}
                 onOpenedSale={onClose}
                 onOpenedRecord={onClose}
@@ -239,15 +207,18 @@ export function BookingDetailSheet({
                 fallbackPractitionerName={fallbackPractitionerName}
                 linked={linked}
               />
+              </ActionBarSlotProvider>
             </Animated.View>
           </ScrollView>
+          <UndoBar pending={flow.pendingUndo} onUndo={flow.undo} onSendNow={flow.sendNow} />
+          <ActionBarSlotOutlet store={slot} />
         </>
       )}
 
       {/* Inside this Sheet on purpose: a Modal nested in the presented Modal's
           own tree is the pattern that works on iOS (same as Modify/Deposit).
           A sibling would present from the root while this one is up. */}
-      {acceptUnpaidGuard.sheet}
+      {flow.guardSheet}
     </Sheet>
   );
 }

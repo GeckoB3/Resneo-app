@@ -584,7 +584,7 @@ export const AREA_COPY = {
   "bp.name.custom.tooShort": "Type a name of at least 2 characters.",
   "bp.name.custom.example": "For example, the name your clients already know you by.",
   "bp.name.collective.label": "Collective name",
-  "bp.name.collective.help": "What the collective is called in your dashboard, for example on the Booking Page and Linked Accounts tabs, and in messages between the businesses. Clients never see it. They see the name you choose above.",
+  "bp.name.collective.help": "What the collective is called in your dashboard, for example on the Booking Page tab and the Linked Accounts page, and in messages between the businesses. Clients never see it. They see the name you choose above.",
   "bp.name.saving": "Saving…",
   "bp.name.saved": "Saved",
   "bp.name.saveFailed": "Couldn’t save, try again",

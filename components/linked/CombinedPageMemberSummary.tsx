@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { areaCopy } from '@/lib/collective-area/copy';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { useAnswerAddressAdoption, useCollectiveCatalogue } from '@/lib/queries/useCollectives';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -38,7 +38,7 @@ export function AddressAdoptionAsk({ collective, host }: { collective: Collectiv
   }
   if (!asked) return null;
   const ownSlug = collective.members.find((m) => m.venueId === collective.myVenueId)?.venueSlug ?? null;
-  const origin = getWebUrl() || 'https://app.resneo.com';
+  const origin = webOrigin();
   return (
     <View testID="address-adoption-ask" style={[styles.ask, { backgroundColor: colors.warningSurface }]}>
       <Text variant="bodySmall">

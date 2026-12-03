@@ -19,7 +19,7 @@ import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { formatDayHeading } from '@/lib/dates/venue-dates';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { formatPence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useCancelEvent, useDeleteEvent, useManagedEvents } from '@/lib/queries/useEventsManage';
@@ -86,7 +86,7 @@ export function EventManagerSheet({ visible, onClose }: EventManagerSheetProps) 
   // Guests buy tickets on the venue-level /book/[slug] page; the same link is
   // copyable in Settings → Booking page, lifted here so it's one tap from events.
   const slug = venue?.slug ?? null;
-  const publicUrl = slug ? `${getWebUrl() || 'https://app.resneo.com'}/book/${slug}` : null;
+  const publicUrl = slug ? `${webOrigin()}/book/${slug}` : null;
   const handleCopyLink = useCallback(async () => {
     if (!publicUrl) return;
     await Clipboard.setStringAsync(publicUrl);

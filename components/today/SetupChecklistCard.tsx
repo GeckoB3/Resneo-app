@@ -28,6 +28,7 @@ import {
 import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { publicBookingUrl } from '@/lib/share/share-booking-link';
 import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { billingLockOf } from '@/lib/billing/venue-billing-lock';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { minTouchTarget, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -38,8 +39,9 @@ import { useTheme } from '@/theme/useTheme';
  * a progress figure that counts only the required rows, "Share your booking link" with its share
  * sheet, and suggestion taps kept on the server.
  *
- * Before onboarding is complete the card is the pinned first-run surface: a stronger heading, and
- * it cannot be dismissed.
+ * Before onboarding is complete the card is the first-run surface, with a stronger heading. It can
+ * be dismissed at any time, as on the web (Phase 2 web, `SetupChecklist.tsx`), except while the
+ * bill locks the business's changes, when the server would refuse it (web ACC-F6).
  */
 export function SetupChecklistCard() {
   const { colors } = useTheme();
@@ -81,6 +83,8 @@ export function SetupChecklistCard() {
   if (!isAdmin || !effectiveStatus) return null;
 
   const onboardingComplete = effectiveStatus.onboarding_completed;
+  // Not while the bill locks the business's changes: the server would refuse it (web ACC-F6).
+  const canDismiss = billingLockOf(venue).lock === null;
   const snoozedSteps = new Set([...readSnoozedStepKeys(effectiveStatus), ...pendingSnoozes]);
   const progress = deriveSetupProgress(effectiveStatus, clicks.clicked, snoozedSteps);
   const slug = readVenueSlug(effectiveStatus);
@@ -97,9 +101,8 @@ export function SetupChecklistCard() {
     />
   ) : null;
 
-  // Once onboarding is done, honour the user's dismissal. Pre-onboarding the
-  // checklist is the first-run surface and stays pinned regardless.
-  if (onboardingComplete && effectiveStatus.setup_checklist_dismissed) {
+  // Honour the dismissal, before onboarding is finished too (web parity).
+  if (effectiveStatus.setup_checklist_dismissed) {
     // A dismissed checklist with steps still outstanding can be brought back
     // (web QA A-5, 2026-09-23: DELETE /api/venue/setup-checklist-dismiss).
     if (progress.allComplete) return null;
@@ -186,7 +189,7 @@ export function SetupChecklistCard() {
               {progressPct}%
             </Text>
           </View>
-          {onboardingComplete ? (
+          {canDismiss ? (
             <Pressable
               onPress={() => {
                 hapticTap();

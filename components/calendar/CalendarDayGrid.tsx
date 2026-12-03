@@ -29,7 +29,7 @@ import {
   type LaneInput,
 } from '@/components/calendar/grid-layout';
 import { Badge } from '@/components/ui/Badge';
-import { Text } from '@/components/ui/Text';
+import { FixedTextScale, Text } from '@/components/ui/Text';
 
 import { arrivalToggleTargets, statusChangeTargets } from '@/lib/calendar/bar-actions';
 import {
@@ -51,7 +51,8 @@ import {
 import { isNonWorkingBlock, isOccupyingBlock, narrowWorkingRanges } from '@/lib/calendar/occupying-blocks';
 import { closureBandLook, manualBlockLook } from '@/components/calendar/closure-band';
 import { IconButton } from '@/components/ui/IconButton';
-import { workingHoursLabel } from '@/lib/calendar/column-hours-label';
+import { columnHoursLabel } from '@/lib/calendar/column-hours-label';
+import { ColumnHours } from '@/components/calendar/ColumnHours';
 import {
   clampClosureBlocksToWindow,
   isScheduleClosureBlockType,
@@ -851,9 +852,7 @@ export function CalendarDayGrid({
             </Text>
             {calendarBadge ? <Badge label={calendarBadge} tone="warning" /> : null}
           </View>
-          <Text variant="caption" tone="muted" numberOfLines={1} style={styles.headerHours}>
-            {workingHoursLabel(workingHours)}
-          </Text>
+          <ColumnHours hours={columnHoursLabel(workingHours, venueHours)} style={styles.headerHours} muted />
         </View>
       ) : null}
     </View>
@@ -1149,8 +1148,11 @@ export function CalendarDayGrid({
         // Width still budgets the per-block quick actions; height is unused
         // (compact fit needs a scroll viewport, which the parent owns here).
         onLayout={(e) => setViewportWidth(e.nativeEvent.layout.width)}>
-        {header}
-        {grid}
+        {/* The diary grid is fixed-size layout: its text keeps the 130% cap (AX-8). */}
+        <FixedTextScale>
+          {header}
+          {grid}
+        </FixedTextScale>
       </View>
     );
   }
@@ -1176,8 +1178,11 @@ export function CalendarDayGrid({
           />
         ) : undefined
       }>
-      {header}
-      {grid}
+      {/* The diary grid is fixed-size layout: its text keeps the 130% cap (AX-8). */}
+      <FixedTextScale>
+        {header}
+        {grid}
+      </FixedTextScale>
     </ScrollView>
   );
 }

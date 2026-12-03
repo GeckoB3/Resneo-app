@@ -80,7 +80,7 @@ import {
   type LaneInput,
 } from '@/components/calendar/grid-layout';
 import { Badge } from '@/components/ui/Badge';
-import { Text } from '@/components/ui/Text';
+import { FixedTextScale, Text } from '@/components/ui/Text';
 
 import { arrivalToggleTargets, statusChangeTargets } from '@/lib/calendar/bar-actions';
 import {
@@ -97,7 +97,8 @@ import {
 import { isNonWorkingBlock, isOccupyingBlock, narrowWorkingRanges } from '@/lib/calendar/occupying-blocks';
 import { closureBandLook, manualBlockLook } from '@/components/calendar/closure-band';
 import { IconButton } from '@/components/ui/IconButton';
-import { workingHoursLabel } from '@/lib/calendar/column-hours-label';
+import { columnHoursLabel } from '@/lib/calendar/column-hours-label';
+import { ColumnHours } from '@/components/calendar/ColumnHours';
 import {
   clampClosureBlocksToWindow,
   isScheduleClosureBlockType,
@@ -792,15 +793,13 @@ export function AllCalendarsDayGrid({
                         </Text>
                         {cal.badge ? <Badge label={cal.badge} tone="warning" /> : null}
                       </View>
-                      {/* The hours this column works today, under its name
-                          (the owner's ask, 2026-09-11). */}
-                      <Text
-                        variant="caption"
-                        tone={tint ? undefined : 'muted'}
-                        numberOfLines={1}
-                        style={[styles.headerHours, tint ? { color: tint } : null]}>
-                        {workingHoursLabel(cal.workingHours)}
-                      </Text>
+                      {/* The hours this column can be booked today, under its name: its own
+                          hours inside the business's (AP-14, as the web's header). */}
+                      <ColumnHours
+                        hours={columnHoursLabel(cal.workingHours, cal.venueHours ?? venueHours)}
+                        style={[styles.headerHours, tint ? { color: tint } : null]}
+                        muted={!tint}
+                      />
                       {cal.caption ? (
                         <Text
                           variant="caption"
@@ -936,7 +935,11 @@ export function AllCalendarsDayGrid({
 
   // Embedded: hand vertical scrolling to the parent (see the prop).
   if (embedded) {
-    return <View style={styles.embeddedContent}>{body}</View>;
+    return (
+      <View style={styles.embeddedContent}>
+        <FixedTextScale>{body}</FixedTextScale>
+      </View>
+    );
   }
 
   return (
@@ -956,7 +959,8 @@ export function AllCalendarsDayGrid({
           />
         ) : undefined
       }>
-      {body}
+      {/* The diary grid is fixed-size layout: its text keeps the 130% cap (AX-8). */}
+      <FixedTextScale>{body}</FixedTextScale>
     </ScrollView>
   );
 }

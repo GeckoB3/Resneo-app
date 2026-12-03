@@ -26,6 +26,7 @@ import { useTapToPay } from '@/providers/TapToPayProvider';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import { useOverlayOpen } from '@/lib/ui/open-overlays';
+import { useStartupPromptTurn } from '@/lib/ui/startup-prompts';
 
 /**
  * "Tap to Pay on iPhone is here": the full-screen introduction every eligible
@@ -55,7 +56,8 @@ export function TapToPayIntroduction() {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
-  const [open, setOpen] = useState(false);
+  /** Due (not seen yet on this phone). It opens once it has the start-up turn (AP-11). */
+  const [due, setDue] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [showEducation, setShowEducation] = useState(false);
@@ -63,13 +65,15 @@ export function TapToPayIntroduction() {
   const [turnedOn, setTurnedOn] = useState(false);
 
   const eligible = tapToPay.applies && tapToPay.supported === true && userId != null;
+  // One start-up prompt at a time: never at the same moment as the notifications sheet.
+  const open = useStartupPromptTurn('tap-to-pay-intro', due && !isLocked) && due;
   useOverlayOpen(open && !isLocked);
 
   useEffect(() => {
     if (!eligible || !userId) return;
     let cancelled = false;
     void hasSeenTapToPayIntro(userId).then((seen) => {
-      if (!cancelled && !seen) setOpen(true);
+      if (!cancelled && !seen) setDue(true);
     });
     return () => {
       cancelled = true;
@@ -77,7 +81,7 @@ export function TapToPayIntroduction() {
   }, [eligible, userId]);
 
   function close() {
-    setOpen(false);
+    setDue(false);
     if (userId) void markTapToPayIntroSeen(userId);
   }
 

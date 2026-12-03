@@ -17,7 +17,7 @@ import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { IconButton } from '@/components/ui/IconButton';
-import { Text } from '@/components/ui/Text';
+import { FixedTextScale, Text } from '@/components/ui/Text';
 import { hexToRgba } from '@/lib/color';
 import { fonts, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -120,6 +120,8 @@ export function WeekMatrixGrid({
   }, [counts]);
 
   return (
+    // The week matrix is fixed-size layout: its text keeps the 130% cap (AX-8).
+    <FixedTextScale>
     <ScrollView
       style={styles.root}
       showsVerticalScrollIndicator={false}
@@ -215,6 +217,7 @@ export function WeekMatrixGrid({
         </View>
       ))}
     </ScrollView>
+    </FixedTextScale>
   );
 }
 

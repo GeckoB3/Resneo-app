@@ -31,7 +31,7 @@ import {
 import type { CalendarTimeBlock } from '@/components/calendar/CalendarDayGrid';
 import { VisitChip } from '@/components/calendar/AppointmentBlock';
 import { IconButton } from '@/components/ui/IconButton';
-import { Text } from '@/components/ui/Text';
+import { FixedTextScale, Text } from '@/components/ui/Text';
 import { bookingCalendarBlockPalette } from '@/lib/booking/booking-status-visual';
 import {
   clusterCalendarBookings,
@@ -261,6 +261,8 @@ export function WeekGrid({
   );
 
   return (
+    // The week grid is fixed-size layout: its text keeps the 130% cap (AX-8).
+    <FixedTextScale>
     <View style={styles.root}>
       {/* Day headers — a FIXED row ABOVE the scroll (always visible). Kept OUT of
           the ScrollView: a sticky header doesn't inherit the ScrollView's width,
@@ -378,6 +380,7 @@ export function WeekGrid({
       </View>
     </ScrollView>
     </View>
+    </FixedTextScale>
   );
 }
 

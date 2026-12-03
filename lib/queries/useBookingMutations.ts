@@ -167,20 +167,31 @@ export type BookingStatusChange =
    * visit stays. And/or say who cancelled, when "Who cancelled?" was asked
    * (web R1125-F4). See `lib/booking/cancel-scope.ts`.
    */
-  | { status: 'Cancelled'; cancel_scope?: 'service'; cancelled_by?: CancelledBy };
+  | {
+      status: 'Cancelled';
+      cancel_scope?: 'service';
+      cancelled_by?: CancelledBy;
+      /** Hold the client's message while the sheet offers Undo (DD-3, `lib/booking/status-undo.ts`). */
+      defer_cancellation_guest_notification?: true;
+    };
 
 function statusChangeParts(input: BookingStatusChange): {
   status: BookingStatus;
   acceptUnpaid: boolean;
   cancelScope: CancelScope | null;
   cancelledBy: CancelledBy | null;
+  deferNotification: boolean;
 } {
-  if (typeof input === 'string') return { status: input, acceptUnpaid: false, cancelScope: null, cancelledBy: null };
+  if (typeof input === 'string') {
+    return { status: input, acceptUnpaid: false, cancelScope: null, cancelledBy: null, deferNotification: false };
+  }
   return {
     status: input.status,
     acceptUnpaid: 'accept_unpaid' in input && input.accept_unpaid === true,
     cancelScope: 'cancel_scope' in input && input.cancel_scope === 'service' ? 'service' : null,
     cancelledBy: 'cancelled_by' in input && input.cancelled_by ? input.cancelled_by : null,
+    deferNotification:
+      'defer_cancellation_guest_notification' in input && input.defer_cancellation_guest_notification === true,
   };
 }
 

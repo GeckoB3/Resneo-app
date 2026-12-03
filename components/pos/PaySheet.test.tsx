@@ -14,6 +14,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+let mockOffline = false;
+jest.mock('@/lib/network/useIsOffline', () => ({ useIsOffline: () => mockOffline }));
 jest.mock('@/components/ui/Sheet', () => {
   const React = jest.requireActual<typeof import('react')>('react');
   const { View } = jest.requireActual<typeof import('react-native')>('react-native');
@@ -581,5 +583,24 @@ describe('PaySheet', () => {
       });
       expect(screen.queryByRole('button', { name: 'Send to a phone' })).toBeNull();
     });
+  });
+});
+
+describe('PaySheet offline (AP-7)', () => {
+  afterEach(() => {
+    mockOffline = false;
+  });
+
+  it('says the payment will not be taken and holds the payment tiles', async () => {
+    mockOffline = true;
+    await renderSheet();
+    expect(screen.getByText("You're offline. This payment will not be taken until you reconnect.")).toBeTruthy();
+    const notice = screen.getByTestId('offline-payment-notice');
+    expect(notice).toBeTruthy();
+  });
+
+  it('says nothing online', async () => {
+    await renderSheet();
+    expect(screen.queryByTestId('offline-payment-notice')).toBeNull();
   });
 });

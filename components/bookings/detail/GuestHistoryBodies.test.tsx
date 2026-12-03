@@ -76,7 +76,7 @@ describe('GuestHistoryBody', () => {
     mockGuestDetail = { isLoading: false, data: { guest: null, booking_history: [] } };
     await render(<GuestHistoryBody guestId="g1" currentBookingId="b1" />);
     expect(screen.getByText('No other bookings for this client.')).toBeTruthy();
-    await fireEvent.press(screen.getByText('View contact'));
+    await fireEvent.press(screen.getByText('View client'));
     expect(mockPush).toHaveBeenCalledWith('/client/g1');
   });
 });

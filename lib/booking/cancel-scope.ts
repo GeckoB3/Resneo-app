@@ -42,7 +42,15 @@ export function bookingStatusPatchBody(input: {
   acceptUnpaid?: boolean;
   cancelScope?: CancelScope | null;
   cancelledBy?: CancelledBy | null;
-}): { status: BookingStatus; accept_unpaid?: true; cancel_scope?: 'service'; cancelled_by?: CancelledBy } {
+  /** Hold the client's cancellation message for the undo window (DD-3); see `lib/booking/status-undo.ts`. */
+  deferNotification?: boolean;
+}): {
+  status: BookingStatus;
+  accept_unpaid?: true;
+  cancel_scope?: 'service';
+  cancelled_by?: CancelledBy;
+  defer_cancellation_guest_notification?: true;
+} {
   return {
     status: input.status,
     ...(input.acceptUnpaid ? { accept_unpaid: true as const } : {}),
@@ -52,6 +60,10 @@ export function bookingStatusPatchBody(input: {
       : {}),
     // Only a cancel that asked "Who cancelled?" says who did.
     ...(input.status === 'Cancelled' && input.cancelledBy ? { cancelled_by: input.cancelledBy } : {}),
+    // Only a cancel holds its message; an older server ignores the flag and sends it at once.
+    ...(input.status === 'Cancelled' && input.deferNotification
+      ? { defer_cancellation_guest_notification: true as const }
+      : {}),
   };
 }
 
@@ -62,13 +74,20 @@ export function bookingStatusPatchBody(input: {
  */
 export function bookingStatusChange(
   status: BookingStatus,
-  options: { acceptUnpaid?: boolean; cancelScope?: CancelScope | null; cancelledBy?: CancelledBy | null } = {},
+  options: {
+    acceptUnpaid?: boolean;
+    cancelScope?: CancelScope | null;
+    cancelledBy?: CancelledBy | null;
+    /** Hold the client's cancellation message while Undo is offered (DD-3). */
+    deferNotification?: boolean;
+  } = {},
 ): BookingStatusChange {
-  if (status === 'Cancelled' && (options.cancelScope === 'service' || options.cancelledBy)) {
+  if (status === 'Cancelled' && (options.cancelScope === 'service' || options.cancelledBy || options.deferNotification)) {
     return {
       status: 'Cancelled',
       ...(options.cancelScope === 'service' ? { cancel_scope: 'service' as const } : {}),
       ...(options.cancelledBy ? { cancelled_by: options.cancelledBy } : {}),
+      ...(options.deferNotification ? { defer_cancellation_guest_notification: true as const } : {}),
     };
   }
   return options.acceptUnpaid ? { status, accept_unpaid: true } : status;

@@ -19,7 +19,7 @@ import { Text } from '@/components/ui/Text';
 import { ReleaseReviewCard } from '@/components/services/collective/ReleaseReviewCard';
 import { ApiError } from '@/lib/api/client';
 import { areaCopy } from '@/lib/collective-area/copy';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { collectivePublicPath } from '@/lib/linked/collective-page';
 import { useCollectiveCandidates } from '@/lib/queries/useCollectiveLinks';
 import {
@@ -122,7 +122,7 @@ export default function CollectivesScreen() {
   // A dashboard path names this venue (`?site=`, web roles plan §6.2b); a public booking page is
   // left as it is.
   const openWeb = (publicPath: string) => {
-    const base = getWebUrl() || 'https://app.resneo.com';
+    const base = webOrigin();
     const url = `${base}${siteLink(publicPath)}`;
     void WebBrowser.openBrowserAsync(url).catch(() =>
       Linking.openURL(url).catch(() => toast.error('Could not open the browser.')),

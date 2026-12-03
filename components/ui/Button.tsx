@@ -13,6 +13,7 @@ import {
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { hapticTap } from '@/lib/haptics';
+import { DEFAULT_FONT_SCALE_MAX } from '@/lib/ui/font-scale';
 import { useReduceMotion } from '@/lib/motion';
 import { fonts, minTouchTarget, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -157,7 +158,13 @@ export function Button({
       ) : (
         <View style={styles.content}>
           {leftIcon ? <View style={styles.icon}>{leftIcon}</View> : null}
-          <Text style={[styles.label, { color: v.text, fontSize: sizing.fontSize }]}>{label}</Text>
+          {/* Grows with the phone's text size, to twice its size (AX-8); the button is sized by
+              `minHeight`, so it grows taller with the label rather than clipping it. */}
+          <Text
+            maxFontSizeMultiplier={DEFAULT_FONT_SCALE_MAX}
+            style={[styles.label, { color: v.text, fontSize: sizing.fontSize }]}>
+            {label}
+          </Text>
         </View>
       )}
     </AnimatedPressable>

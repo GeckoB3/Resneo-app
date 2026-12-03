@@ -112,6 +112,8 @@ export function Segmented<T extends string>({
             style={styles.segment}>
             <Text
               variant="label"
+              // Equal fixed-width segments: the 130% cap stays (AX-8).
+              fixedLayout
               color={isActive ? colors.brand : colors.textSecondary}
               numberOfLines={wrapLabels ? 2 : 1}
               /*

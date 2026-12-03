@@ -62,6 +62,8 @@ import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { PosSale, PosSaleLine } from '@/types/pos';
+import { OfflinePaymentNotice } from '@/components/payments/OfflinePaymentNotice';
+import { useIsOffline } from '@/lib/network/useIsOffline';
 
 /**
  * One sale in the app (POS app step 1, UX spec §13.3 "The sale", "Completion and receipts", "A
@@ -233,6 +235,7 @@ function SaleBody({
   const [notice, setNotice] = useState<string | null>(null);
   const [receiptNote, setReceiptNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const offline = useIsOffline();
 
   const can = (c: Parameters<typeof canPos>[1]) => canPos(bootstrap, c);
   const isAdmin = bootstrap.role === 'admin';
@@ -570,11 +573,16 @@ function SaleBody({
         {/* Actions. */}
         <View style={posStyles.buttons}>
           {editable && sale.balance_due_pence > 0 && !pendingCard && can('take_payment') ? (
-            <Button
-              label={t('sale.payNow')}
-              onPress={() => setSheet('pay')}
-              fullWidth
-            />
+            <>
+              {/* Offline (AP-7): say so, and hold Pay now until the phone reconnects. */}
+              <OfflinePaymentNotice />
+              <Button
+                label={t('sale.payNow')}
+                disabled={offline}
+                onPress={() => setSheet('pay')}
+                fullWidth
+              />
+            </>
           ) : null}
           {editable && sale.balance_due_pence <= 0 && !pendingCard && sale.lines.length > 0 && can('take_payment') ? (
             <>

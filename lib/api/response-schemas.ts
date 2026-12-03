@@ -624,6 +624,8 @@ export const bookingPatchSchema = obj({
   party_size: num,
   cash_deposit_to_settle: opt(obj({ amount_pence: num, booking_ids: z.array(str).optional() })),
   client_not_notified: bool.optional(),
+  /** DD-3: true when the cancel held the client's message for Undo (`defer_cancellation_guest_notification`). */
+  cancellation_notification_deferred: bool.optional(),
 });
 
 /**

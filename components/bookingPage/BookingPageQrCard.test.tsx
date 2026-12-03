@@ -49,6 +49,13 @@ jest.mock(
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
 
+// Sharing the code counts as sharing the booking link (web PL-1, as the web's QR download does).
+const mockReport = jest.fn();
+jest.mock('@/lib/metrics/reportActivationEvent', () => ({
+  reportActivationEvent: (...args: unknown[]) => mockReport(...args),
+}));
+jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token-1' }));
+
 import { BookingPageQrCard } from '@/components/bookingPage/BookingPageQrCard';
 
 async function press(getEl: () => Parameters<typeof fireEvent.press>[0]) {
@@ -58,6 +65,7 @@ async function press(getEl: () => Parameters<typeof fireEvent.press>[0]) {
 }
 
 beforeEach(() => {
+  mockReport.mockClear();
   mockToDataURL.mockClear();
   mockWriteAsStringAsync.mockClear();
   mockShareAsync.mockClear();
@@ -130,5 +138,24 @@ describe('BookingPageQrCard', () => {
 
     await press(() => screen.getByText('Share QR code'));
     expect(mockWriteAsStringAsync.mock.calls[0]?.[0]).toBe('file:///cache/booking-qr-hair-collective.png');
+  });
+
+  it('reports booking_link_shared once the share sheet has opened', async () => {
+    await render(<BookingPageQrCard url="https://app.example.com/book/plus-1" label="Plus One Salon" slug="plus-1" />);
+    await press(() => screen.getByText('Share QR code'));
+    expect(mockReport).toHaveBeenCalledTimes(1);
+    expect(mockReport).toHaveBeenCalledWith('token-1', 'booking_link_shared');
+  });
+
+  it('reports nothing when the code could not be shared', async () => {
+    mockIsAvailableAsync.mockResolvedValueOnce(false);
+    await render(<BookingPageQrCard url="https://app.example.com/book/plus-1" label="Plus One Salon" slug="plus-1" />);
+    await press(() => screen.getByText('Share QR code'));
+    expect(mockToast.error).toHaveBeenCalledWith('Sharing is not available on this device.');
+    expect(mockReport).not.toHaveBeenCalled();
+
+    mockShareAsync.mockRejectedValueOnce(new Error('cancelled'));
+    await press(() => screen.getByText('Share QR code'));
+    expect(mockReport).not.toHaveBeenCalled();
   });
 });

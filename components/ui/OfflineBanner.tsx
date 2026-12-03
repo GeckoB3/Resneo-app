@@ -8,10 +8,13 @@ import { useTheme } from '@/theme/useTheme';
 
 /**
  * Thin top banner shown when the device has no network connection, so staff
- * know a booking change may not have saved. Rendered in the tab shell, ABOVE the
+ * know a booking change may not have saved. Rendered by the staff (app) layout
+ * above EVERY staff screen (AP-7; it used to be the four tabs only), ABOVE the
  * per-screen SafeAreaView, so it must clear the status bar itself (otherwise its
- * text paints under the notch on edge-to-edge devices). The frame-aware
- * SafeAreaView on the screen below collapses its now-redundant top inset.
+ * text paints under the notch on edge-to-edge devices). The screens below read
+ * their insets from a nested SafeAreaProvider, so their top inset (a native
+ * header's included) collapses while the banner shows. Payment screens add their
+ * own line and hold the payment (`OfflinePaymentNotice`).
  */
 export function OfflineBanner() {
   const { colors } = useTheme();

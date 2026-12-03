@@ -12,7 +12,7 @@ import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { clientSharingCopy } from '@/lib/collective-area/client-sharing-copy';
 import { areaCopy } from '@/lib/collective-area/copy';
-import { getWebUrl } from '@/lib/env';
+import { webOrigin } from '@/lib/web/web-origin';
 import { hapticSuccess } from '@/lib/haptics';
 import { formatVenueList, setupCopy } from '@/lib/linked/setup-copy';
 import { useCollectiveCandidates } from '@/lib/queries/useCollectiveLinks';
@@ -104,7 +104,7 @@ export function CreateCollectiveSheet({
   const invitedVenues = useMemo(() => candidates.filter((c) => invited.includes(c.venue_id)), [candidates, invited]);
   const collective = name.trim() || 'your collective';
   const venueList = formatVenueList(invitedVenues.map((c) => c.venue_name), 3);
-  const origin = getWebUrl() || 'https://app.resneo.com';
+  const origin = webOrigin();
   const fullAddress = `${origin}/book/c/${address.slug}`;
 
   const nameReason = collectiveNameStepReason(name, address.state);

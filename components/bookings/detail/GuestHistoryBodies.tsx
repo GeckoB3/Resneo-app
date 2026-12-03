@@ -123,7 +123,7 @@ export function GuestHistoryBody({
         )
       )}
       <Button
-        label={hiddenCount > 0 ? `View all in Contacts (${otherVisits.length})` : 'View contact'}
+        label={hiddenCount > 0 ? `View all in Clients (${otherVisits.length})` : 'View client'}
         variant="ghost"
         size="sm"
         onPress={() => router.push(`/client/${guestId}` as Href)}

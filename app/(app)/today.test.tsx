@@ -71,8 +71,10 @@ jest.mock('@/lib/queries/useSetupStatus', () => ({
   useSnoozeSetupStep: () => mockSnooze,
 }));
 
+// The bill's lock on the business's changes (web ACC-F6): dismissing is not offered under it.
+let mockBillingLock: string | null = null;
 jest.mock('@/providers/VenueProvider', () => ({
-  useVenueContext: () => ({ venue: { id: 'venue-1', name: 'Studio One' } }),
+  useVenueContext: () => ({ venue: { id: 'venue-1', name: 'Studio One', billing_lock: mockBillingLock } }),
 }));
 
 // Suggestion taps (server-kept since FR-15) have their own tests.
@@ -110,6 +112,7 @@ async function press(el: Parameters<typeof fireEvent.press>[0]) {
 }
 
 beforeEach(() => {
+  mockBillingLock = null;
   mockPush.mockClear();
   mockDismiss.mutate.mockClear();
   mockRestore.mutate.mockClear();
@@ -148,8 +151,27 @@ describe('SetupChecklistCard — onboarding incomplete (pinned first-run)', () =
     expect(mockPush).toHaveBeenCalledWith('/manage/services?setup=ai');
   });
 
-  it('does NOT offer a dismiss control before onboarding is complete', async () => {
+  // Web parity (Phase 2 web, SetupChecklist.tsx): the checklist can be dismissed before onboarding
+  // is finished too. It used to be pinned until then in the app only.
+  it('offers the dismiss control before onboarding is complete, as the web does', async () => {
     mockSetup.data = status();
+    await render(<SetupChecklistCard />);
+    await press(screen.getByLabelText('Dismiss setup checklist'));
+    expect(screen.getByText('Dismiss the setup steps?')).toBeTruthy();
+    await press(screen.getByText('Dismiss setup steps'));
+    expect(mockDismiss.mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('honours a dismissal made before onboarding, offering to bring it back', async () => {
+    mockSetup.data = status({ setup_checklist_dismissed: true });
+    await render(<SetupChecklistCard />);
+    expect(screen.queryByText(/Get your business ready/)).toBeNull();
+    expect(screen.getByText('Show setup checklist')).toBeTruthy();
+  });
+
+  it('does not offer dismissing while the bill locks the business’s changes (web ACC-F6)', async () => {
+    mockBillingLock = 'past_due';
+    mockSetup.data = status({ onboarding_completed: true, profile_complete: true });
     await render(<SetupChecklistCard />);
     expect(screen.queryByLabelText('Dismiss setup checklist')).toBeNull();
   });

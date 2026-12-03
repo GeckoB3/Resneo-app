@@ -76,9 +76,19 @@ export function PayLink({ label, onPress, expanded }: { label: string; onPress: 
   );
 }
 
-/** Two tiles to a row; a lone last tile keeps its half width. */
-export function PayTileGrid({ children }: { children: ReactNode }) {
-  return <View style={styles.grid}>{children}</View>;
+/**
+ * Two tiles to a row; a lone last tile keeps its half width. `disabled` (offline, AP-7) dims every
+ * tile and takes no touches, with the reason said beside it by the caller.
+ */
+export function PayTileGrid({ children, disabled = false }: { children: ReactNode; disabled?: boolean }) {
+  return (
+    <View
+      style={[styles.grid, disabled ? styles.gridDisabled : null]}
+      pointerEvents={disabled ? 'none' : 'auto'}
+      accessibilityState={disabled ? { disabled: true } : undefined}>
+      {children}
+    </View>
+  );
 }
 
 function TileIcon({ icon, tone }: { icon: Icon; tone: 'primary' | 'default' | 'off' }) {
@@ -292,6 +302,9 @@ export function SplitWays({ ways, value, onChange }: { ways: number[]; value: nu
 }
 
 const styles = StyleSheet.create({
+  gridDisabled: {
+    opacity: 0.4,
+  },
   flex: { flex: 1 },
   // One line box tall enough for the large amount, so "to pay" sits on its baseline.
   dueRest: { marginTop: spacing.xxs, lineHeight: 44 },

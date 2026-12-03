@@ -50,6 +50,8 @@ import {
 import { useClientStoredValue } from '@/lib/queries/usePos';
 import { fonts, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
+import { OfflinePaymentNotice } from '@/components/payments/OfflinePaymentNotice';
+import { useIsOffline } from '@/lib/network/useIsOffline';
 import type { PosBootstrap, PosPaymentType, PosSale, PosSavedCard } from '@/types/pos';
 import { currencySymbol } from '@/lib/format';
 
@@ -144,6 +146,7 @@ function PaySheetBody({
   const [type, setType] = useState<PosPaymentType | null>(null);
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
+  const offline = useIsOffline();
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [tillMessage, setTillMessage] = useState<string | null>(null);
@@ -326,7 +329,9 @@ function PaySheetBody({
               {t('app.pay.takeBy', { amount: money(amount) })}
             </Text>
           ) : null}
-          <PayTileGrid>
+          {/* Offline (AP-7): say so, and hold every way to pay until the phone reconnects. */}
+          <OfflinePaymentNotice />
+          <PayTileGrid disabled={offline}>
             {/* First when shown: it is only shown where this device can't take a card by tapping. */}
             {phoneOffered ? (
               <PayTile
@@ -469,7 +474,7 @@ function PaySheetBody({
           <Button
             label={t('cash.confirm', { amount: money((amount ?? 0) + cashTip) })}
             loading={busy}
-            disabled={!cashReady || busy}
+            disabled={!cashReady || busy || offline}
             onPress={() =>
               void record(
                 {
@@ -508,7 +513,7 @@ function PaySheetBody({
           <Button
             label={t('other.confirm', { amount: money((amount ?? 0) + typedTip), typeName: type.name })}
             loading={busy}
-            disabled={!amountOk || busy || (type.requires_reference && !reference.trim())}
+            disabled={!amountOk || busy || offline || (type.requires_reference && !reference.trim())}
             onPress={() =>
               void record(
                 {

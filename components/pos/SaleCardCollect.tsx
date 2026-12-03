@@ -45,6 +45,8 @@ import { useVenueContext } from '@/providers/VenueProvider';
 import { useToast } from '@/providers/ToastProvider';
 import { useTapToPay } from '@/providers/TapToPayProvider';
 import { useTheme } from '@/theme/useTheme';
+import { OfflinePaymentNotice } from '@/components/payments/OfflinePaymentNotice';
+import { useIsOffline } from '@/lib/network/useIsOffline';
 
 /**
  * Taking a sale's card in the app (POS plan §4.4.3, UX spec §13.3, §13.4): Tap to Pay on this
@@ -201,6 +203,7 @@ export function CardCollectPanel({
   const toast = useToast();
   const consent = useCardConsentPrompt(consentClientName ?? '');
   const tipPrompt = useCustomerTipPrompt(customerTip);
+  const offline = useIsOffline();
 
   const [stage, setStage] = useState<Stage>('idle');
   const [kind, setKind] = useState<Kind>('tap_to_pay');
@@ -661,6 +664,8 @@ export function CardCollectPanel({
         </Text>
       ) : null}
 
+      {/* Offline (AP-7): staff are told, and the card buttons wait for the connection. */}
+      {handedOver ? null : <OfflinePaymentNotice />}
       <View style={posStyles.buttons}>
         {/* While the client holds the phone to pay, only Cancel shows. */}
         {supportsTapToPay && !(handedOver && busy) ? (
@@ -669,7 +674,7 @@ export function CardCollectPanel({
             leftIcon={
               Platform.OS === 'ios' ? <SymbolView name={TAP_TO_PAY_SYMBOL.ios} size={20} tintColor={colors.onColor} /> : undefined
             }
-            disabled={busy}
+            disabled={busy || offline}
             loading={busy && kind === 'tap_to_pay'}
             onPress={() => void collect('tap_to_pay')}
             fullWidth
@@ -679,7 +684,7 @@ export function CardCollectPanel({
           <Button
             label={bluetooth.connected ? t('app.card.useReader') : t('app.card.connectReader')}
             variant="secondary"
-            disabled={busy}
+            disabled={busy || offline}
             loading={busy && kind === 'bluetooth'}
             onPress={() => void collect('bluetooth')}
             fullWidth

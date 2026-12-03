@@ -9,7 +9,9 @@ import { Input } from '@/components/ui/Input';
 import { CardAccountScope } from '@/components/bookings/CardAccountScope';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
+import { OfflinePaymentNotice } from '@/components/payments/OfflinePaymentNotice';
 import { ApiError } from '@/lib/api/client';
+import { useIsOffline } from '@/lib/network/useIsOffline';
 import { currencySymbol, formatPence, formatPositivePence, penceToPoundsInput } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { newPaymentAttemptId } from '@/lib/payments/attempt-id';
@@ -171,6 +173,8 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
   const handleClose = onClose;
 
   const [mode, setMode] = useState<SheetMode>('menu');
+  // Offline (AP-7): every way of taking money waits for the connection.
+  const offline = useIsOffline();
   const [amountInput, setAmountInput] = useState('');
   /** The last value THIS component seeded, so a staff edit is distinguishable. */
   const [seededAmount, setSeededAmount] = useState('');
@@ -555,6 +559,9 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
           />
         ) : null}
 
+        {/* Offline (AP-7): say so, and hold every way of taking money until the phone reconnects. */}
+        {mode === 'menu' || mode === 'cash' || mode === 'external' || mode === 'card' ? <OfflinePaymentNotice /> : null}
+
         {/* ── Method menu ─────────────────────────────────────────────── */}
         {mode === 'menu' ? (
           <>
@@ -579,7 +586,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
                   <Button
                     label={TAP_TO_PAY_ON_IPHONE}
                     leftIcon={<TapToPayIcon />}
-                    disabled={!amountValid || busy}
+                    disabled={!amountValid || busy || offline}
                     onPress={() => {
                       setError(null);
                       setSuccess(null);
@@ -592,7 +599,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
                   <Button
                     label="Card reader"
                     variant="secondary"
-                    disabled={!amountValid || busy}
+                    disabled={!amountValid || busy || offline}
                     onPress={() => {
                       setError(null);
                       setSuccess(null);
@@ -606,7 +613,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
               ) : cardAvailable ? (
                 <Button
                   label="Card payment"
-                  disabled={!amountValid || busy}
+                  disabled={!amountValid || busy || offline}
                   onPress={() => {
                     setError(null);
                     setSuccess(null);
@@ -618,7 +625,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
               <Button
                 label="Record cash"
                 variant="secondary"
-                disabled={!amountValid || busy}
+                disabled={!amountValid || busy || offline}
                 onPress={() => {
                   setError(null);
                   setMode('cash');
@@ -628,7 +635,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
               <Button
                 label="Record other payment"
                 variant="secondary"
-                disabled={!amountValid || busy}
+                disabled={!amountValid || busy || offline}
                 onPress={() => {
                   setError(null);
                   setMode('external');
@@ -715,7 +722,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
             <View style={styles.buttons}>
               <Button
                 label={`Record ${chargeLabel} cash`}
-                disabled={!amountValid || busy}
+                disabled={!amountValid || busy || offline}
                 loading={recordExternal.isPending}
                 onPress={() => void recordCash('cash')}
                 fullWidth
@@ -744,7 +751,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
             <View style={styles.buttons}>
               <Button
                 label={`Record ${chargeLabel}`}
-                disabled={!amountValid || busy}
+                disabled={!amountValid || busy || offline}
                 loading={recordExternal.isPending}
                 onPress={() => void recordCash('external')}
                 fullWidth

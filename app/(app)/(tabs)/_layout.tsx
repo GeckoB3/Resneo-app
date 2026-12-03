@@ -2,15 +2,17 @@ import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
 import type { BottomTabBarButtonProps } from 'expo-router/build/react-navigation/bottom-tabs';
 import { useCallback, useMemo, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type ColorValue } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LinkedVenueBanner } from '@/components/ui/LinkedVenueBanner';
-import { OfflineBanner } from '@/components/ui/OfflineBanner';
+import { Text } from '@/components/ui/Text';
 import { useColorScheme } from '@/components/useColorScheme';
 import { bookingsScreenTitle, clientsScreenTitle } from '@/lib/booking/terminology';
 import { useOpenTodayUntilSetUp } from '@/lib/navigation/useOpenTodayUntilSetUp';
+import { useNeedsAttentionCount } from '@/lib/queries/useNeedsAttentionCount';
 import { useNotifications } from '@/lib/queries/useNotifications';
+import { attentionBadgeLabel } from '@/lib/today/needs-attention';
 import { tabBarHeight, useIsTablet } from '@/lib/responsive';
 import { isAppointmentFromVenue } from '@/lib/venue/venue-experience';
 import { useVenueContext } from '@/providers/VenueProvider';
@@ -128,6 +130,24 @@ function renderTabBarButton(props: BottomTabBarButtonProps) {
 }
 
 /**
+ * The tab's label. Drawn with our `Text` so it keeps the fixed-layout text cap (AX-8): the bar's
+ * height is fixed, so the label grows with the phone's text size only to 130%. iOS 13+ does not
+ * scale it at all, as the navigator's own label did (the system's Large Content Viewer shows it
+ * enlarged on a long press instead).
+ */
+function TabLabel({ color, children, tablet }: { color: ColorValue; children: string; tablet: boolean }) {
+  return (
+    <Text
+      fixedLayout
+      allowFontScaling={Platform.OS !== 'ios'}
+      numberOfLines={1}
+      style={[styles.tabLabel, tablet ? styles.tabLabelTablet : null, { color: color as string }]}>
+      {children}
+    </Text>
+  );
+}
+
+/**
  * Main tab shell — Calendar · Appointments · Contacts · More.
  * Calendar lives at the `index` route so it's the default tab on launch.
  * Mirrors the web dashboard IA for appointments-plan venues.
@@ -207,11 +227,11 @@ export default function TabLayout() {
       // No native headers on tabs — the screens' own toolbars are the visual
       // top, and the redundant title + double safe-area inset wasted ~90px.
       headerShown: false,
-      tabBarLabelStyle: {
-        fontFamily: fonts.medium,
-        fontSize: isTablet ? 13 : 12,
-        marginBottom: spacing.xs,
-      },
+      tabBarLabel: ({ color, children }: { color: ColorValue; children: string }) => (
+        <TabLabel color={color} tablet={isTablet}>
+          {children}
+        </TabLabel>
+      ),
       // Mount tab screens on first visit — avoids duplicate hooks firing at once.
       lazy: true,
     }),
@@ -233,22 +253,26 @@ export default function TabLayout() {
     () => ({ title: clientsScreenTitle(terminology), tabBarIcon: renderClientsIcon }),
     [terminology, renderClientsIcon],
   );
-  // Unread notifications surface as a badge on the More tab.
+  // Unread notifications, and the things on Today that need someone to act (AP-6: fees, deletion
+  // requests, the Stripe warning, bookings waiting for a card or a deposit, Close the day), surface
+  // as one badge on the More tab, where Today's tile is.
   const notificationsQuery = useNotifications();
   const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
+  const attentionCount = useNeedsAttentionCount();
+  const moreBadge = attentionBadgeLabel(unreadCount + attentionCount);
 
   const settingsOptions = useMemo(
     () => ({
       title: 'More',
       tabBarIcon: renderMoreIcon,
-      tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? '99+' : String(unreadCount)) : undefined,
+      tabBarBadge: moreBadge,
     }),
-    [unreadCount, renderMoreIcon],
+    [moreBadge, renderMoreIcon],
   );
 
   return (
     <>
-      <OfflineBanner />
+      {/* The offline banner is drawn by the (app) layout, above every staff screen (AP-7). */}
       <LinkedVenueBanner />
       <Tabs screenOptions={screenOptions}>
         <Tabs.Screen name="index" options={calendarOptions} />
@@ -261,6 +285,17 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
+  tabLabel: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    lineHeight: 16,
+    marginBottom: spacing.xs,
+    textAlign: 'center',
+  },
+  tabLabelTablet: {
+    fontSize: 13,
+    lineHeight: 17,
+  },
   // Clip the bounded ripple to a soft rounded rect inside the tab.
   tabButton: {
     borderRadius: 12,
