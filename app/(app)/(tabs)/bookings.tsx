@@ -19,6 +19,7 @@ import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { useToast } from '@/providers/ToastProvider';
 
 import { useAcceptUnpaidGuard } from '@/components/bookings/AcceptUnpaidSheet';
+import { ShowCancelledToggle, useCancelledLines } from '@/components/bookings/CancelledLines';
 import { BlockEditSheet, type BlockTarget } from '@/components/calendar/BlockEditSheet';
 import { BookingDetailSheet } from '@/components/bookings/BookingDetailSheet';
 import { BookingsSplitView } from '@/components/bookings/detail/BookingsSplitView';
@@ -829,7 +830,8 @@ export default function BookingsScreen() {
 
   // Summary stats strip — Total / Confirmed / Completed / No-shows over the
   // collapsed, searched rows (the set the user is looking at).
-  const summary = useMemo(() => computeBookingSummary(collapsedRows), [collapsedRows]);
+  const cancelled = useCancelledLines(collapsedRows, status === 'Cancelled'); // DD-17: held back until asked for
+  const summary = useMemo(() => computeBookingSummary(cancelled.live), [cancelled.live]);
 
   // Count of loaded rows needing compliance — drives the chip tally + visibility.
   const complianceNeedsCount = useMemo(() => {
@@ -851,9 +853,9 @@ export default function BookingsScreen() {
 
   const filteredRows = useMemo(() => {
     const option = STATUS_FILTERS.find((o) => o.key === status);
-    if (!option || option.key === 'All') return collapsedRows;
+    if (!option || option.key === 'All') return cancelled.visible;
     return collapsedRows.filter(option.matches);
-  }, [collapsedRows, status]);
+  }, [collapsedRows, status, cancelled.visible]);
 
   // Per-model tallies for the type chip row — counted before the model filter
   // is applied so each chip shows the full count for its group (web parity).
@@ -1438,6 +1440,7 @@ export default function BookingsScreen() {
       {showSummary && !selectionMode && !activeQuery.isLoading && !activeQuery.isError ? (
         <BookingSummaryStats summary={summary} />
       ) : null}
+      {!selectionMode && !activeQuery.isLoading && !activeQuery.isError ? <ShowCancelledToggle lines={cancelled} /> : null}
 
       {activeQuery.isLoading ? (
         <View style={styles.listContent}>
