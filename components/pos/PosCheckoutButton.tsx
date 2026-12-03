@@ -2,6 +2,7 @@ import { usePosT } from '@/components/pos/parts';
 import { useOpenCheckout } from '@/components/pos/useOpenCheckout';
 import { Button } from '@/components/ui/Button';
 import { ACTION_COLORS } from '@/lib/booking/booking-action-colors';
+import { useIsOffline } from '@/lib/network/useIsOffline';
 import { canPos } from '@/lib/pos/pos-enabled';
 import { usePosBootstrap } from '@/lib/queries/usePos';
 
@@ -23,6 +24,9 @@ export function PosCheckoutButton({
   const t = usePosT();
   const boot = usePosBootstrap();
   const { open, openingKey } = useOpenCheckout();
+  // Offline (AP-7): opening a sale needs the server. React Query holds the request until the phone
+  // reconnects, so the button spun and the sale then opened by itself (found on a phone, 3 Dec 2026).
+  const offline = useIsOffline();
   if (boot.data && !canPos(boot.data, 'create_sale')) return null;
   const opening = openingKey === bookingId;
   return (
@@ -34,6 +38,7 @@ export function PosCheckoutButton({
       size={size}
       fullWidth
       loading={opening}
+      disabled={offline && !opening}
       onPress={() => void open({ bookingId }, { onOpened })}
     />
   );

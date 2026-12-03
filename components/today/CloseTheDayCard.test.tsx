@@ -35,6 +35,13 @@ jest.mock('@/providers/VenueProvider', () => ({ useVenueContext: () => ({ venue:
 const mockToast = { show: jest.fn(), success: jest.fn(), error: jest.fn(), info: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
 
+let mockFontScale = 1;
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: 400, height: 800, scale: 2, fontScale: mockFontScale }),
+}));
+let mockOffline = false;
+jest.mock('@/lib/network/useIsOffline', () => ({ useIsOffline: () => mockOffline }));
 const mockOpenCheckout = jest.fn();
 jest.mock('@/components/pos/useOpenCheckout', () => ({
   saleHref: (id: string) => `/checkout/${id}`,
@@ -130,6 +137,8 @@ beforeEach(() => {
   mockVoidMounted.mockReset();
   Object.values(mockToast).forEach((fn) => fn.mockReset());
   mockCanVoid = false;
+  mockOffline = false;
+  mockFontScale = 1;
   listAnswer = day();
   writeAnswer = () => ({});
   mockHandler = (call) => {
@@ -210,6 +219,39 @@ describe('CloseTheDayCard: rows', () => {
     expect(labels).toEqual(['Check out', 'Mark complete', 'No-show']);
     // Nothing is sent until staff choose.
     expect(patches()).toEqual([]);
+  });
+
+  it('turns Check out off while the phone is offline, and leaves the other two (phone test, 3 Dec 2026)', async () => {
+    mockOffline = true;
+    listAnswer = day({ visits: [visit(1)] });
+    await renderCard();
+    await screen.findByText('Client 1');
+    const checkout = screen.getByRole('button', { name: 'Check out, Client 1, 11:00–11:45' });
+    expect(checkout.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByRole('button', { name: 'Mark complete, Client 1, 11:00–11:45' }).props.accessibilityState?.disabled).toBeFalsy();
+  });
+
+  it('stacks the three outcomes, in the same order, at large text sizes (phone test at 200%, 3 Dec 2026)', async () => {
+    listAnswer = day({ visits: [visit(1)] });
+    mockFontScale = 2;
+    await renderCard();
+    await screen.findByText('Client 1');
+    const checkout = screen.getByRole('button', { name: 'Check out, Client 1, 11:00–11:45' });
+    const look = StyleSheet.flatten(checkout.props.style) as Record<string, unknown>;
+    expect(look.width).toBe('100%');
+    const labels = screen.getAllByText(/^(Check out|Mark complete|No-show)$/).map((n) => n.props.children);
+    expect(labels).toEqual(['Check out', 'Mark complete', 'No-show']);
+  });
+
+  it('keeps them side by side at normal text sizes', async () => {
+    listAnswer = day({ visits: [visit(1)] });
+    await renderCard();
+    await screen.findByText('Client 1');
+    const look = StyleSheet.flatten(
+      screen.getByRole('button', { name: 'Check out, Client 1, 11:00–11:45' }).props.style,
+    ) as Record<string, unknown>;
+    expect(look.width).toBeUndefined();
+    expect(look.flexBasis).toBe(0);
   });
 
   it('puts earlier visits under "Earlier this week" with their date', async () => {

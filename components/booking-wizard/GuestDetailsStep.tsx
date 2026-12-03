@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useSheetKeyboardScroll } from '@/components/bookings/sheet-scroll-context';
@@ -190,6 +190,8 @@ export function GuestDetailsStep({
     setSearchInput('');
     setDebouncedSearch('');
     setFieldErrors({});
+    // The search box kept focus, so the keyboard stayed up over Continue (found on a phone, 3 Dec 2026).
+    Keyboard.dismiss();
   };
 
   // Manual edits to a contact field break the "known contact" link: clear the flag and the

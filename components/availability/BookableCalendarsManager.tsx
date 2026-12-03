@@ -502,7 +502,7 @@ function CalendarCard({
           </>
         ) : (
           <Text variant="caption" tone="muted">
-            Set your business booking slug under Settings → Booking page first to enable per-calendar
+            Set your booking page&apos;s web address under More, Booking page first to enable per-calendar
             links.
           </Text>
         )}

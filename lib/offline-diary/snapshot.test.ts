@@ -13,6 +13,7 @@ import {
   offlineDaysToShow,
   offlineDiaryDates,
   type OfflineDiarySnapshot,
+  workingHoursWithinBusiness,
 } from '@/lib/offline-diary/snapshot';
 import type { CalendarGridResponse } from '@/types/calendar-grid';
 
@@ -76,6 +77,32 @@ describe('buildOfflineDays', () => {
   it('adds a phone only where one is supplied', () => {
     const days = buildOfflineDays(grid, ['2026-12-03'], (id) => (id === 'b2' ? '07700 900123' : null));
     expect(days[0].calendars[0].bookings.map((b) => b.phone)).toEqual([null, '07700 900123']);
+  });
+});
+
+describe('working hours within business hours (found on a phone, 3 Dec 2026)', () => {
+  const open9to6 = { kind: 'open' as const, periods: [{ start: 9 * 60, end: 18 * 60 }] };
+
+  it('saves the hours the live diary shows: the calendar working AND the business open', () => {
+    const late = { ...grid, calendars: [{ ...grid.calendars[0], dates: [{ ...grid.calendars[0].dates[0], workingHours: [{ start: '09:00:00', end: '22:00:00' }] }] }] };
+    const days = buildOfflineDays(late, ['2026-12-03'], undefined, () => open9to6);
+    expect(days[0].calendars[0].workingHours).toEqual([{ start: '09:00', end: '18:00' }]);
+    expect(workingHoursLabel(days[0].calendars[0].workingHours)).toBe('Working 09:00 to 18:00');
+  });
+
+  it('is not working on a day the business is closed, and unchanged when the hours are unknown', () => {
+    const hours = [{ start: '09:00', end: '22:00' }];
+    expect(workingHoursWithinBusiness(hours, { kind: 'closed' })).toEqual([]);
+    expect(workingHoursWithinBusiness(hours, { kind: 'unknown' })).toEqual(hours);
+    expect(workingHoursWithinBusiness(hours, null)).toEqual(hours);
+  });
+
+  it('keeps split hours that fall inside opening hours', () => {
+    const split = { kind: 'open' as const, periods: [{ start: 10 * 60, end: 13 * 60 }, { start: 14 * 60, end: 17 * 60 }] };
+    expect(workingHoursWithinBusiness([{ start: '09:00', end: '20:00' }], split)).toEqual([
+      { start: '10:00', end: '13:00' },
+      { start: '14:00', end: '17:00' },
+    ]);
   });
 });
 

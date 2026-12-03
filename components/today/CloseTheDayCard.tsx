@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { saleHref, useOpenCheckout } from '@/components/pos/useOpenCheckout';
 import { CloseTheDayVoidSale } from '@/components/today/CloseTheDayVoidSale';
@@ -16,6 +16,7 @@ import {
 import { calendarDateInTimeZone, formatShortDay } from '@/lib/dates/venue-dates';
 import { formatPence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
+import { useIsOffline } from '@/lib/network/useIsOffline';
 import { canPos } from '@/lib/pos/pos-enabled';
 import { usePosBootstrap, usePosEnabled } from '@/lib/queries/usePos';
 import { MarkCompleteError, useCloseTheDay, useCloseTheDayActions } from '@/lib/queries/useCloseTheDay';
@@ -64,6 +65,14 @@ function saleTitle(sale: CloseDayStaleSale): string {
 
 type RowState = { busy: 'complete' | 'noShow' | null; armed: boolean; error: string | null };
 
+/**
+ * From 150% text the three outcomes stack, one per line, in the same order: side by side they were
+ * so narrow that words broke ("Ch eck", "No-s how"; found on a phone at 200%, 3 Dec 2026).
+ */
+function useStackedActions(): boolean {
+  return useWindowDimensions().fontScale >= 1.5;
+}
+
 function VisitRow({
   visit,
   withDate,
@@ -94,6 +103,8 @@ function VisitRow({
   const detail = [visit.services.join(', '), visit.staff.join(', ')].filter(Boolean).join(' · ');
   const owed = visit.owed_pence != null && visit.owed_pence > 0 ? formatPence(visit.owed_pence, visit.currency) : null;
   const busy = state.busy !== null;
+  const offline = useIsOffline();
+  const stacked = useStackedActions();
 
   async function complete() {
     setState({ busy: 'complete', armed: false, error: null });
@@ -149,15 +160,16 @@ function VisitRow({
 
       {/* Three outcomes of equal weight, always in this order. Nothing is pre-selected or
           suggested (owner decision 7): staff choose what happened. */}
-      <View style={styles.actions}>
+      <View style={[styles.actions, stacked && styles.actionsStacked]}>
         {visit.checkout_available ? (
           <Button
             label={CLOSE_DAY_COPY.checkout}
             variant="secondary"
             size="sm"
-            style={styles.action}
+            style={[styles.action, stacked && styles.actionStacked]}
             loading={opening}
-            disabled={busy}
+            // Offline (AP-7): a sale cannot be opened, and a held tap would open one later.
+            disabled={busy || offline}
             accessibilityLabel={`${CLOSE_DAY_COPY.checkout}, ${who}, ${when}`}
             onPress={() => onCheckout(visit)}
           />
@@ -166,7 +178,7 @@ function VisitRow({
           label={CLOSE_DAY_COPY.complete}
           variant="secondary"
           size="sm"
-          style={styles.action}
+          style={[styles.action, stacked && styles.actionStacked]}
           loading={state.busy === 'complete'}
           disabled={busy || opening}
           accessibilityLabel={`${CLOSE_DAY_COPY.complete}, ${who}, ${when}`}
@@ -176,7 +188,7 @@ function VisitRow({
           label={state.armed ? CLOSE_DAY_COPY.confirm : CLOSE_DAY_COPY.noShow}
           variant="secondary"
           size="sm"
-          style={styles.action}
+          style={[styles.action, stacked && styles.actionStacked]}
           loading={state.busy === 'noShow'}
           disabled={busy || opening}
           accessibilityLabel={
@@ -218,6 +230,7 @@ function SaleRow({
   const title = `${saleTitle(sale)} · ${sale.client_name ?? CLOSE_DAY_COPY.walkIn}`;
   const toPay = sale.to_pay_pence > 0 ? `${formatPence(sale.to_pay_pence, sale.currency)} to pay` : null;
   const meta = [opened ? `Opened ${opened}` : null, toPay].filter(Boolean).join(' · ');
+  const stacked = useStackedActions();
   return (
     <View
       testID={`close-day-sale-${sale.sale_id}`}
@@ -230,12 +243,12 @@ function SaleRow({
           {meta}
         </Text>
       ) : null}
-      <View style={styles.actions}>
+      <View style={[styles.actions, stacked && styles.actionsStacked]}>
         <Button
           label={CLOSE_DAY_COPY.finish}
           variant="secondary"
           size="sm"
-          style={styles.action}
+          style={[styles.action, stacked && styles.actionStacked]}
           accessibilityLabel={`${CLOSE_DAY_COPY.finish} ${title}`}
           onPress={() => onFinish(sale)}
         />
@@ -244,7 +257,7 @@ function SaleRow({
             label={CLOSE_DAY_COPY.void}
             variant="secondary"
             size="sm"
-            style={styles.action}
+            style={[styles.action, stacked && styles.actionStacked]}
             accessibilityLabel={`${CLOSE_DAY_COPY.void} ${title}`}
             onPress={() => onVoid(sale)}
           />
@@ -454,6 +467,8 @@ const styles = StyleSheet.create({
   name: { fontWeight: '600' },
   amount: { flexShrink: 0, fontWeight: '600', fontVariant: ['tabular-nums'] },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingTop: spacing.xxs },
+  actionsStacked: { flexDirection: 'column', flexWrap: 'nowrap' },
+  actionStacked: { flexBasis: 'auto', flexGrow: 0, width: '100%' },
   // Equal weight: every outcome the same width, height and look.
   action: { flexGrow: 1, flexBasis: 0, minWidth: 96, minHeight: minTouchTarget },
   showAll: { alignItems: 'flex-end' },

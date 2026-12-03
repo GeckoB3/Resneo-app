@@ -8,7 +8,7 @@ const base = {
   icon: 'sun.max.fill' as const,
   tint: '#F59E0B',
   label: 'Today',
-  hint: "Today's appointments, takings and anything to sort out",
+  hint: 'Appointments, takings and what needs you',
   onPress: jest.fn(),
 };
 

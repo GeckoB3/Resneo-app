@@ -115,6 +115,19 @@ function venueToday(timeZone: string): string {
   }).format(new Date());
 }
 
+const CELL_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const CELL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * What a screen reader says for a day in the grid: "Friday 4 December", not "2026-12-04" (found on
+ * a phone, 3 Dec 2026; web GB-10 made the same change for guests). The month heading carries the year.
+ */
+export function dateCellLabel(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const weekday = CELL_WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `${weekday} ${d} ${CELL_MONTHS[m - 1]}`;
+}
+
 /**
  * Month calendar with availability markers — only dates the engine can fit the
  * chosen service/variant/add-ons are selectable (mirrors the web booking flow).
@@ -266,7 +279,7 @@ export function MonthDatePicker({
             <Pressable
               key={cell.iso}
               accessibilityRole="button"
-              accessibilityLabel={`${cell.iso}${stateLabel}`}
+              accessibilityLabel={`${dateCellLabel(cell.iso)}${stateLabel}`}
               accessibilityState={{ disabled, selected: isSelected }}
               disabled={disabled}
               onPress={() => {

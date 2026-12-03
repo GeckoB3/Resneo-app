@@ -12,7 +12,7 @@ import { bookingsScreenTitle, clientsScreenTitle } from '@/lib/booking/terminolo
 import { useOpenTodayUntilSetUp } from '@/lib/navigation/useOpenTodayUntilSetUp';
 import { useNeedsAttentionCount } from '@/lib/queries/useNeedsAttentionCount';
 import { useNotifications } from '@/lib/queries/useNotifications';
-import { attentionBadgeLabel } from '@/lib/today/needs-attention';
+import { attentionBadgeLabel, attentionLine } from '@/lib/today/needs-attention';
 import { tabBarHeight, useIsTablet } from '@/lib/responsive';
 import { isAppointmentFromVenue } from '@/lib/venue/venue-experience';
 import { useVenueContext } from '@/providers/VenueProvider';
@@ -195,14 +195,6 @@ export default function TabLayout() {
     ),
     [iconSize, activePillColor],
   );
-  const renderMoreIcon = useCallback(
-    ({ color, focused }: TabBarIconRenderProps) => (
-      <TabBarIcon focused={focused} pillColor={activePillColor}>
-        <MoreTabIcon color={color} size={iconSize} />
-      </TabBarIcon>
-    ),
-    [iconSize, activePillColor],
-  );
 
   const screenOptions = useMemo(
     () => ({
@@ -259,15 +251,42 @@ export default function TabLayout() {
   const notificationsQuery = useNotifications();
   const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
   const attentionCount = useNeedsAttentionCount();
-  const moreBadge = attentionBadgeLabel(unreadCount + attentionCount);
+  const moreCount = unreadCount + attentionCount;
+  const moreBadge = attentionBadgeLabel(moreCount);
+  /*
+    The badge is drawn here rather than as the navigator's `tabBarBadge`: that one is a fixed-size
+    bubble whose number grows with the phone's text size, so at 200% the number fell out and only a
+    red blob covered the icon (found on a phone, 3 Dec 2026). This one grows only to 130%, as the
+    sun icon's badge does, and the count is in the tab's name for screen readers.
+  */
+  const renderMoreIcon = useCallback(
+    ({ color, focused }: TabBarIconRenderProps) => (
+      <TabBarIcon focused={focused} pillColor={activePillColor}>
+        <MoreTabIcon color={color} size={iconSize} />
+        {moreBadge ? (
+          <View
+            testID="more-tab-badge"
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            accessibilityElementsHidden
+            style={[styles.tabBadge, { backgroundColor: colors.danger, borderColor: colors.surfaceRaised }]}>
+            <Text variant="caption" fixedLayout color={colors.onDanger} style={styles.tabBadgeText}>
+              {moreBadge}
+            </Text>
+          </View>
+        ) : null}
+      </TabBarIcon>
+    ),
+    [iconSize, activePillColor, moreBadge, colors.danger, colors.surfaceRaised, colors.onDanger],
+  );
 
   const settingsOptions = useMemo(
     () => ({
       title: 'More',
       tabBarIcon: renderMoreIcon,
-      tabBarBadge: moreBadge,
+      tabBarAccessibilityLabel: moreCount > 0 ? `More, ${attentionLine(moreCount)}` : 'More',
     }),
-    [moreBadge, renderMoreIcon],
+    [moreCount, renderMoreIcon],
   );
 
   return (
@@ -305,6 +324,23 @@ const styles = StyleSheet.create({
   iconWrap: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  tabBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -12,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabBadgeText: {
+    fontSize: 11,
+    lineHeight: 13,
+    fontWeight: '700',
   },
   // Active "you are here" marker — absolutely positioned BEHIND the icon so it
   // adds no height (can't overlap the label). Extends horizontally into a

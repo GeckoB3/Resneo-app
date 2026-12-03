@@ -1,3 +1,4 @@
+import { dateCellLabel } from '@/components/booking-wizard/MonthDatePicker';
 /**
  * The event booking flow (web parity 2026-09-23).
  *
@@ -188,7 +189,7 @@ describe('EventBookingFlow: Sold out (E-9)', () => {
     await renderFlow();
     await press(() => screen.getByText('Open evening'));
 
-    const soldOutDay = screen.getByLabelText('2030-01-12, sold out');
+    const soldOutDay = screen.getByLabelText(`${dateCellLabel('2030-01-12')}, sold out`);
     expect(soldOutDay.props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText('Sold out: no tickets left on that date.')).toBeTruthy();
   });
@@ -196,7 +197,7 @@ describe('EventBookingFlow: Sold out (E-9)', () => {
   it('lists a sold-out time, marked Sold out, and labels a sold-out ticket tier Sold out', async () => {
     await renderFlow();
     await press(() => screen.getByText('Open evening'));
-    await press(() => screen.getByLabelText('2030-01-05, available'));
+    await press(() => screen.getByLabelText(`${dateCellLabel('2030-01-05')}, available`));
     await press(() => screen.getByText('Continue'));
 
     const late = screen.getByLabelText('9:00pm – 10:00pm, sold out');
@@ -220,7 +221,7 @@ describe("EventBookingFlow: a collective's own unlisted events (E-5)", () => {
   async function bookFirstEvent() {
     await renderFlow();
     await press(() => screen.getByText('Open evening'));
-    await press(() => screen.getByLabelText('2030-01-05, available'));
+    await press(() => screen.getByLabelText(`${dateCellLabel('2030-01-05')}, available`));
     await press(() => screen.getByText('Continue'));
     await act(async () => {
       fireEvent(screen.getByLabelText(/^Adult/), 'accessibilityAction', {

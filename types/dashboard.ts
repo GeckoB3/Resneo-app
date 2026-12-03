@@ -26,6 +26,10 @@ export interface DashboardRecentBooking {
   deposit_status: string;
   kind_label?: string;
   booking_model?: string;
+  /** The visit's services, "Cut + Colour" (web UX plan DD-5); absent from an older web. */
+  service_name?: string | null;
+  /** Who it is with, "Anna" or "Anna, Ben"; absent from an older web. */
+  staff_name?: string | null;
 }
 
 export interface DashboardForecastDay {

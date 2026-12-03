@@ -14,17 +14,16 @@ import { ApiError, apiFetch } from '@/lib/api/client';
 import { takeHandoff } from '@/lib/assistant/handoff';
 import { hapticSuccess } from '@/lib/haptics';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
+import {
+  SUPPORT_CATEGORY_OPTIONS,
+  SUPPORT_URGENT_HINT,
+  supportSentFrom,
+  supportSentLines,
+  type SupportCategory,
+  type SupportSent,
+} from '@/lib/support/support-copy';
 import { useToast } from '@/providers/ToastProvider';
 import { spacing } from '@/theme/index';
-
-type SupportCategory = 'general' | 'billing' | 'technical' | 'feature_request';
-
-const CATEGORY_OPTIONS: { value: SupportCategory; label: string }[] = [
-  { value: 'general', label: 'General' },
-  { value: 'billing', label: 'Billing' },
-  { value: 'technical', label: 'Technical' },
-  { value: 'feature_request', label: 'Feature' },
-];
 
 interface SupportPayload {
   subject: string;
@@ -55,7 +54,7 @@ export default function SupportScreen() {
   const [message, setMessage] = useState(handoff?.message ?? '');
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<SupportSent | null>(null);
 
   const mutation = useMutation({
     mutationFn: async (payload: SupportPayload) => {
@@ -68,9 +67,9 @@ export default function SupportScreen() {
         body: JSON.stringify(payload),
       });
     },
-    onSuccess: () => {
+    onSuccess: (body, payload) => {
       hapticSuccess();
-      setSent(true);
+      setSent(supportSentFrom(body, payload.category));
     },
     onError: (error) => {
       const msg = error instanceof ApiError ? error.message : 'Failed to send message. Please try again.';
@@ -93,7 +92,7 @@ export default function SupportScreen() {
   }
 
   function handleReset() {
-    setSent(false);
+    setSent(null);
     setCategory('general');
     setSubject('');
     setMessage('');
@@ -104,6 +103,7 @@ export default function SupportScreen() {
   const header = <Stack.Screen options={{ headerShown: true, title: 'Support' }} />;
 
   if (sent) {
+    const lines = supportSentLines(sent);
     return (
       <Screen padded>
         {header}
@@ -114,10 +114,19 @@ export default function SupportScreen() {
                 <Text variant="heading" style={styles.successTitle}>
                   Message sent
                 </Text>
+                {lines.reference ? (
+                  <Text variant="bodyMedium" style={styles.successBody} selectable testID="support-sent-reference">
+                    {lines.reference}
+                  </Text>
+                ) : null}
                 <Text variant="bodySmall" tone="secondary" style={styles.successBody}>
-                  Our support team will get back to you as soon as possible. We typically respond within
-                  24 hours.
+                  {lines.body}
                 </Text>
+                {lines.urgent ? (
+                  <Text variant="bodySmall" tone="danger" style={styles.successBody}>
+                    {lines.urgent}
+                  </Text>
+                ) : null}
                 <Button label="Send another message" variant="secondary" onPress={handleReset} />
               </View>
             </Card>
@@ -158,7 +167,12 @@ export default function SupportScreen() {
               <Text variant="label" tone="secondary" style={styles.fieldLabel}>
                 Category
               </Text>
-              <Segmented options={CATEGORY_OPTIONS} value={category} onChange={setCategory} />
+              <Segmented options={SUPPORT_CATEGORY_OPTIONS} value={category} onChange={setCategory} />
+              {category === 'urgent' ? (
+                <Text variant="caption" tone="secondary" style={styles.fieldHint}>
+                  {SUPPORT_URGENT_HINT}
+                </Text>
+              ) : null}
             </View>
 
             <Input
@@ -237,6 +251,9 @@ export default function SupportScreen() {
 const styles = StyleSheet.create({
   column: {
     gap: spacing.md,
+  },
+  fieldHint: {
+    marginTop: spacing.xs,
   },
   fieldLabel: {
     marginBottom: spacing.sm,

@@ -1,3 +1,4 @@
+import { dateCellLabel } from '@/components/booking-wizard/MonthDatePicker';
 /**
  * The class booking flow (web parity 2026-09-23).
  *
@@ -184,16 +185,16 @@ describe('ClassBookingFlow: Full (E-9)', () => {
     await renderFlow();
     await press(() => screen.getByText('Yoga'));
 
-    const fullDay = screen.getByLabelText('2030-01-08, full');
+    const fullDay = screen.getByLabelText(`${dateCellLabel('2030-01-08')}, full`);
     expect(fullDay.props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.getByLabelText('2030-01-07, available')).toBeTruthy();
+    expect(screen.getByLabelText(`${dateCellLabel('2030-01-07')}, available`)).toBeTruthy();
     expect(screen.getByText('Full: every place on that date is taken.')).toBeTruthy();
   });
 
   it("lists a full session on the date, marked Full, and does not pick the date's open one for you", async () => {
     await renderFlow();
     await press(() => screen.getByText('Yoga'));
-    await press(() => screen.getByLabelText('2030-01-07, available'));
+    await press(() => screen.getByLabelText(`${dateCellLabel('2030-01-07')}, available`));
     await press(() => screen.getByText('Continue'));
 
     expect(screen.getByText('Choose a session')).toBeTruthy();
@@ -214,7 +215,7 @@ describe("ClassBookingFlow: a collective's own unlisted classes (E-5)", () => {
   async function bookFirstClass() {
     await renderFlow();
     await press(() => screen.getByText('Yoga'));
-    await press(() => screen.getByLabelText('2030-01-07, available'));
+    await press(() => screen.getByLabelText(`${dateCellLabel('2030-01-07')}, available`));
     await press(() => screen.getByText('Continue'));
     await press(() => screen.getByText('Continue'));
     await press(() => screen.getByText('__guest_done__'));

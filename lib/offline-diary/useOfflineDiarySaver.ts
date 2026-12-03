@@ -2,6 +2,7 @@ import { useQueryClient, type Query } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { apiFetch } from '@/lib/api/client';
+import { venueDayHours, type VenueWideBlock } from '@/lib/calendar/venue-closures';
 import { useVenueToday } from '@/lib/dates/use-venue-today';
 import { useIsOffline } from '@/lib/network/useIsOffline';
 import {
@@ -16,6 +17,7 @@ import { siteQueryKeyHash } from '@/lib/queries/queryClient';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import type { BookingDetail } from '@/types/booking-detail';
 import type { CalendarGridResponse } from '@/types/calendar-grid';
+import type { OpeningHours } from '@/types/venue';
 
 /** How often today and tomorrow are fetched for the copy while the diary is open online. */
 export const OFFLINE_DIARY_REFRESH_MS = 5 * 60_000;
@@ -31,6 +33,9 @@ export type OfflineDiarySaverInput = {
   accessToken: string | null;
   /** The roster's calendar ids, in the diary's order (the same list the diary asks the grid for). */
   calendarIds: readonly string[];
+  /** The business's weekly hours, and its closures and amended hours, to save hours as the live diary shows them. */
+  openingHours?: OpeningHours | null;
+  venueWideBlocks?: VenueWideBlock[] | null;
 };
 
 type GridKey = readonly [string, string, string, string | null, string | null, string | null, string | null];
@@ -71,6 +76,11 @@ export function useOfflineDiarySaver(input: OfflineDiarySaverInput): void {
   useEffect(() => {
     tokenRef.current = accessToken;
   }, [accessToken]);
+  // Read when an answer is folded in, so a change of hours does not restart the saver.
+  const hoursRef = useRef({ openingHours: input.openingHours ?? null, blocks: input.venueWideBlocks ?? null });
+  useEffect(() => {
+    hoursRef.current = { openingHours: input.openingHours ?? null, blocks: input.venueWideBlocks ?? null };
+  }, [input.openingHours, input.venueWideBlocks]);
 
   // 1. Fetch today and tomorrow for the copy.
   useEffect(() => {
@@ -133,7 +143,11 @@ export function useOfflineDiarySaver(input: OfflineDiarySaverInput): void {
       if (!range || !data || query.state.status !== 'success') return;
       const covered = dates.filter((d) => d >= range.from && d <= range.to);
       if (covered.length === 0) return;
-      days = mergeOfflineDays(days, buildOfflineDays(data, covered, phoneFor), today);
+      const venueHoursFor = (date: string) => {
+        const { openingHours, blocks } = hoursRef.current;
+        return openingHours ? venueDayHours(openingHours, date, blocks) : null;
+      };
+      days = mergeOfflineDays(days, buildOfflineDays(data, covered, phoneFor, venueHoursFor), today);
       savedAtMs = Math.max(savedAtMs, query.state.dataUpdatedAt);
       if (timer) clearTimeout(timer);
       timer = setTimeout(save, SAVE_DEBOUNCE_MS);

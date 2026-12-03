@@ -30,7 +30,7 @@ export type ExpoCryptoLike = {
     import: (input: string, encoding: 'hex' | 'base64') => Promise<unknown>;
   };
   AESSealedData: {
-    fromCombined: (combined: string | Uint8Array) => unknown;
+    fromCombined: (combined: Uint8Array) => unknown;
   };
   aesEncryptAsync: (
     plaintext: Uint8Array,
@@ -65,6 +65,31 @@ export function utf8Decode(bytes: Uint8Array): string {
   return out;
 }
 
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * Base64 to bytes, by hand (no reliance on `atob`). The sealed copy is saved as base64 text, but
+ * Android's native `AESSealedData.fromCombined` accepts only bytes: given the text it throws
+ * "Cannot convert ... to a Kotlin type", so every saved diary failed to open (found on a phone,
+ * 3 Dec 2026; the unit tests use a stand-in cipher and could not see it).
+ */
+export function base64ToBytes(base64: string): Uint8Array {
+  const clean = base64.replace(/[^A-Za-z0-9+/]/g, '');
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let buffer = 0;
+  let bits = 0;
+  let n = 0;
+  for (let i = 0; i < clean.length; i++) {
+    buffer = (buffer << 6) | BASE64_ALPHABET.indexOf(clean[i]);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[n++] = (buffer >> bits) & 0xff;
+    }
+  }
+  return n === out.length ? out : out.slice(0, n);
+}
+
 /** The cipher built on `expo-crypto` (or a stand-in with the same shape). */
 export function createExpoCryptoCipher(crypto: ExpoCryptoLike): OfflineDiaryCipher {
   return {
@@ -79,7 +104,8 @@ export function createExpoCryptoCipher(crypto: ExpoCryptoLike): OfflineDiaryCiph
     },
     async decrypt(sealedBase64, keyHex) {
       const key = await crypto.AESEncryptionKey.import(keyHex, 'hex');
-      const sealed = crypto.AESSealedData.fromCombined(sealedBase64);
+      // Bytes, not the base64 text: Android's native module rejects a string here.
+      const sealed = crypto.AESSealedData.fromCombined(base64ToBytes(sealedBase64));
       const bytes = await crypto.aesDecryptAsync(sealed as never, key as never, { output: 'bytes' });
       return utf8Decode(bytes);
     },

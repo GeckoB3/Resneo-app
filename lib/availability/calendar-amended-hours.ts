@@ -237,7 +237,7 @@ export function amendedHoursVenueNote(args: {
     parts.push(`Hours outside ${outside.venue} on ${formatDayHeading(outside.date)} are not offered for booking.`);
   }
   if (parts.length === 0) return null;
-  return `${parts.join(' ')} Your team can still book there with Override availability, or by moving a booking. To offer these hours to everyone, amend your business hours for these dates too (Settings → Business hours).`;
+  return `${parts.join(' ')} Your team can still book there with Override availability, or by moving a booking. To offer these hours to everyone, amend your business hours for these dates too (More, Business hours).`;
 }
 
 /**

@@ -505,7 +505,7 @@ export function TeamLeaveCalendar({
         <Text variant="caption" tone="muted">
           Whole-business closures and amended opening hours for every booking type are in{' '}
           <Text variant="caption" color={colors.brand}>
-            Settings → Business hours
+            More, Business hours
           </Text>
           .
         </Text>

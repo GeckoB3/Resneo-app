@@ -125,12 +125,7 @@ export function DiarySection({
                       {booking.guest_name}
                     </Text>
                     <Text variant="caption" tone="muted" numberOfLines={1}>
-                      {[
-                        diaryPartyLine(booking, isAppointment, tableFocusSecondariesEnabled),
-                        showTypeColumn ? (booking.kind_label ?? null) : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {diaryRowDetail(booking, isAppointment, tableFocusSecondariesEnabled, showTypeColumn)}
                     </Text>
                   </View>
                   <View style={styles.pills}>
@@ -232,7 +227,31 @@ const styles = StyleSheet.create({
 });
 
 /**
- * The line under a diary row's name (web `diaryPartyLine`): nothing for an
+ * The line under a diary row's name. The service and who it is with when the web sends them
+ * ("Beard Trim · Ella", as the web's Home shows); before, an appointment's line said only
+ * "Appointment" (found on a phone, 3 Dec 2026). An older web sends neither: party size and type.
+ */
+export function diaryRowDetail(
+  booking: {
+    party_size: number;
+    booking_model?: string | null;
+    kind_label?: string | null;
+    service_name?: string | null;
+    staff_name?: string | null;
+  },
+  isAppointment: boolean,
+  tableFocus: boolean,
+  showTypeColumn: boolean,
+): string {
+  const service = booking.service_name?.trim() || null;
+  if (service) return [service, booking.staff_name?.trim() || null].filter(Boolean).join(' · ');
+  return [diaryPartyLine(booking, isAppointment, tableFocus), showTypeColumn ? (booking.kind_label ?? null) : null]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/**
+ * The party part of that line (web `diaryPartyLine`): nothing for an
  * appointment, where "1" meant nothing; covers for a table; guests otherwise.
  */
 function diaryPartyLine(

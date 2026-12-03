@@ -9,6 +9,7 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React, { useState } from 'react';
+import { Keyboard } from 'react-native';
 
 import type { GuestListItem } from '@/types/guest-list';
 
@@ -103,6 +104,18 @@ describe('someone who can see client contacts', () => {
     // The contact inputs, not "Hidden".
     expect(screen.queryByText('Your business has hidden client phone numbers and emails for you.')).toBeNull();
     expect(screen.getByDisplayValue('ana@example.com')).toBeTruthy();
+  });
+
+  it('closes the keyboard once a client is picked, so Continue is not hidden (phone test, 3 Dec 2026)', async () => {
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    await renderAs(FULL_VIEWER);
+    await search('Search name or phone', 'Ana');
+    expect(dismiss).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Ana Lopez'));
+    });
+    expect(dismiss).toHaveBeenCalled();
+    dismiss.mockRestore();
   });
 
   it('drops the picked client when a name is edited', async () => {

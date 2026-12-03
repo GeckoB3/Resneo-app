@@ -919,11 +919,11 @@ export default function AvailabilityScreen() {
             onPress={() => router.push('/manage/hours' as Href)}
             hitSlop={4}>
             <Text variant="caption" tone="secondary" style={styles.infoText}>
-              To open bookings earlier or later, widen your{' '}
+              To open bookings earlier or later, widen your business hours as well, under{' '}
               <Text variant="caption" color={colors.brand}>
-                Settings → Business hours
-              </Text>{' '}
-              as well. If you haven&apos;t set business hours, the calendar hours below apply on
+                More, Business hours
+              </Text>
+              . If you haven&apos;t set business hours, the calendar hours below apply on
               their own.
             </Text>
           </Pressable>

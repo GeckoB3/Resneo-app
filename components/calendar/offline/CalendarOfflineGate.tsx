@@ -8,6 +8,7 @@ import { useOfflineDiarySaver } from '@/lib/offline-diary/useOfflineDiarySaver';
 import { siteQueryKeyHash } from '@/lib/queries/queryClient';
 import { queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
+import { useAvailabilityBlocks } from '@/lib/queries/useAvailabilityBlocks';
 import { usePractitioners } from '@/lib/queries/usePractitioners';
 import { useChosenSiteId } from '@/lib/sites/active-site';
 import { useAuth } from '@/providers/AuthProvider';
@@ -42,6 +43,8 @@ export function CalendarOfflineGate({ live: Live }: { live: ComponentType }) {
   const accessToken = useAccessToken();
   // The same roster query the diary runs (deduplicated by React Query), in the diary's order.
   const practitionersQuery = usePractitioners({ includeInactive: true });
+  // The same closures feed the diary reads (deduplicated), so saved hours match the live header.
+  const availabilityBlocks = useAvailabilityBlocks();
   const calendarIds = useMemo(
     () =>
       [...(practitionersQuery.data?.practitioners ?? [])]
@@ -58,6 +61,8 @@ export function CalendarOfflineGate({ live: Live }: { live: ComponentType }) {
     timeZone: venue?.timezone ?? 'Europe/London',
     accessToken,
     calendarIds,
+    openingHours: venue?.opening_hours ?? null,
+    venueWideBlocks: availabilityBlocks.data ?? null,
   });
 
   if (offline && !liveDiaryLoaded(queryClient)) return <OfflineDiaryView />;

@@ -217,7 +217,7 @@ export function buildDestinations(ctx: DestinationsContext): Destination[] {
 
   // ── Workspace — the daily-driver tools. `today` is the hero tile; the rest
   //    fill the bento grid. Ordered by how often staff reach for them. ────────
-  list.push({ id: 'today', label: 'Today', hint: "Today's appointments, takings and anything to sort out", icon: { ios: 'sun.max.fill', android: 'wb_sunny', web: 'wb_sunny' }, tile: TILE.amber, group: 'workspace', kind: 'route', target: '/today', featured: true, primary: true, keywords: ['home', 'dashboard', 'overview'] });
+  list.push({ id: 'today', label: 'Today', hint: 'Appointments, takings and what needs you', icon: { ios: 'sun.max.fill', android: 'wb_sunny', web: 'wb_sunny' }, tile: TILE.amber, group: 'workspace', kind: 'route', target: '/today', featured: true, primary: true, keywords: ['home', 'dashboard', 'overview'] });
   // Checkout (POS app step 1, UX spec §13.3 `app.tile.checkout`): only with the POS switch on.
   if (ctx.posEnabled === true) {
     list.push({ id: 'checkout', label: 'Checkout', hint: "Take payments and see today's sales", icon: { ios: 'creditcard.fill', android: 'point_of_sale', web: 'point_of_sale' }, tile: TILE.emerald, group: 'workspace', kind: 'route', target: '/checkout', featured: true, keywords: ['till', 'pos', 'sale', 'payment', 'pay', 'receipt', 'refund'] });

@@ -500,8 +500,8 @@ function FeatureFlagsCard({ resolvedFlags, rawFlags, disabled }: FeatureFlagsCar
         patch,
         key === 'waitlist_v2'
           ? forCollective && collectiveParams
-            ? `Waitlist is on for ${collectiveParams.collective}. Each business can adjust email and SMS under Settings, Communications, Waitlist invites.`
-            : 'Waitlist is on. Adjust email/SMS under Settings → Communications → Waitlist invites.'
+            ? `Waitlist is on for ${collectiveParams.collective}. Each business can adjust email and SMS under More, Communications, Waitlist invite.`
+            : 'Waitlist is on. Adjust email and SMS under More, Communications, Waitlist invite.'
           : forCollective && collectiveParams
             ? collectiveSettingsCopy.savedForCollective(collectiveParams)
             : 'Setting saved.',
@@ -797,7 +797,7 @@ function FeatureFlagsCard({ resolvedFlags, rawFlags, disabled }: FeatureFlagsCar
                     />
                   ))}
                   <Text variant="caption" tone="muted" style={styles.waitlistNote}>
-                    Waitlist email/SMS templates are under Settings → Communications.
+                    Waitlist email and SMS templates are under More, Communications.
                   </Text>
                 </View>
               ) : null}

@@ -8,7 +8,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   default: () => mockWindow,
 }));
 
-import { MONTH_PICKER_MAX_WIDTH, MonthDatePicker } from '@/components/booking-wizard/MonthDatePicker';
+import { MONTH_PICKER_MAX_WIDTH, MonthDatePicker, dateCellLabel } from '@/components/booking-wizard/MonthDatePicker';
 
 /**
  * Press a control and flush the resulting state update — the day cells and
@@ -90,7 +90,7 @@ describe('MonthDatePicker', () => {
   it('selects a tapped day and jumps months from a week shortcut', async () => {
     await render(<MonthDatePicker {...baseProps} weekShortcuts />);
 
-    await press(() => screen.getByLabelText('2026-06-20'));
+    await press(() => screen.getByLabelText(`${dateCellLabel('2026-06-20')}`));
     expect(baseProps.onSelectDate).toHaveBeenCalledWith('2026-06-20');
 
     // +2 weeks from 2026-06-18 = 2026-07-02 → page the calendar and select it.
@@ -212,15 +212,15 @@ describe('MonthDatePicker: dates with no places left', () => {
       />,
     );
 
-    const full = screen.getByLabelText('2026-06-22, full');
+    const full = screen.getByLabelText(`${dateCellLabel('2026-06-22')}, full`);
     expect(full.props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText('Full')).toBeTruthy();
     expect(screen.getByText('Full: every place on that date is taken.')).toBeTruthy();
 
-    await press(() => screen.getByLabelText('2026-06-22, full'));
+    await press(() => screen.getByLabelText(`${dateCellLabel('2026-06-22')}, full`));
     expect(baseProps.onSelectDate).not.toHaveBeenCalled();
 
-    await press(() => screen.getByLabelText('2026-06-20, available'));
+    await press(() => screen.getByLabelText(`${dateCellLabel('2026-06-20')}, available`));
     expect(baseProps.onSelectDate).toHaveBeenCalledWith('2026-06-20');
   });
 
@@ -233,10 +233,10 @@ describe('MonthDatePicker: dates with no places left', () => {
       />,
     );
 
-    expect(screen.getByLabelText('2026-06-25, sold out')).toBeTruthy();
+    expect(screen.getByLabelText(`${dateCellLabel('2026-06-25')}, sold out`)).toBeTruthy();
     // An open date always wins; a past date is just past.
-    expect(screen.getByLabelText('2026-06-20, available')).toBeTruthy();
-    expect(screen.getByLabelText('2026-06-10')).toBeTruthy();
+    expect(screen.getByLabelText(`${dateCellLabel('2026-06-20')}, available`)).toBeTruthy();
+    expect(screen.getByLabelText(`${dateCellLabel('2026-06-10')}`)).toBeTruthy();
     expect(screen.getAllByText('Sold out')).toHaveLength(1);
   });
 
@@ -252,7 +252,7 @@ describe('MonthDatePicker: dates with no places left', () => {
 
     await render(<MonthDatePicker {...props} />);
     expect(screen.queryByText('Full')).toBeNull();
-    expect(screen.getByLabelText('2026-06-22').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByLabelText(`${dateCellLabel('2026-06-22')}`).props.accessibilityState).toMatchObject({ disabled: true });
   });
 });
 
@@ -260,8 +260,16 @@ describe("the days of the months either side", () => {
   it('are left blank, so a free day there never looks closed (release checklist, 27 Nov 2026)', async () => {
     // June 2026 starts on a Monday and ends on a Tuesday: the grid's last rows are July's days.
     await render(<MonthDatePicker {...baseProps} availableDates={new Set(['2026-06-20', '2026-07-01'])} />);
-    expect(screen.getByLabelText('2026-06-20, available')).toBeTruthy();
+    expect(screen.getByLabelText(`${dateCellLabel('2026-06-20')}, available`)).toBeTruthy();
     expect(screen.queryByLabelText(/^2026-07-01/)).toBeNull();
     expect(screen.queryByLabelText(/^2026-05-31/)).toBeNull();
+  });
+});
+
+describe('dateCellLabel (found on a phone, 3 Dec 2026)', () => {
+  it('says the day as a person would, not the ISO date', () => {
+    expect(dateCellLabel('2026-12-04')).toBe('Friday 4 December');
+    expect(dateCellLabel('2026-06-20')).toBe('Saturday 20 June');
+    expect(dateCellLabel('2028-02-29')).toBe('Tuesday 29 February');
   });
 });
