@@ -1300,6 +1300,107 @@ describe('ModifyBookingSheet', () => {
       }
     });
 
+    it("changes one service's add-ons at checkout, and saves them through the visit endpoint (3 Dec 2026)", async () => {
+      jest.useFakeTimers();
+      try {
+        mockAddonGroups = [ADDON_GROUP];
+        // The server says what each service's add-ons are: the first has Gloss, the others none.
+        mockVisitSchedule.mockResolvedValue(
+          visitPlan({
+            services: visitPlan().services.map((svc) => ({
+              ...(svc as Record<string, unknown>),
+              addon_ids: (svc as { id: string }).id === 'bk-lead' ? ['addon-gloss'] : [],
+            })),
+          }),
+        );
+        await renderVisit();
+        // Only the services whose service offers add-ons get the control (svc-1 here, twice).
+        expect(screen.getByText('Add-ons: Gloss')).toBeTruthy();
+        await pressLabel('Change add-ons for Cut & Finish', 0);
+        await press('Treatment');
+        await press('Continue');
+        expect(screen.getByText('Add-ons: Gloss, Treatment')).toBeTruthy();
+        await settleAvailability();
+        await press('Save whole visit');
+
+        expect(mockModify).not.toHaveBeenCalled();
+        expect(visitWrite()).toEqual(
+          expect.objectContaining({
+            services: [{ booking_id: 'bk-lead', addons: [{ addon_id: 'addon-gloss' }, { addon_id: 'addon-treatment' }] }],
+          }),
+        );
+        // Nothing moved, so the follow-up says what changed and offers no notice to the client.
+        expect(screen.getByText('Add-ons updated')).toBeTruthy();
+        expect(screen.queryByText(/^Notify /)).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('on a service that has already happened, keeps its times and checks nothing (3 Dec 2026)', async () => {
+      jest.useFakeTimers();
+      try {
+        mockAddonGroups = [{ ...ADDON_GROUP, addons: ADDON_GROUP.addons.map((a) => (a.id === 'addon-treatment' ? { ...a, additional_duration_minutes: 15 } : a)) }];
+        mockVisitSchedule.mockResolvedValue(
+          visitPlan({
+            services: visitPlan().services.map((svc) => ({
+              ...(svc as Record<string, unknown>),
+              addon_ids: [],
+              addons_keep_times: (svc as { id: string }).id === 'bk-lead',
+            })),
+          }),
+        );
+        await renderVisit();
+        await pressLabel('Change add-ons for Cut & Finish', 0);
+        await press('Treatment');
+        await press('Continue');
+        expect(screen.getByText('Add-ons: Treatment (keeps its times)')).toBeTruthy();
+        expect(
+          screen.getByText('This service has already started, so the add-ons are recorded and its times stay as they are.'),
+        ).toBeTruthy();
+        await press('Save whole visit');
+        // Add-ons only: no length, so the server keeps the slot.
+        expect(visitWrite()).toEqual(
+          expect.objectContaining({ services: [{ booking_id: 'bk-lead', addons: [{ addon_id: 'addon-treatment' }] }] }),
+        );
+        expect(visitWrite()).not.toHaveProperty('allow_manual_overlap');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('on a service still to come, a clash offers Save anyway, which saves over it (3 Dec 2026)', async () => {
+      jest.useFakeTimers();
+      try {
+        mockAddonGroups = [ADDON_GROUP];
+        const { ApiError } = require('@/lib/api/client');
+        const plan = visitPlan({
+          services: visitPlan().services.map((svc) => ({ ...(svc as Record<string, unknown>), addon_ids: [], addons_keep_times: false })),
+        });
+        mockVisitSchedule.mockImplementation(async (body: Record<string, unknown>) => {
+          if (body.dry_run === true && Array.isArray(body.services)) {
+            throw new ApiError('Cut & Finish cannot go to 14:00: Conflicts with another booking. Nothing on this visit was changed.', 409, {});
+          }
+          return plan;
+        });
+        await renderVisit();
+        await pressLabel('Change add-ons for Cut & Finish', 0);
+        await press('Treatment');
+        await press('Continue');
+        await settleAvailability();
+        expect(screen.getByText('You can still save it if you are fitting the extra time in.')).toBeTruthy();
+        await press('Save anyway');
+        expect(visitWrite()).toEqual(
+          expect.objectContaining({
+            services: [{ booking_id: 'bk-lead', addons: [{ addon_id: 'addon-treatment' }] }],
+            allow_manual_overlap: true,
+          }),
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('checks the whole visit against the endpoint, never one service', async () => {
       jest.useFakeTimers();
       try {

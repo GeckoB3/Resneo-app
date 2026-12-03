@@ -218,16 +218,23 @@ export function visitRestoreRequest(args: {
   /** The calendar for a row that carried none. */
   practitionerId?: string | null;
   guardKnownRows?: boolean;
+  /**
+   * The add-ons to put back, by booking id, for the services whose add-ons the save changed. The
+   * length sent with them is the one the service had, which the server takes as final.
+   */
+  addonsByRow?: Readonly<Record<string, readonly string[]>>;
 }): Pick<VisitSchedulePatchInput, 'services' | 'known_booking_ids'> {
   return {
     services: args.services.map((row) => {
       const calendarId = row.calendarId || args.practitionerId || null;
+      const addons = args.addonsByRow?.[row.bookingId];
       return {
         booking_id: row.bookingId,
         booking_date: row.date ?? args.date,
         booking_time: toHms(row.startHm),
         ...(calendarId ? { practitioner_id: calendarId } : {}),
         duration_minutes: row.durationMinutes,
+        ...(addons ? { addons: addons.map((addon_id) => ({ addon_id })) } : {}),
       };
     }),
     ...(args.guardKnownRows === false
@@ -244,6 +251,35 @@ export interface VisitServiceEdit {
   time: string;
   calendarId: string | null;
   durationMinutes: number;
+  /**
+   * The service's add-ons (owner request, 3 Dec 2026: add-ons at checkout on a service of a visit).
+   * Undefined when the server did not say what they are, which keeps the add-ons control hidden.
+   */
+  addonIds?: string[];
+}
+
+/** Whether any service's day, start, calendar or length differs from the baseline (add-ons aside). */
+export function serviceSchedulesDiffer(
+  edits: Readonly<Record<string, VisitServiceEdit>>,
+  baseline: Readonly<Record<string, VisitServiceEdit>>,
+): boolean {
+  return Object.keys(baseline).some((id) => {
+    const e = edits[id];
+    const b = baseline[id]!;
+    return (
+      !!e &&
+      (e.date !== b.date || e.time !== b.time || e.calendarId !== b.calendarId || e.durationMinutes !== b.durationMinutes)
+    );
+  });
+}
+
+/** Whether two add-on lists hold different add-ons, order aside. */
+export function addonIdsDiffer(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  if (a === undefined || b === undefined) return false;
+  if (a.length !== b.length) return true;
+  const x = [...a].sort();
+  const y = [...b].sort();
+  return x.some((v, i) => v !== y[i]);
 }
 
 /**
@@ -257,26 +293,39 @@ export function visitServiceEditsRequest(args: {
   rowIds: readonly string[];
   edits: Readonly<Record<string, VisitServiceEdit>>;
   baseline: Readonly<Record<string, VisitServiceEdit>>;
+  /** Minutes a set of add-ons adds, for a service whose length AND add-ons both changed. */
+  addonMinutes?: (addonIds: readonly string[]) => number;
 }): Pick<VisitSchedulePatchInput, 'services' | 'known_booking_ids'> {
   const services: VisitScheduleServiceInput[] = [];
   for (const id of args.rowIds) {
     const edit = args.edits[id];
     const base = args.baseline[id];
     if (!edit || !base) continue;
-    if (
-      edit.date === base.date &&
-      edit.time === base.time &&
-      edit.calendarId === base.calendarId &&
-      edit.durationMinutes === base.durationMinutes
-    ) {
-      continue;
-    }
+    const scheduleChanged =
+      edit.date !== base.date ||
+      edit.time !== base.time ||
+      edit.calendarId !== base.calendarId ||
+      edit.durationMinutes !== base.durationMinutes;
+    const addonsChanged = addonIdsDiffer(edit.addonIds, base.addonIds);
+    if (!scheduleChanged && !addonsChanged) continue;
+    // The edited length is the length with the add-ons the service had; with a new set, the server
+    // takes a length as final, so the set's change in minutes goes on top of it here.
+    const addonDelta =
+      scheduleChanged && addonsChanged && args.addonMinutes
+        ? args.addonMinutes(edit.addonIds ?? []) - args.addonMinutes(base.addonIds ?? [])
+        : 0;
     services.push({
       booking_id: id,
-      booking_date: edit.date,
-      booking_time: toHms(edit.time),
-      ...(edit.calendarId ? { practitioner_id: edit.calendarId } : {}),
-      duration_minutes: Math.max(MIN_CORE_DURATION_MINUTES, edit.durationMinutes),
+      // Only the add-ons changed: the server keeps the slot and adds their minutes itself.
+      ...(scheduleChanged
+        ? {
+            booking_date: edit.date,
+            booking_time: toHms(edit.time),
+            ...(edit.calendarId ? { practitioner_id: edit.calendarId } : {}),
+            duration_minutes: Math.max(MIN_CORE_DURATION_MINUTES, edit.durationMinutes + addonDelta),
+          }
+        : {}),
+      ...(addonsChanged ? { addons: (edit.addonIds ?? []).map((addon_id) => ({ addon_id })) } : {}),
     });
   }
   return { services, known_booking_ids: [...args.rowIds] };

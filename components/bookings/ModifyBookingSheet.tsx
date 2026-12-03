@@ -34,6 +34,8 @@ import {
   isMultiCalendarVisit,
   visitRestoreRequest,
   visitScheduleRequest,
+  addonIdsDiffer,
+  serviceSchedulesDiffer,
   visitServiceEditsRequest,
   visitServiceLinesRequest,
   type VisitServiceEdit,
@@ -89,6 +91,7 @@ import {
   ModifyDateStep,
   ModifyNotifyStep,
   ModifyTimeStep,
+  ModifyVisitAddonsStep,
   ModifyVisitServiceStep,
 } from '@/components/bookings/modify/ModifyBookingSteps';
 
@@ -280,6 +283,10 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
    * something else would be worse than not offering it.
    */
   const [savedServiceChange, setSavedServiceChange] = useState(false);
+  /** The last save changed add-ons and nothing else: its follow-up offers no notice (3 Dec 2026). */
+  const [savedAddonsOnly, setSavedAddonsOnly] = useState(false);
+  /** The visit's end as the last per-service check planned it, add-on minutes included. */
+  const [checkedVisitEnd, setCheckedVisitEnd] = useState<string | null>(null);
   /** The span the endpoint says this visit has, once its opening dry run answers. */
   const [visitPlannedMinutes, setVisitPlannedMinutes] = useState<number | null>(null);
   /**
@@ -310,6 +317,10 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
    * and length controls stand aside meanwhile, as the web's do.
    */
   const [serviceEdits, setServiceEdits] = useState<Record<string, VisitServiceEdit>>({});
+  /** The service of the visit whose add-ons are being chosen (`mode === 'visitAddons'`). */
+  const [addonEditId, setAddonEditId] = useState<string | null>(null);
+  /** Services of the visit that have already happened: their add-ons keep the times (3 Dec 2026). */
+  const [keepTimesRows, setKeepTimesRows] = useState<ReadonlySet<string>>(new Set());
   const [baselineServiceEdits, setBaselineServiceEdits] = useState<
     Record<string, VisitServiceEdit>
   >({});
@@ -582,6 +593,22 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
     [services, serviceId],
   );
   const hasAddonGroups = addonGroups.length > 0;
+  /** Every add-on in the catalogue by id: a visit's services each have their own (3 Dec 2026). */
+  const catalogAddonById = useMemo(() => {
+    const map = new Map<string, { name: string; minutes: number }>();
+    for (const svc of services) {
+      for (const group of svc.addon_groups ?? []) {
+        for (const addon of group.addons) {
+          map.set(addon.id, { name: addon.name, minutes: addon.additional_duration_minutes });
+        }
+      }
+    }
+    return map;
+  }, [services]);
+  const addonMinutesOf = useCallback(
+    (ids: readonly string[]) => ids.reduce((sum, id) => sum + (catalogAddonById.get(id)?.minutes ?? 0), 0),
+    [catalogAddonById],
+  );
 
   // Flat addon -> {price, duration} lookup for the chosen service so totals and
   // chips read the catalogue (not the booking snapshot, which may be stale).
@@ -721,8 +748,13 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
   // the base duration is still unresolved — never a guess.
   // On a visit this IS the wall-clock span, gaps and add-ons already inside it —
   // adding the add-on minutes again would lengthen the visit by them on save.
+  // A service that has already happened keeps its times when its add-ons change (3 Dec 2026): its
+  // length stays what it was opened with, whatever the new add-ons take.
+  const singleKeepsTimes = !isVisit && detailQuery.data?.addons_keep_times === true;
   const effectiveDuration =
-    duration == null ? null : duration + (isVisit ? 0 : addonTotals.durationMinutes);
+    duration == null
+      ? null
+      : duration + (isVisit ? 0 : singleKeepsTimes ? openedAddonMinutes : addonTotals.durationMinutes);
 
   // ---- Processing time ------------------------------------------------------
   // A booking snapshots its service's processing gaps at creation, and the
@@ -1231,6 +1263,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
             rowIds: editRows.map((r) => r.bookingId),
             edits: serviceEdits,
             baseline: baselineServiceEdits,
+            addonMinutes: addonMinutesOf,
           })
         : visitScheduleRequest({
         services: editRows,
@@ -1248,6 +1281,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
       serviceEditsChanged,
       serviceEdits,
       baselineServiceEdits,
+      addonMinutesOf,
       editRows,
       target?.date,
       target?.time,
@@ -1347,6 +1381,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
               sig: signature,
               result: { state: 'valid', outsideHours: plan.outside_hours === true },
             });
+            setCheckedVisitEnd(typeof plan.end_time === 'string' ? plan.end_time.slice(0, 5) : null);
             // One client in two places (G13): said before saving; the save then keeps it.
             setVisitOverlapWarning(visitOverlapNote(plan.visit_overlaps));
           } catch (e) {
@@ -1463,6 +1498,8 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
             calendarId: s.calendar_id ?? null,
             startHm: s.booking_time.slice(0, 5),
             durationMinutes: s.duration_minutes,
+            // Absent from an older server, which keeps the add-ons control hidden.
+            addonIds: Array.isArray(s.addon_ids) ? [...s.addon_ids] : undefined,
           }));
         if (rows.length > 0 && rows.every((r) => Number.isFinite(r.durationMinutes))) {
           setPlannedRows(rows);
@@ -1474,11 +1511,13 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
                 time: r.startHm,
                 calendarId: r.calendarId ?? target.practitionerId ?? null,
                 durationMinutes: r.durationMinutes,
+                ...(r.addonIds ? { addonIds: r.addonIds } : {}),
               } satisfies VisitServiceEdit,
             ]),
           );
           setServiceEdits(seeded);
           setBaselineServiceEdits(seeded);
+          setKeepTimesRows(new Set((plan.services ?? []).filter((s) => s.addons_keep_times === true).map((s) => s.id)));
         }
         /**
          * The service list, but only when EVERY row resolved to a service id.
@@ -1526,11 +1565,44 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
    * the hole moves earlier. It is also the repair for visits an earlier
    * per-service edit already damaged.
    */
-  const check: CheckState = !canCheck
-    ? { state: 'idle' }
-    : checked.sig === signature
-      ? checked.result
-      : { state: 'checking' };
+  /** The rows whose add-ons this edit changes. */
+  const addonChangedRows = isVisit
+    ? Object.keys(baselineServiceEdits).filter((id) => addonIdsDiffer(serviceEdits[id]?.addonIds, baselineServiceEdits[id]?.addonIds))
+    : addonsSeeded &&
+        addonIdsDiffer(
+          validAddonIds,
+          (currentAddons ?? []).map((a) => a.addon_id).filter((id): id is string => !!id && addonById.has(id)),
+        )
+      ? [target?.id ?? '']
+      : [];
+  /**
+   * Only add-ons change, on services that have already happened: a record of what the client had,
+   * so nothing is checked against the diary and the times stay (owner decision, 3 Dec 2026).
+   */
+  const keepsTimesNow =
+    addonChangedRows.length > 0 &&
+    !scheduleChanged &&
+    !durationEdited &&
+    (isVisit
+      ? !servicesChanged &&
+        !serviceSchedulesDiffer(serviceEdits, baselineServiceEdits) &&
+        addonChangedRows.every((id) => keepTimesRows.has(id))
+      : singleKeepsTimes &&
+        !reassignedPractitionerId &&
+        serviceId === (target?.serviceId ?? null) &&
+        (variantId ?? null) === (target?.serviceVariantId ?? null));
+  const check: CheckState = keepsTimesNow
+    ? { state: 'valid', outsideHours: false }
+    : !canCheck
+      ? { state: 'idle' }
+      : checked.sig === signature
+        ? checked.result
+        : { state: 'checking' };
+  /**
+   * A still-to-come service whose new add-ons run into another booking: staff may squeeze it in on
+   * purpose, as the diary lets them elsewhere ("Save anyway", 3 Dec 2026).
+   */
+  const canSaveAnyway = check.state === 'invalid' && addonChangedRows.length > 0 && !servicesChanged;
 
   const canSave =
     !!target &&
@@ -1543,8 +1615,10 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
     check.state !== 'invalid' &&
     check.state !== 'checking';
 
-  async function handleSave() {
+  async function handleSave(opts: { allowOverlap?: boolean } = {}) {
     if (!target || !practitionerId || effectiveDuration == null) return;
+    /** "Save anyway": run into another booking on purpose (3 Dec 2026). */
+    const overlapAllowed = opts.allowOverlap ? { allow_manual_overlap: true } : {};
     setError(null);
     /*
       Move whole visit, all businesses (7.5, S28): every business's services shift by the amount this
@@ -1602,6 +1676,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
         await visitSchedule.mutateAsync({
           ...visitScheduleRequestBody(),
           ...acknowledgeOverlap,
+          ...overlapAllowed,
           ...expectedVisitVersionsField(target.id, openedVersion),
           // Staff editing a visit by hand have decided where it goes.
           allow_outside_hours: true,
@@ -1613,6 +1688,9 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
         });
         hapticSuccess();
         if (visitScheduleTouched) {
+          setSavedAddonsOnly(
+            !scheduleChanged && !durationEdited && !serviceSchedulesDiffer(serviceEdits, baselineServiceEdits),
+          );
           setMode('notify');
           return;
         }
@@ -1643,6 +1721,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
       await modify.mutateAsync({
         // The version the sheet opened on: a colleague's change since is refused, not undone (X-F2).
         ...expectedVersionField(openedVersion),
+        ...overlapAllowed,
         booking_date: date,
         booking_time: `${minutesToTime(minutes)}:00`,
         ...(reassignedPractitionerId ? { practitioner_id: reassignedPractitionerId } : {}),
@@ -1765,6 +1844,12 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
                 services: editRows,
                 date: target.date,
                 practitionerId: target.practitionerId,
+                // The services whose add-ons the save changed get their old ones back.
+                addonsByRow: Object.fromEntries(
+                  Object.entries(baselineServiceEdits)
+                    .filter(([id, base]) => addonIdsDiffer(serviceEdits[id]?.addonIds, base.addonIds))
+                    .map(([id, base]) => [id, base.addonIds ?? []]),
+                ),
               })
             : {
                 shift: {
@@ -1851,9 +1936,11 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
 
   /** Null while the duration is unresolved — the end is unknown, not 30 minutes out. */
   const endPreview =
-    effectiveDuration == null
-      ? null
-      : minutesToTime((minutes + effectiveDuration) % (24 * 60));
+    isVisit && serviceEditsChanged && checkedVisitEnd
+      ? checkedVisitEnd
+      : effectiveDuration == null
+        ? null
+        : minutesToTime((minutes + effectiveDuration) % (24 * 60));
 
   // ---- Notify step: the save landed, the guest email is still held back -------
   // Content-sized (no `fill`), matching the calendar's post-drag prompt — a
@@ -1866,6 +1953,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
         onClose={onClose}
         handleNotify={handleNotify}
         savedServiceChange={savedServiceChange}
+        addonsOnly={savedAddonsOnly}
         undoing={undoing}
         handleUndo={handleUndo}
       />
@@ -1876,6 +1964,29 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
   // A STEP, not a nested sheet: opening a second modal from a visible one is
   // unreliable on iOS. The option list appears under the chosen service rather
   // than in a further step, for the same reason.
+  // ---- Add-ons for one service of a visit (3 Dec 2026) -------------------------
+  if (target && seededId === target.id && mode === 'visitAddons' && addonEditId && serviceEdits[addonEditId]) {
+    const line = (serviceLines ?? []).find((l) => l.bookingId === addonEditId);
+    const svc = line ? services.find((x) => x.id === line.serviceId) : undefined;
+    return (
+      <ModifyVisitAddonsStep
+        serviceName={svc?.name ?? null}
+        groups={svc?.addon_groups ?? []}
+        value={serviceEdits[addonEditId]!.addonIds ?? []}
+        onDone={(ids) => {
+          updateServiceEdit(addonEditId, { addonIds: ids });
+          setAddonEditId(null);
+          setMode('form');
+        }}
+        onCancel={() => {
+          setAddonEditId(null);
+          setMode('form');
+        }}
+        onClose={onClose}
+      />
+    );
+  }
+
   if (target && seededId === target.id && mode === 'visitService') {
     return (
       <ModifyVisitServiceStep
@@ -1980,8 +2091,16 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
                 {(serviceLines ?? []).map((line, index) => {
                   const edit = line.bookingId ? serviceEdits[line.bookingId] : undefined;
                   const expanded = !!line.bookingId && expandedEditId === line.bookingId;
+                  // New add-ons' minutes are part of the service's length once saved (3 Dec 2026).
+                  const addonDelta =
+                    edit &&
+                    line.bookingId &&
+                    !keepTimesRows.has(line.bookingId) &&
+                    addonIdsDiffer(edit.addonIds, baselineServiceEdits[line.bookingId]?.addonIds)
+                      ? addonMinutesOf(edit.addonIds ?? []) - addonMinutesOf(baselineServiceEdits[line.bookingId]?.addonIds ?? [])
+                      : 0;
                   const editEnd = edit
-                    ? minutesToTime(timeToMinutes(edit.time) + edit.durationMinutes)
+                    ? minutesToTime(timeToMinutes(edit.time) + edit.durationMinutes + addonDelta)
                     : null;
                   return (
                   <View key={line.key} style={styles.visitServiceBlock}>
@@ -2038,6 +2157,42 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
                       ))}
                     </View>
                   ) : null}
+                  {/* This service's add-ons (owner request, 3 Dec 2026: changed at
+                      checkout to match what the client had). Kept services only, and
+                      not while the visit's list is being rewritten, since a swapped
+                      service has add-ons of its own. */}
+                  {edit && line.bookingId && edit.addonIds !== undefined &&
+                  (services.find((x) => x.id === line.serviceId)?.addon_groups?.length ?? 0) > 0 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Change add-ons for ${visitLineLabel(line)}`}
+                      disabled={editorsLocked}
+                      onPress={() => {
+                        setAddonEditId(line.bookingId);
+                        setMode('visitAddons');
+                      }}
+                      style={styles.visitServiceEditToggle}>
+                      <Text variant="caption" tone={editorsLocked ? 'muted' : 'secondary'} style={{ flex: 1 }}>
+                        {edit.addonIds.length > 0
+                          ? `Add-ons: ${edit.addonIds.map((id) => catalogAddonById.get(id)?.name ?? 'Add-on').join(', ')}`
+                          : 'No add-ons'}
+                        {(() => {
+                          const base = baselineServiceEdits[line.bookingId]?.addonIds ?? [];
+                          // Already happened: the extra minutes were fitted in, so the times stay.
+                          if (keepTimesRows.has(line.bookingId)) {
+                            return addonIdsDiffer(edit.addonIds, base) ? ' (keeps its times)' : '';
+                          }
+                          const delta = addonMinutesOf(edit.addonIds) - addonMinutesOf(base);
+                          return delta !== 0 ? ` (${delta > 0 ? '+' : '−'}${Math.abs(delta)} min)` : '';
+                        })()}
+                      </Text>
+                      {!editorsLocked ? (
+                        <Text variant="bodySmall" color={colors.brand}>
+                          {edit.addonIds.length > 0 ? 'Change' : 'Add'}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  ) : null}
                   {/* This service's own day, start, calendar and length (web
                       #187, R29-14). Collapsed to one line until asked for; stands
                       aside while the visit is moved as one or its list rewritten. */}
@@ -2053,7 +2208,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
                         style={styles.visitServiceEditToggle}>
                         <Text variant="caption" tone={editorsLocked ? 'muted' : 'secondary'}>
                           {edit.date !== date ? `${formatDayHeading(edit.date)} · ` : ''}
-                          {edit.time}–{editEnd} · {formatDuration(edit.durationMinutes)}
+                          {edit.time}–{editEnd} · {formatDuration(edit.durationMinutes + addonDelta)}
                           {multiCalendarVisit && practitioners.some((p) => p.id === edit.calendarId)
                             ? ` · with ${practitioners.find((p) => p.id === edit.calendarId)!.name}`
                             : ''}
@@ -2143,7 +2298,7 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
                   variant="secondary"
                   onPress={() => openServicePicker(null)}
                 />
-                {serviceEditsChanged ? (
+                {serviceEditsChanged && serviceSchedulesDiffer(serviceEdits, baselineServiceEdits) ? (
                   <Text variant="caption" color={colors.warning}>
                     Only the services you changed move; the rest stay where they are. The
                     visit&rsquo;s own start and length stay put while you edit a service.
@@ -2519,8 +2674,10 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
             </Text>
           ) : check.state === 'valid' ? (
             <>
-              <Text variant="caption" color={colors.success}>
-                Time available ✓
+              <Text variant="caption" color={keepsTimesNow ? undefined : colors.success} tone={keepsTimesNow ? 'muted' : undefined}>
+                {keepsTimesNow
+                  ? 'This service has already started, so the add-ons are recorded and its times stay as they are.'
+                  : 'Time available ✓'}
               </Text>
               {check.outsideHours ? (
                 <Text variant="caption" color={colors.warning}>
@@ -2536,9 +2693,25 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
               ) : null}
             </>
           ) : check.state === 'invalid' ? (
-            <Text variant="caption" tone="danger">
-              {explainRefusal(check.reason) ?? check.reason}
-            </Text>
+            <>
+              <Text variant="caption" tone="danger">
+                {explainRefusal(check.reason) ?? check.reason}
+              </Text>
+              {canSaveAnyway ? (
+                <>
+                  <Text variant="caption" tone="muted">
+                    You can still save it if you are fitting the extra time in.
+                  </Text>
+                  <Button
+                    label="Save anyway"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => void handleSave({ allowOverlap: true })}
+                    loading={isVisit ? visitSchedule.isPending : modify.isPending}
+                  />
+                </>
+              ) : null}
+            </>
           ) : check.state === 'unknown' ? (
             <Text variant="caption" tone="muted">
               Could not pre-check availability. It will be checked when you save.

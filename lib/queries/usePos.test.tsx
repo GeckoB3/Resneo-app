@@ -173,6 +173,19 @@ describe('useStartSale', () => {
     expect(client.getQueryData(queryKeys.pos.sale(mockToken, 'sale-9'))).toEqual(sale);
   });
 
+  it("passes on what Check out updated to match the booking (3 Dec 2026)", async () => {
+    const sale = makeSale({ id: 'sale-9' });
+    const changes = { updated: ['Hair Up: Option 1 added, Option 2 removed.'], check: [] };
+    mockApiFetch.mockResolvedValue({ sale, created: false, booking_changes: changes });
+    const { wrapper } = setup();
+    const { result } = await renderHook(() => useStartSale(), { wrapper });
+    let answer: unknown;
+    await act(async () => {
+      answer = await result.current.mutateAsync({ clientRequestId: 'req-12345679', source: { type: 'booking', booking_id: 'b-1' } });
+    });
+    expect(answer).toEqual({ sale, bookingChanges: changes });
+  });
+
   it('starts a blank sale', async () => {
     mockApiFetch.mockResolvedValue({ sale: makeSale() });
     const { wrapper } = setup();

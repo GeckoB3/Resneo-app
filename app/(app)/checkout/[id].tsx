@@ -1,6 +1,6 @@
 import { format, parseISO } from 'date-fns';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ReceiptSheet, RefundSheet, TipSplitSheet } from '@/components/pos/AfterSaleSheets';
@@ -26,6 +26,8 @@ import {
 import { RewardReadyChip } from '@/components/pos/LoyaltyReward';
 import { IssuedVouchers, VoucherLineSheet, voucherLineDetails } from '@/components/pos/VoucherSheets';
 import { AmountRow, money, Notice, posStyles, usePosT } from '@/components/pos/parts';
+import { forgetBookingChanges, peekBookingChanges } from '@/lib/pos/booking-changes-store';
+import type { PosBookingChanges } from '@/lib/queries/usePos';
 import { PosVisitOtherPartsNote } from '@/components/pos/PosVisitOtherPartsNote';
 import { saleHref, useOpenCheckout } from '@/components/pos/useOpenCheckout';
 import { Badge } from '@/components/ui/Badge';
@@ -233,6 +235,11 @@ function SaleBody({
   const [line, setLine] = useState<PosSaleLine | null>(null);
   const [discountLineId, setDiscountLineId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** What Check out changed to match the booking, shown once (3 Dec 2026). */
+  const [bookingChanges, setBookingChanges] = useState<PosBookingChanges | null>(() => peekBookingChanges(sale.id));
+  useEffect(() => {
+    forgetBookingChanges(sale.id);
+  }, [sale.id]);
   const [receiptNote, setReceiptNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const offline = useIsOffline();
@@ -295,6 +302,16 @@ function SaleBody({
         </View>
 
         {notice ? <Notice tone="warning">{notice}</Notice> : null}
+        {bookingChanges ? (
+          <Notice
+            tone={bookingChanges.check.length > 0 ? 'warning' : 'info'}
+            action={{ label: t('add.done'), onPress: () => setBookingChanges(null) }}>
+            {[
+              ...(bookingChanges.updated.length > 0 ? [t('app.sale.bookingUpdated'), ...bookingChanges.updated] : []),
+              ...bookingChanges.check,
+            ].join(' ')}
+          </Notice>
+        ) : null}
 
         {history ? <Notice tone="warning">{t('hist.banner', { venue: historyVenue })}</Notice> : null}
 

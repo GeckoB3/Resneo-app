@@ -195,13 +195,22 @@ export type StartSaleInput =
  * Start a sale (`POST /api/venue/pos/sales`): from a booking, which opens the sale the booking is
  * already on when there is one (200), or a blank sale (201). Always `channel: 'app'`.
  */
+/**
+ * What Check out changed on an open sale to match its booking, or asks staff to check (web
+ * `refresh-booking-lines.ts`, 3 Dec 2026). Absent when nothing changed, and from an older server.
+ */
+export interface PosBookingChanges {
+  updated: string[];
+  check: string[];
+}
+
 export function useStartSale() {
   const accessToken = useAccessToken();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: StartSaleInput): Promise<PosSale> => {
+    mutationFn: async (input: StartSaleInput): Promise<{ sale: PosSale; bookingChanges: PosBookingChanges | null }> => {
       if (!accessToken) throw new Error('Could not confirm you are signed in. Please try again.');
-      const res = await posFetch<PosSaleResponse & { created?: boolean }>(posPaths.sales, {
+      const res = await posFetch<PosSaleResponse & { created?: boolean; booking_changes?: PosBookingChanges }>(posPaths.sales, {
         accessToken,
         method: 'POST',
         body: {
@@ -211,9 +220,9 @@ export function useStartSale() {
           ...(input.source.type === 'blank' && 'guestId' in input && input.guestId ? { guest_id: input.guestId } : {}),
         },
       });
-      return res.sale;
+      return { sale: res.sale, bookingChanges: res.booking_changes ?? null };
     },
-    onSuccess: (sale) => {
+    onSuccess: ({ sale }) => {
       queryClient.setQueryData(queryKeys.pos.sale(accessToken, sale.id), sale);
       invalidateAfterSaleWrite(queryClient, { money: false });
     },

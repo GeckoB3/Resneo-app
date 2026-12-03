@@ -4,9 +4,10 @@
  * Moved out of `ModifyBookingSheet.tsx` unchanged (codebase standards P5.2).
  * Each is a step inside the one sheet, never a sheet of its own (see `Mode`).
  */
-import { type Dispatch, type SetStateAction } from 'react';
+import { type Dispatch, type SetStateAction, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { AddonsStep } from '@/components/booking-wizard/AddonsStep';
 import { MonthDatePicker } from '@/components/booking-wizard/MonthDatePicker';
 import { type SlotPeriod } from '@/components/booking-wizard/TimeSlotStep';
 import { type ModifyBookingTarget } from '@/components/bookings/ModifyBookingSheet';
@@ -19,7 +20,7 @@ import { formatDuration, type Mode } from '@/lib/booking/modify-booking-form';
 import { formatDayHeading } from '@/lib/dates/venue-dates';
 import { hapticSelect } from '@/lib/haptics';
 import { spacing } from '@/theme/index';
-import type { AppointmentCatalogService } from '@/types/appointment-catalog';
+import type { AppointmentCatalogAddonGroup, AppointmentCatalogService } from '@/types/appointment-catalog';
 
 export interface ModifyNotifyStepProps {
   target: ModifyBookingTarget;
@@ -29,6 +30,8 @@ export interface ModifyNotifyStepProps {
   savedServiceChange: boolean;
   undoing: boolean;
   handleUndo: () => Promise<void>;
+  /** Only add-ons changed: nothing moved, so there is nothing to tell the client (3 Dec 2026). */
+  addonsOnly?: boolean;
 }
 
 /** The save landed and the guest email is still held back: notify, skip, or undo. */
@@ -40,16 +43,25 @@ export function ModifyNotifyStep({
   savedServiceChange,
   undoing,
   handleUndo,
+  addonsOnly = false,
 }: ModifyNotifyStepProps) {
   return (
     <Sheet visible onClose={onClose}>
-      <Text variant="subheading">{isVisit ? 'Visit moved' : 'Booking moved'}</Text>
+      <Text variant="subheading">{addonsOnly ? 'Add-ons updated' : isVisit ? 'Visit moved' : 'Booking moved'}</Text>
       <Text variant="caption" tone="muted">
-        Let {target.guestName} know about the change?
+        {addonsOnly
+          ? `No message is sent to ${target.guestName} for this.`
+          : `Let ${target.guestName} know about the change?`}
       </Text>
       <View style={styles.noticeActions}>
-        <Button label={`Notify ${target.guestName}`} fullWidth onPress={handleNotify} />
-        <Button label="Don't notify" variant="secondary" fullWidth onPress={onClose} />
+        {addonsOnly ? (
+          <Button label="Done" fullWidth onPress={onClose} />
+        ) : (
+          <>
+            <Button label={`Notify ${target.guestName}`} fullWidth onPress={handleNotify} />
+            <Button label="Don't notify" variant="secondary" fullWidth onPress={onClose} />
+          </>
+        )}
         {/* No Undo once the SERVICES changed — see `savedServiceChange`. */}
         {savedServiceChange ? (
           <Text variant="caption" tone="muted">
@@ -170,6 +182,43 @@ export function ModifyVisitServiceStep({
             }}
             style={styles.actionButton}
           />
+        </View>
+      </View>
+    </Sheet>
+  );
+}
+
+export interface ModifyVisitAddonsStepProps {
+  serviceName: string | null;
+  groups: AppointmentCatalogAddonGroup[];
+  /** The service's add-ons as the form holds them. */
+  value: string[];
+  /** Keep the new choice and go back to the form. */
+  onDone: (addonIds: string[]) => void;
+  /** Go back to the form, keeping what it had. */
+  onCancel: () => void;
+  onClose: () => void;
+}
+
+/**
+ * One service's add-ons, for a service that is part of a visit (owner request, 3 Dec 2026: at
+ * checkout a single booking's add-ons could be changed, but not one service of a visit). The
+ * wizard's own add-ons step, so the rules (one per group, minimums, maximums) are the same.
+ */
+export function ModifyVisitAddonsStep({ serviceName, groups, value, onDone, onCancel, onClose }: ModifyVisitAddonsStepProps) {
+  const [draft, setDraft] = useState<string[]>(value);
+  return (
+    <Sheet visible fill onClose={onClose}>
+      <View style={styles.stepBody}>
+        <AddonsStep
+          groups={groups}
+          value={draft}
+          onChange={setDraft}
+          onContinue={() => onDone(draft)}
+          serviceName={serviceName}
+        />
+        <View style={styles.actions}>
+          <Button label="Cancel" variant="secondary" onPress={onCancel} style={styles.actionButton} />
         </View>
       </View>
     </Sheet>

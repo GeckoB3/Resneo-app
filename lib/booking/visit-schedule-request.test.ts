@@ -1,9 +1,11 @@
 import type { VisitEditService } from '@/lib/booking/appointment-visit';
 import {
+  addonIdsDiffer,
   defaultAddedServiceCalendar,
   isMultiCalendarVisit,
   visitRestoreRequest,
   visitScheduleRequest,
+  visitServiceEditsRequest,
   visitServiceLinesRequest,
 } from '@/lib/booking/visit-schedule-request';
 
@@ -284,5 +286,61 @@ describe('a visit with more than one person (split-visit plan G11, G12)', () => 
     expect(defaultAddedServiceCalendar({ ...args, serviceId: 's-wax' })).toBe('bea');
     // Nobody offers it at all: the person before, and the server says why not.
     expect(defaultAddedServiceCalendar({ ...args, serviceId: 's-none' })).toBe('steph');
+  });
+});
+
+describe('add-ons on a service of a visit (3 Dec 2026)', () => {
+  const base = { date: '2026-12-04', time: '10:00', calendarId: 'cal-1', durationMinutes: 60, addonIds: ['nail-art'] };
+  const minutes = (ids: readonly string[]) => ids.reduce((s, id) => s + (id === 'french' ? 15 : 0), 0);
+
+  it('names a service whose add-ons alone changed, with its add-ons and no slot', () => {
+    const body = visitServiceEditsRequest({
+      rowIds: ['b1', 'b2'],
+      edits: { b1: { ...base, addonIds: ['nail-art', 'french'] }, b2: { ...base, addonIds: [] } },
+      baseline: { b1: base, b2: { ...base, addonIds: [] } },
+      addonMinutes: minutes,
+    });
+    expect(body.services).toEqual([{ booking_id: 'b1', addons: [{ addon_id: 'nail-art' }, { addon_id: 'french' }] }]);
+  });
+
+  it('the same add-ons in another order are no change', () => {
+    const body = visitServiceEditsRequest({
+      rowIds: ['b1'],
+      edits: { b1: { ...base, addonIds: ['b', 'a'] } },
+      baseline: { b1: { ...base, addonIds: ['a', 'b'] } },
+    });
+    expect(body.services).toEqual([]);
+  });
+
+  it('a new length and new add-ons together send the length with the new add-ons', () => {
+    const body = visitServiceEditsRequest({
+      rowIds: ['b1'],
+      edits: { b1: { ...base, durationMinutes: 75, addonIds: ['nail-art', 'french'] } },
+      baseline: { b1: base },
+      addonMinutes: minutes,
+    });
+    expect(body.services).toEqual([
+      expect.objectContaining({ booking_id: 'b1', duration_minutes: 90, addons: [{ addon_id: 'nail-art' }, { addon_id: 'french' }] }),
+    ]);
+  });
+
+  it('an undo puts the old add-ons back with the length the service had', () => {
+    const body = visitRestoreRequest({
+      services: [
+        { bookingId: 'b1', date: '2026-12-04', calendarId: 'cal-1', startHm: '10:00', durationMinutes: 60 },
+        { bookingId: 'b2', date: '2026-12-04', calendarId: 'cal-1', startHm: '11:00', durationMinutes: 30 },
+      ] as never,
+      date: '2026-12-04',
+      addonsByRow: { b1: ['nail-art'] },
+    });
+    expect(body.services).toEqual([
+      expect.objectContaining({ booking_id: 'b1', duration_minutes: 60, addons: [{ addon_id: 'nail-art' }] }),
+      expect.not.objectContaining({ addons: expect.anything() }),
+    ]);
+  });
+
+  it('a server that does not report add-ons never asks to change them', () => {
+    expect(addonIdsDiffer(undefined, ['a'])).toBe(false);
+    expect(addonIdsDiffer(['a'], ['a', 'b'])).toBe(true);
   });
 });

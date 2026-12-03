@@ -136,6 +136,11 @@ export interface BookingDetailAddon {
  * @see _reference/reserve-ni/src/app/api/venue/bookings/[id]/route.ts
  */
 export interface BookingDetail extends ContactsHiddenFlag {
+  /**
+   * The service has already happened (arrived, started, finished, or its start has passed): an
+   * add-on change keeps its times and is not checked against the diary (web, 3 Dec 2026).
+   */
+  addons_keep_times?: boolean;
   id: string;
   status: BookingStatus;
   /**

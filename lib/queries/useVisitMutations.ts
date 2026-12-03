@@ -94,6 +94,11 @@ export interface VisitScheduleServiceInput {
   practitioner_id?: string;
   /** 5..840 */
   duration_minutes?: number;
+  /**
+   * This service's add-ons as they should be (web, 3 Dec 2026). Without `duration_minutes` their
+   * minutes are added to or taken off the current length; with it, that is the length with them.
+   */
+  addons?: { addon_id: string }[];
 }
 
 /** One service of the visit, as the plan will lay it out. */
@@ -112,6 +117,11 @@ export interface VisitPlannedService {
   moved: boolean;
   /** Whether this request changes the row (false on a `shift: {}` dry run). */
   changed?: boolean;
+  /** The service's add-ons as they stand (or will, after this request); absent from an older server. */
+  addon_ids?: string[];
+  addons_changed?: boolean;
+  /** Already happened: an add-on change keeps this service's times and is not checked (3 Dec 2026). */
+  addons_keep_times?: boolean;
 }
 
 /** What the endpoint says the save will do (or, on a dry run, would do). */

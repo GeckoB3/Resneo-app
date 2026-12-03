@@ -47,7 +47,7 @@ export function stepStartMinutes(current: number, direction: 1 | -1): number {
  * second modal from a visible one is unreliable on iOS, and a month grid nested
  * in the form's ScrollView would put two same-axis scrollers on screen at once.
  */
-export type Mode = 'form' | 'date' | 'time' | 'notify' | 'visitService';
+export type Mode = 'form' | 'date' | 'time' | 'notify' | 'visitService' | 'visitAddons';
 
 /** One line of a visit's service list, as the form holds it. */
 export type VisitServiceLine = {

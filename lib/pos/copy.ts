@@ -662,6 +662,8 @@ export const POS_COPY = {
   'app.sale.fee.title': 'Add a fee',
   'app.sale.newSaleStarting': 'Starting a sale…',
   'app.sale.openFailed': "We couldn't open checkout. Please try again.",
+  // Check out brought an open sale's add-on lines into line with its booking (3 Dec 2026).
+  'app.sale.bookingUpdated': 'Updated to match the booking.',
   'app.sale.refundNothing': 'There is nothing left to refund on this sale.',
   'app.sale.refundFrom': 'From {method}',
   'app.sale.tipChange.title': 'Change tip split',

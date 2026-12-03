@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 
 import { newPaymentAttemptId } from '@/lib/payments/attempt-id';
 import { posErrorMessage } from '@/lib/pos/api';
+import { rememberBookingChanges } from '@/lib/pos/booking-changes-store';
 import { POS_COPY } from '@/lib/pos/copy';
 import { useStartSale } from '@/lib/queries/usePos';
 import { useToast } from '@/providers/ToastProvider';
@@ -29,11 +30,14 @@ export function useOpenCheckout() {
       if (openingKey) return;
       setOpeningKey(key);
       try {
-        const sale = await start.mutateAsync(
+        const { sale, bookingChanges } = await start.mutateAsync(
           source === 'blank'
             ? { clientRequestId: newPaymentAttemptId(), source: { type: 'blank' } }
             : { clientRequestId: newPaymentAttemptId(), source: { type: 'booking', booking_id: source.bookingId } },
         );
+        // The booking changed since this sale started (3 Dec 2026): the sale screen says what was
+        // updated, or what to check.
+        rememberBookingChanges(sale.id, bookingChanges);
         if (options.replace) router.replace(saleHref(sale.id));
         else router.push(saleHref(sale.id));
         options.onOpened?.();
