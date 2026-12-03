@@ -2,10 +2,10 @@ import { SymbolView } from 'expo-symbols';
 import { useMemo, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
+import { NoServicesEmptyState } from '@/components/booking-wizard/NoServicesEmptyState';
 import { StaffDurationControl } from '@/components/booking-wizard/StaffDurationControl';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { PressableScale } from '@/components/ui/PressableScale';
@@ -406,12 +406,8 @@ export function ServicePickerStep({
   }
 
   if (rows.length === 0) {
-    return (
-      <EmptyState
-        title="No services available"
-        message="Add active services and staff in the web dashboard to take bookings here."
-      />
-    );
+    // AP-2: by role, with a button to the Services screen for an admin (it sent everyone to the web).
+    return <NoServicesEmptyState />;
   }
 
   return (

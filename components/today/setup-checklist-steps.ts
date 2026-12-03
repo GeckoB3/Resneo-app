@@ -19,6 +19,7 @@ export type SetupStepKey =
   | 'profile_complete'
   | 'availability_set'
   | 'guest_booking_ready'
+  | 'booking_link_shared'
   | 'stripe_connected'
   | 'first_booking_made'
   | 'secondary_event_catalog_ready'
@@ -47,6 +48,23 @@ export function isOptionalSetupStepKey(value: unknown): value is OptionalSetupSt
   );
 }
 
+/**
+ * The three suggestion rows after onboarding, which tick once tapped through. The server keeps
+ * those taps (`setup_checklist_clicked_keys`, `POST /api/venue/setup-checklist-clicked`, web FR-15)
+ * and accepts no other key.
+ */
+export const SUGGESTION_SETUP_STEP_KEYS = [
+  'customise_booking_page',
+  'review_comms',
+  'import_bookings_customers',
+] as const;
+
+export function isSuggestionSetupStepKey(value: unknown): value is SetupPromptKey {
+  return (
+    typeof value === 'string' && (SUGGESTION_SETUP_STEP_KEYS as readonly string[]).includes(value)
+  );
+}
+
 export interface SetupStep {
   /**
    * Unique id + list key. For required steps this matches a `SetupStatus` field
@@ -57,6 +75,8 @@ export interface SetupStep {
   key: SetupStepKey | SetupPromptKey;
   label: string;
   description: string;
+  /** The words on the step's button when it is pinned as the next step (web `actionLabel`). */
+  actionLabel: string;
   /** In-app route. Omitted for web-only steps, which carry {@link webPath}. */
   route?: Href;
   /**
@@ -64,8 +84,10 @@ export interface SetupStep {
    * booking page for "First test booking" (FR-11).
    */
   webPath?: string;
-  /** Marks the step complete once its row is tapped (see clicked-steps storage). */
+  /** Marks the step complete once its row is tapped (kept on the server, web FR-15). */
   completeOnClick?: boolean;
+  /** The row opens the share sheet (Copy link, Share, QR code) rather than a screen (web FR-7). */
+  share?: boolean;
   /**
    * Offers "Not now". Snoozing counts as settled, so the row drops out of the
    * list and stops holding the whole card open. Keys must be in
@@ -86,6 +108,7 @@ export const POST_ONBOARDING_SETUP_STEPS: SetupStep[] = [
     description:
       'Add your branding, cover photo, and welcome text so your booking page reflects your business.',
     route: '/manage/booking-page',
+    actionLabel: 'Booking page',
     completeOnClick: true,
   },
   {
@@ -94,6 +117,7 @@ export const POST_ONBOARDING_SETUP_STEPS: SetupStep[] = [
     description:
       'Check the emails and texts clients receive when they book, and tailor the wording to your business.',
     route: '/manage/communications',
+    actionLabel: 'Communications',
     completeOnClick: true,
   },
   {
@@ -103,6 +127,7 @@ export const POST_ONBOARDING_SETUP_STEPS: SetupStep[] = [
       'Bring your existing bookings and customer list into ResNeo so nothing is left behind.',
     // The in-app import wizard (same target as the More tab's "Import contacts").
     route: '/import' as Href,
+    actionLabel: 'Import data',
     completeOnClick: true,
   },
 ];
@@ -129,6 +154,7 @@ function getAvailabilityStep(model: string | undefined, onboardingDone: boolean)
           ? 'Adjust which services are offered on each calendar, or add more services.'
           : 'Add team calendars, link services, and set when clients can book.',
         route: '/manage/services',
+        actionLabel: 'Open Services',
       };
     case 'event_ticket':
       return {
@@ -136,6 +162,7 @@ function getAvailabilityStep(model: string | undefined, onboardingDone: boolean)
         label: 'Events',
         description: 'Review your events and ticket types, or create new ones.',
         route: '/events',
+        actionLabel: 'View events',
       };
     case 'class_session':
       return {
@@ -143,6 +170,7 @@ function getAvailabilityStep(model: string | undefined, onboardingDone: boolean)
         label: 'Classes & timetable',
         description: 'Review your class schedule, or add new classes.',
         route: '/classes',
+        actionLabel: 'View timetable',
       };
     case 'resource_booking':
       return {
@@ -150,6 +178,7 @@ function getAvailabilityStep(model: string | undefined, onboardingDone: boolean)
         label: 'Resources',
         description: 'Review your bookable resources, or add new ones.',
         route: '/resources',
+        actionLabel: 'View resources',
       };
     default:
       return {
@@ -157,19 +186,23 @@ function getAvailabilityStep(model: string | undefined, onboardingDone: boolean)
         label: 'Services & availability',
         description: 'Add staff calendars and set when clients can book.',
         route: '/manage/hours',
+        actionLabel: 'Business hours',
       };
   }
 }
 
-function getGuestBookingStep(model: string | undefined, onboardingDone: boolean): SetupStep {
+/**
+ * The row that makes a business bookable (web FR-6b): "Add your services". While it is open it is
+ * the pinned next step, and it opens the AI services set-up (`?setup=ai`), as the web does.
+ */
+function getGuestBookingStep(model: string | undefined): SetupStep {
   if (isUnifiedScheduling(model)) {
     return {
       key: 'guest_booking_ready',
-      label: 'Public booking page',
-      description: onboardingDone
-        ? 'Your booking page needs at least one active service linked to a calendar.'
-        : 'Clients need at least one calendar with an active service linked before they can book online.',
-      route: '/manage/booking-page',
+      label: 'Add your services',
+      description: 'Your booking page is empty until you add a service.',
+      route: '/manage/services?setup=ai' as Href,
+      actionLabel: 'Add your services',
     };
   }
   return {
@@ -178,6 +211,7 @@ function getGuestBookingStep(model: string | undefined, onboardingDone: boolean)
     description:
       'Add at least one active service and complete availability so online clients can see times and book.',
     route: '/manage/booking-page',
+    actionLabel: 'Booking page',
   };
 }
 
@@ -191,6 +225,7 @@ function getSecondaryCatalogSteps(enabledModels: string[], onboardingDone: boole
         ? 'Optional: add another ticketed event or edit existing ones.'
         : 'Add a ticketed event so clients can book from your Events tab.',
       route: '/events',
+      actionLabel: 'View events',
     });
   }
   if (enabledModels.includes('class_session')) {
@@ -201,6 +236,7 @@ function getSecondaryCatalogSteps(enabledModels: string[], onboardingDone: boole
         ? 'Optional: add a timetable rule or more class types.'
         : 'Add a class type and schedule so clients can book classes.',
       route: '/classes',
+      actionLabel: 'View timetable',
     });
   }
   if (enabledModels.includes('resource_booking')) {
@@ -211,6 +247,7 @@ function getSecondaryCatalogSteps(enabledModels: string[], onboardingDone: boole
         ? 'Optional: add another bookable resource or edit slots.'
         : 'Add a bookable resource so clients can book it from the Resources tab.',
       route: '/resources',
+      actionLabel: 'View resources',
     });
   }
   return steps;
@@ -233,8 +270,33 @@ export function firstTestBookingStep(status: SetupStatus): SetupStep {
     optional: true,
   };
   return slug
-    ? { ...base, webPath: `/book/${encodeURIComponent(slug)}` }
-    : { ...base, route: '/manage/booking-page' };
+    ? { ...base, webPath: `/book/${encodeURIComponent(slug)}`, actionLabel: 'Open booking page' }
+    : { ...base, route: '/manage/booking-page', actionLabel: 'Booking page' };
+}
+
+/** The booking page's slug, when the server sends one. */
+export function readVenueSlug(status: Pick<SetupStatus, 'venue_slug'>): string | null {
+  const raw: unknown = status.venue_slug;
+  const slug = typeof raw === 'string' ? raw.trim() : '';
+  return slug || null;
+}
+
+/**
+ * "Share your booking link" (web FR-7): opens the share sheet. It ticks once the link has been
+ * copied or shared from anywhere in ResNeo, or a client has booked online. Only offered when the
+ * server sends `booking_link_shared` (a web from 2 Dec 2026): an older one would leave it unticked
+ * for good. With no booking page address yet it opens the Booking page screen, where it is set.
+ */
+export function shareLinkStep(status: SetupStatus): SetupStep | null {
+  if (typeof status.booking_link_shared !== 'boolean') return null;
+  const base = {
+    key: 'booking_link_shared' as const,
+    label: 'Share your booking link',
+    description: 'Put it in your social media bio, on your website, or print the QR code.',
+  };
+  return readVenueSlug(status)
+    ? { ...base, share: true, actionLabel: 'Share your link' }
+    : { ...base, route: '/manage/booking-page', actionLabel: 'Booking page' };
 }
 
 /**
@@ -252,18 +314,22 @@ export function getSetupSteps(status: SetupStatus): SetupStep[] {
       key: 'profile_complete',
       label: 'Business profile',
       description: onboardingDone
-        ? 'Review logo, contact details, and business settings.'
+        ? 'Make sure your business name and address are filled in. This ticks once both are saved.'
         : 'Add your business name, address, phone number, and cover photo.',
       route: '/manage/venue-profile',
+      actionLabel: onboardingDone ? 'Business profile' : 'Complete profile',
     },
     getAvailabilityStep(model, onboardingDone),
   ];
 
   if (model === 'table_reservation' || isUnifiedScheduling(model)) {
-    steps.push(getGuestBookingStep(model, onboardingDone));
+    steps.push(getGuestBookingStep(model));
   }
 
   steps.push(...getSecondaryCatalogSteps(enabledModels, onboardingDone));
+
+  const share = shareLinkStep(status);
+  if (share) steps.push(share);
 
   steps.push(
     {
@@ -271,6 +337,7 @@ export function getSetupSteps(status: SetupStatus): SetupStep[] {
       label: 'Stripe payments',
       description: 'Connect Stripe so you can take deposits and card payments.',
       route: '/manage/plan',
+      actionLabel: 'Connect Stripe',
       optional: true,
     },
     firstTestBookingStep(status),
@@ -320,13 +387,90 @@ export function readSnoozedStepKeys(
   return new Set(raw.filter(isOptionalSetupStepKey));
 }
 
+export type SetupStepKind = 'required' | 'optional' | 'suggestion';
+
+/**
+ * Required rows are what a business needs before clients can find and book it, and only they
+ * count in the progress figure. Optional rows (payments, a test booking) may never be done, and
+ * suggestions (after onboarding) tick once tapped through. Web `stepKind`.
+ */
+export function stepKind(step: SetupStep): SetupStepKind {
+  if (step.completeOnClick) return 'suggestion';
+  if (step.optional) return 'optional';
+  return 'required';
+}
+
+/** Payments come early only for a business whose services ask for a deposit, full payment or a card. */
+function paymentsComeEarly(status: SetupStatus): boolean {
+  return status.takes_online_payments === true;
+}
+
+/**
+ * Impact order (web FR-6b): what makes the business bookable first, then payments when its
+ * services take them, then sharing the link, then a first test booking; payments for a business
+ * that takes none come after that, and the suggestions last.
+ */
+function impactRank(step: SetupStep, status: SetupStatus): number {
+  switch (step.key) {
+    case 'guest_booking_ready':
+      return 0;
+    case 'availability_set':
+      return 1;
+    case 'profile_complete':
+      return 2;
+    case 'secondary_event_catalog_ready':
+    case 'secondary_class_catalog_ready':
+    case 'secondary_resource_catalog_ready':
+      return 3;
+    case 'stripe_connected':
+      return paymentsComeEarly(status) ? 4 : 7;
+    case 'booking_link_shared':
+      return 5;
+    case 'first_booking_made':
+      return 6;
+    default:
+      return 8;
+  }
+}
+
+/** The rows in impact order. The sort is stable, so the suggestions keep their own order. */
+export function orderStepsByImpact(steps: readonly SetupStep[], status: SetupStatus): SetupStep[] {
+  return [...steps].sort((a, b) => impactRank(a, status) - impactRank(b, status));
+}
+
+/**
+ * The one row pinned as "Next step": the most important unfinished row. Never a suggestion, and
+ * never payments for a business whose services take no payment. Null when only those are left.
+ */
+export function pickNextStep(
+  orderedIncomplete: readonly SetupStep[],
+  status: SetupStatus,
+): SetupStep | null {
+  return (
+    orderedIncomplete.find(
+      (step) =>
+        stepKind(step) !== 'suggestion' &&
+        !(step.key === 'stripe_connected' && !paymentsComeEarly(status)),
+    ) ?? null
+  );
+}
+
 export interface SetupProgress {
+  /** Every row, in impact order. */
   steps: SetupStep[];
+  /** The rows still to do, in impact order. */
   incompleteSteps: SetupStep[];
+  /** The row pinned above the rest, or null. */
+  nextStep: SetupStep | null;
+  /** The unfinished rows other than the pinned one. */
+  listedSteps: SetupStep[];
+  /** Required rows done, and how many there are: only these count (web parity). */
   completedCount: number;
   totalCount: number;
   progressPct: number;
-  /** True once every derived step is complete (card should hide). */
+  /** Every required row is done; what is left is optional. */
+  essentialsDone: boolean;
+  /** True once every derived step is complete or snoozed (card should hide). */
   allComplete: boolean;
 }
 
@@ -341,19 +485,23 @@ export function deriveSetupProgress(
   clickedStepKeys?: ReadonlySet<string>,
   snoozedStepKeys: ReadonlySet<string> = readSnoozedStepKeys(status),
 ): SetupProgress {
-  const steps = getSetupSteps(status);
-  const incompleteSteps = steps.filter(
-    (s) => !isStepComplete(status, s, clickedStepKeys, snoozedStepKeys),
-  );
-  const completedCount = steps.length - incompleteSteps.length;
-  const totalCount = steps.length;
-  const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const steps = orderStepsByImpact(getSetupSteps(status), status);
+  const isDone = (s: SetupStep) => isStepComplete(status, s, clickedStepKeys, snoozedStepKeys);
+  const incompleteSteps = steps.filter((s) => !isDone(s));
+  const required = steps.filter((s) => stepKind(s) === 'required');
+  const completedCount = required.filter(isDone).length;
+  const totalCount = required.length;
+  const progressPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 100;
+  const nextStep = pickNextStep(incompleteSteps, status);
   return {
     steps,
     incompleteSteps,
+    nextStep,
+    listedSteps: incompleteSteps.filter((s) => s !== nextStep),
     completedCount,
     totalCount,
     progressPct,
-    allComplete: totalCount > 0 && completedCount === totalCount,
+    essentialsDone: completedCount === totalCount,
+    allComplete: steps.length > 0 && incompleteSteps.length === 0,
   };
 }

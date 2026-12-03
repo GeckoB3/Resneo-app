@@ -10,9 +10,17 @@ type SignInModeTabsProps = {
   onModeChange: (mode: SignInMode) => void;
 };
 
+/** The words on the second tab. */
+export const EMAIL_CODE_TAB_LABEL = 'Email me a code';
+
 /**
- * Password / Magic Link toggle — matches the segmented control on the web login page.
- * Staff login defaults to Password first (same as reserve-ni /login).
+ * Password / email-a-code toggle, matching the segmented control on the web login page. Staff
+ * login defaults to Password first (same as the web /login).
+ *
+ * The second tab said "Magic Link", which is jargon (HF-9, AP-5, review 2 Dec 2026). The web now
+ * says "Email me a link", because on the web the email's button signs you in. Here the same email
+ * is used for its code, which the app checks itself (`verifySignInCode`), so the tab promises a
+ * code.
  */
 export function SignInModeTabs({ mode, onModeChange }: SignInModeTabsProps) {
   const { colors } = useTheme();
@@ -27,7 +35,7 @@ export function SignInModeTabs({ mode, onModeChange }: SignInModeTabsProps) {
         }}
       />
       <ModeTab
-        label="Magic Link"
+        label={EMAIL_CODE_TAB_LABEL}
         selected={mode === 'magic'}
         onPress={() => {
           onModeChange('magic');

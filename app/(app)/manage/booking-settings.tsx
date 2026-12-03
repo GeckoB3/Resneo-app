@@ -20,6 +20,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { IconButton } from '@/components/ui/IconButton';
 import { Screen } from '@/components/ui/Screen';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
+import { OpenClassProductsLink } from '@/components/manage/OpenClassProductsLink';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { COLLECTIVE_SETTINGS_ROUTE, settingsCopy } from '@/lib/collective-area/settings-copy';
@@ -215,7 +216,7 @@ const FLAG_META: {
     key: 'class_commerce_enabled',
     title: 'Class packs, courses & memberships',
     description:
-      'Prepaid class packs, fixed-session courses, and recurring membership plans. Manage from the web dashboard.',
+      'Prepaid class packs, fixed-session courses, and recurring membership plans. Set them up in Class products.',
     webOnly: true,
   },
 ];
@@ -636,11 +637,8 @@ function FeatureFlagsCard({ resolvedFlags, rawFlags, disabled }: FeatureFlagsCar
                   <Text variant="caption" tone="muted">
                     {description}
                   </Text>
-                  {webOnly ? (
-                    <Text variant="caption" tone="brand" style={styles.webOnlyBadge}>
-                      Manage from web dashboard
-                    </Text>
-                  ) : null}
+                  {/* AP-2: a real button to the app's Class products screen. */}
+                  {key === 'class_commerce_enabled' ? <OpenClassProductsLink /> : null}
                   {byCollective && collectiveParams ? (
                     <Text variant="caption" tone="brand" style={styles.webOnlyBadge}>
                       {readOnly
@@ -1175,8 +1173,8 @@ export default function BookingSettingsScreen() {
         <Card>
           <Text variant="label">Also offer on your booking page</Text>
           <Text variant="caption" tone="muted" style={styles.cardCaption}>
-            Switching a type on adds it to your public booking page. Its catalogue is set up on the
-            web dashboard.
+            Switching a type on adds it to your public booking page. Set up what you offer in
+            Classes, Events or Resources, on the More tab.
           </Text>
           <View style={styles.section}>
             {SECONDARY_MODELS.filter((row) => row.model !== primaryModel).map((row, idx, arr) => (

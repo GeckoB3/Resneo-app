@@ -29,6 +29,7 @@ import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { reportActivationEvent } from '@/lib/metrics/reportActivationEvent';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
+import { SHARE_FAILED_MESSAGE, shareBookingLink } from '@/lib/share/share-booking-link';
 import {
   collectiveEmbedOptions,
   combinedScopeEmbedTarget,
@@ -457,6 +458,13 @@ export default function BookingPageScreen() {
     toast.success('Booking link copied.');
     reportActivationEvent(accessToken, 'booking_link_copied');
   }, [publicUrl, toast, accessToken]);
+  // Share link (web FR-7): the phone's share sheet; a finished share reports `booking_link_shared`.
+  const handleShareUrl = useCallback(async () => {
+    if (!publicUrl) return;
+    const outcome = await shareBookingLink(publicUrl, venue?.name);
+    if (outcome === 'failed') toast.error(SHARE_FAILED_MESSAGE);
+    if (outcome === 'shared') reportActivationEvent(accessToken, 'booking_link_shared');
+  }, [publicUrl, venue?.name, toast, accessToken]);
   const handleOpenPublic = useCallback(() => {
     if (!publicUrl) return;
     void WebBrowser.openBrowserAsync(publicUrl).catch(() => undefined);
@@ -654,6 +662,7 @@ export default function BookingPageScreen() {
             </Text>
             <View style={styles.urlActions}>
               <Button label="Copy link" variant="secondary" size="sm" onPress={() => void handleCopyUrl()} />
+              <Button label="Share link" variant="secondary" size="sm" onPress={() => void handleShareUrl()} />
               <Button label="Open page" variant="secondary" size="sm" onPress={handleOpenPublic} />
             </View>
           </>
@@ -1162,6 +1171,7 @@ const styles = StyleSheet.create({
     marginRight: spacing.sm,
   },
   urlActions: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     gap: spacing.sm,
   },

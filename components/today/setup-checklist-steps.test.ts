@@ -9,8 +9,12 @@ import {
   deriveSetupProgress,
   getSetupSteps,
   isOptionalSetupStepKey,
+  isSuggestionSetupStepKey,
+  orderStepsByImpact,
+  pickNextStep,
   readEnabledModels,
   readSnoozedStepKeys,
+  stepKind,
 } from '@/components/today/setup-checklist-steps';
 import type { SetupStatus } from '@/lib/queries/useSetupStatus';
 
@@ -120,18 +124,19 @@ describe('getSetupSteps — model-aware step set', () => {
 });
 
 describe('deriveSetupProgress — completion + progress', () => {
-  it('counts only the derived steps and computes a rounded percentage', () => {
-    // USE venue with no add-ons → 5 steps; profile + availability done = 2/5 = 40%.
+  it('counts only the required steps and computes a rounded percentage (web FR-6b)', () => {
+    // USE venue with no add-ons: 3 required rows (profile, calendars, services); 2 done = 67%.
     const p = deriveSetupProgress(
       status({ booking_model: 'unified_scheduling', profile_complete: true, availability_set: true }),
     );
-    expect(p.totalCount).toBe(5);
+    expect(p.totalCount).toBe(3);
     expect(p.completedCount).toBe(2);
-    expect(p.progressPct).toBe(40);
+    expect(p.progressPct).toBe(67);
+    // Impact order: services first; payments last for a business that takes none.
     expect(p.incompleteSteps.map((s) => s.key)).toEqual([
       'guest_booking_ready',
-      'stripe_connected',
       'first_booking_made',
+      'stripe_connected',
     ]);
     expect(p.allComplete).toBe(false);
   });
@@ -196,8 +201,9 @@ describe('snoozing optional steps', () => {
       undefined,
     );
     expect(p.incompleteSteps.map((s) => s.key)).toEqual(['first_booking_made']);
-    expect(p.completedCount).toBe(4);
-    expect(p.totalCount).toBe(5);
+    // Optional rows never count in the figure, snoozed or not.
+    expect(p.completedCount).toBe(3);
+    expect(p.totalCount).toBe(3);
   });
 
   it('lets the card hide itself once the optional steps are snoozed', () => {
@@ -254,5 +260,83 @@ describe('First test booking (FR-11)', () => {
     const step = firstBooking(status());
     expect(step?.route).toBe('/manage/booking-page');
     expect(step?.webPath).toBeUndefined();
+  });
+});
+
+describe('web parity, 2 Dec 2026 (FR-6b, FR-7)', () => {
+  it('calls the bookable row "Add your services" and opens the AI services set-up', () => {
+    const step = getSetupSteps(status()).find((x) => x.key === 'guest_booking_ready');
+    expect(step).toMatchObject({
+      label: 'Add your services',
+      description: 'Your booking page is empty until you add a service.',
+      route: '/manage/services?setup=ai',
+      actionLabel: 'Add your services',
+    });
+  });
+
+  it('adds "Share your booking link" only when the server sends booking_link_shared', () => {
+    expect(keys(status())).not.toContain('booking_link_shared');
+    const withShare = getSetupSteps(status({ booking_link_shared: false, venue_slug: 'studio-one' }));
+    const share = withShare.find((x) => x.key === 'booking_link_shared');
+    expect(share).toMatchObject({ label: 'Share your booking link', share: true, actionLabel: 'Share your link' });
+    expect(stepKind(share!)).toBe('required');
+  });
+
+  it('opens the Booking page screen for sharing when there is no booking page address yet', () => {
+    const share = getSetupSteps(status({ booking_link_shared: false })).find((x) => x.key === 'booking_link_shared');
+    expect(share?.share).toBeUndefined();
+    expect(share?.route).toBe('/manage/booking-page');
+  });
+
+  it('orders by impact and pins the most important unfinished row', () => {
+    const s = status({ booking_link_shared: false, venue_slug: 'a' });
+    const ordered = orderStepsByImpact(getSetupSteps(s), s).map((x) => x.key);
+    expect(ordered).toEqual([
+      'guest_booking_ready',
+      'availability_set',
+      'profile_complete',
+      'booking_link_shared',
+      'first_booking_made',
+      'stripe_connected',
+    ]);
+    expect(deriveSetupProgress(s).nextStep?.key).toBe('guest_booking_ready');
+  });
+
+  it('brings payments forward when services take them, and never pins them otherwise', () => {
+    const base = {
+      profile_complete: true,
+      availability_set: true,
+      guest_booking_ready: true,
+      booking_link_shared: false,
+      venue_slug: 'a',
+    };
+    expect(deriveSetupProgress(status({ ...base, takes_online_payments: true })).nextStep?.key).toBe(
+      'stripe_connected',
+    );
+    expect(deriveSetupProgress(status({ ...base, takes_online_payments: false })).nextStep?.key).toBe(
+      'booking_link_shared',
+    );
+    const onlyStripe = status({ ...base, booking_link_shared: true, first_booking_made: true });
+    expect(pickNextStep(deriveSetupProgress(onlyStripe).incompleteSteps, onlyStripe)).toBeNull();
+  });
+
+  it('never pins a suggestion', () => {
+    const s = status({
+      onboarding_completed: true,
+      profile_complete: true,
+      availability_set: true,
+      guest_booking_ready: true,
+      stripe_connected: true,
+      first_booking_made: true,
+    });
+    const p = deriveSetupProgress(s);
+    expect(p.incompleteSteps.map((x) => stepKind(x))).toEqual(['suggestion', 'suggestion', 'suggestion']);
+    expect(p.nextStep).toBeNull();
+    expect(p.essentialsDone).toBe(true);
+  });
+
+  it('knows the three suggestion keys the clicked route accepts', () => {
+    expect(isSuggestionSetupStepKey('review_comms')).toBe(true);
+    expect(isSuggestionSetupStepKey('stripe_connected')).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
 import { CalendarChips } from './bits';
+import { ConnectStripeNotice } from './ConnectStripeNotice';
 
 /**
  * What applies to every service the setup adds (web `ReviewSettings.tsx`): who offers them, a
@@ -161,10 +162,8 @@ export function ReviewSettings({
             ) : null}
           </>
         ) : (
-          <Text variant="bodySmall" tone="secondary">
-            To take deposits online, finish connecting Stripe on the web dashboard, under Settings, Payments. You can add
-            deposits to any service afterwards.
-          </Text>
+          // AP-2: the app connects Stripe itself; this used to send people to the web dashboard.
+          <ConnectStripeNotice />
         )}
       </View>
 

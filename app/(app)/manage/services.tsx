@@ -3292,8 +3292,8 @@ export default function ServicesScreen() {
               </>
             ) : (
               <Text variant="caption" tone="muted">
-                Location, processing-time blocks, and custom availability are managed by business
-                admins on the web dashboard.
+                Location, processing-time blocks, and custom availability are set by your business
+                admins.
               </Text>
             )}
 

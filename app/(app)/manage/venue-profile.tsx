@@ -4,17 +4,10 @@ import { collectiveSettingsCopy } from '@/lib/linked/collective-settings-copy';
 import { SymbolView } from 'expo-symbols';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import { RecentImportsSection } from '@/components/manage/RecentImportsSection';
+import { VenueLocationFields } from '@/components/manage/VenueLocationFields';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -31,6 +24,13 @@ import { normalizePhone } from '@/lib/phone/normalize';
 import { buildAddress, buildingNameField, parseAddress } from '@/lib/venue/addressFormat';
 import { isValidWebsiteUrlInput } from '@/lib/validation/url';
 import { isAppointmentPlanTier } from '@/lib/venue/venue-experience';
+import {
+  locationAddressProblem,
+  normaliseAddressPublic,
+  normaliseLocationMode,
+  requiredAddressFields,
+  type LocationMode,
+} from '@/lib/venue/location-mode';
 import { useUpdateVenue } from '@/lib/queries/useVenueSettings';
 import { useSlugAvailable } from '@/lib/queries/useSlugAvailable';
 import {
@@ -159,8 +159,12 @@ function buildPayloadFingerprint(fields: {
   cuisineType: string;
   priceBand: string;
   kitchenEmail: string;
+  locationMode: LocationMode;
+  townOnly: boolean;
 }): string {
   return JSON.stringify({
+    location_mode: fields.locationMode,
+    address_public: fields.townOnly ? 'town' : 'full',
     name: fields.name.trim(),
     address: buildAddress({
       name: fields.addrName.trim(),
@@ -196,6 +200,9 @@ export default function VenueProfileScreen() {
   const liveCollective = useLiveCollectiveSettings();
 
   const isAdmin = venue?.current_user_role === 'admin';
+  // FR-4 needs a web from 2 Dec 2026, whose GET /api/venue carries `location_mode`; an older one
+  // would ignore the choice, so the fields are not offered and the address saves as before.
+  const locationSupported = Boolean(venue && 'location_mode' in venue);
   const isAppointments = isAppointmentPlanTier(venue?.pricing_tier);
 
   // ------------------------------------------------------------------
@@ -219,6 +226,10 @@ export default function VenueProfileScreen() {
   const [cuisineType, setCuisineType] = useState('');
   const [priceBand, setPriceBand] = useState('');
   const [kitchenEmail, setKitchenEmail] = useState('');
+  // Where the business sees clients, and whether the public sees only its town (FR-4).
+  const [locationMode, setLocationMode] = useState<LocationMode>('premises');
+  const [townOnly, setTownOnly] = useState(false);
+  const [addressError, setAddressError] = useState<string | null>(null);
 
   // ------------------------------------------------------------------
   // Validation errors
@@ -273,6 +284,8 @@ export default function VenueProfileScreen() {
         cuisineType: (venue as VenueBootstrapExtended).cuisine_type ?? '',
         priceBand: (venue as VenueBootstrapExtended).price_band ?? '',
         kitchenEmail: (venue as VenueBootstrapExtended).kitchen_email ?? '',
+        locationMode: normaliseLocationMode((venue as VenueBootstrapExtended).location_mode),
+        townOnly: normaliseAddressPublic((venue as VenueBootstrapExtended).address_public) === 'town',
       })
     : null;
 
@@ -293,6 +306,8 @@ export default function VenueProfileScreen() {
         cuisineType,
         priceBand,
         kitchenEmail,
+        locationMode,
+        townOnly,
       })
     : null;
 
@@ -336,6 +351,9 @@ export default function VenueProfileScreen() {
     setPriceBand(ext.price_band ?? '');
 
     setKitchenEmail(ext.kitchen_email ?? '');
+
+    setLocationMode(normaliseLocationMode(ext.location_mode));
+    setTownOnly(normaliseAddressPublic(ext.address_public) === 'town');
 
     setSeeded(true);
   }, [venue, seeded]);
@@ -404,6 +422,27 @@ export default function VenueProfileScreen() {
     };
   }, [savedAt]);
 
+  /*
+    A blank building name is filled with the business name (web 2026-09-02,
+    matching onboarding), so the stored address reads "Name, Street, Town,
+    Postcode" and the booking page's map and directions link can find the
+    business rather than a bare street. Only once there is a street: a venue
+    with no address must not gain one of just its name.
+  */
+  function editedAddressParts() {
+    return {
+      name: addrName.trim() || (addrStreet.trim() ? name.trim() : ''),
+      street: addrStreet.trim(),
+      town: addrTown.trim(),
+      postcode: addrPostcode.trim(),
+    };
+  }
+
+  function addressChanged(): boolean {
+    const parsedPrev = parseAddress(venue?.address ?? null);
+    return buildAddress(editedAddressParts()) !== buildAddress(parsedPrev);
+  }
+
   // ------------------------------------------------------------------
   // Client-side validation
   // ------------------------------------------------------------------
@@ -417,6 +456,7 @@ export default function VenueProfileScreen() {
     setSlugFieldError(null);
     setKitchenEmailError(null);
     setTimezoneError(null);
+    setAddressError(null);
 
     if (!name.trim()) {
       setNameError('Business name is required.');
@@ -457,6 +497,15 @@ export default function VenueProfileScreen() {
       setTimezoneError('Choose a timezone from the list.');
       ok = false;
     }
+    // The address each mode needs (web FR-4), checked when the address or the mode changes, as the
+    // server does, so a business that never touches them is not stopped from saving its phone.
+    if (venue && locationSupported && (addressChanged() || locationMode !== normaliseLocationMode((venue as VenueBootstrapExtended).location_mode))) {
+      const problem = locationAddressProblem(locationMode, { street: addrStreet, town: addrTown, postcode: addrPostcode });
+      if (problem) {
+        setAddressError(problem);
+        ok = false;
+      }
+    }
     return ok;
   }
 
@@ -471,31 +520,24 @@ export default function VenueProfileScreen() {
     setSavedAt(null);
 
     const prev = venue as VenueBootstrapExtended;
-    const parsedPrev = parseAddress(venue.address);
 
     // Diff-only PATCH body
     const patch: Record<string, unknown> = {};
 
     if (name.trim() !== (venue.name ?? '')) patch.name = name.trim();
 
-    // A blank building name is filled with the business name (web 2026-09-02,
-    // matching onboarding), so the stored address reads "Name, Street, Town,
-    // Postcode" and the booking page's map and directions link can find the
-    // business rather than a bare street. Only once there is a street: a venue
-    // with no address must not gain one of just its name.
-    const newAddr = buildAddress({
-      name: addrName.trim() || (addrStreet.trim() ? name.trim() : ''),
-      street: addrStreet.trim(),
-      town: addrTown.trim(),
-      postcode: addrPostcode.trim(),
-    });
-    const prevAddr = buildAddress({
-      name: parsedPrev.name,
-      street: parsedPrev.street,
-      town: parsedPrev.town,
-      postcode: parsedPrev.postcode,
-    });
-    if (newAddr !== prevAddr) patch.address = newAddr;
+    const parts = editedAddressParts();
+    const modeChanged = locationMode !== normaliseLocationMode(prev.location_mode);
+    if (addressChanged()) patch.address = buildAddress(parts);
+    // FR-4: the mode, the town-only choice, and the address as its parts so the server checks
+    // them against the mode. An older web ignores these three and saves `address` as before.
+    if (modeChanged) patch.location_mode = locationMode;
+    const addressPublic = townOnly ? 'town' : 'full';
+    if (addressPublic !== normaliseAddressPublic(prev.address_public)) patch.address_public = addressPublic;
+    if (locationSupported && (patch.address !== undefined || modeChanged)) {
+      patch.location_mode = locationMode;
+      patch.address_parts = parts;
+    }
 
     const normalisedPhone = normalizePhone(phone);
     if (normalisedPhone !== (venue.phone ?? '')) patch.phone = normalisedPhone;
@@ -543,6 +585,10 @@ export default function VenueProfileScreen() {
           : null;
       if (serverError === SERVER_INVALID_WEBSITE) {
         setWebsiteError(WEBSITE_ERROR_MESSAGE);
+        return;
+      }
+      if (typeof serverError === 'string' && /^Please enter .*(postcode|town)/.test(serverError)) {
+        setAddressError(serverError);
         return;
       }
       setError(e instanceof ApiError ? e.message : 'Could not save business details. Please try again.');
@@ -649,21 +695,14 @@ export default function VenueProfileScreen() {
   const isSaving = update.isPending;
   const ext = venue as VenueBootstrapExtended;
   const hintInfo = slugHintText();
+  const required = requiredAddressFields(locationMode);
 
   return (
     <>
-    <Screen scroll={false} padded={false}>
+    {/* AP-9: Screen's own keyboard handling. KeyboardAvoidingView with 'height' does nothing on
+        Android edge-to-edge (components/ui/Screen.tsx), which left fields under the keyboard. */}
+    <Screen scroll keyboardAvoiding padded={false} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       {header}
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
           {/* Business name */}
           <SectionHeader title="Business details" />
 
@@ -676,9 +715,21 @@ export default function VenueProfileScreen() {
             error={nameError ?? undefined}
           />
 
+          {/* Where clients are seen (FR-4), then the address that mode needs. */}
+          {locationSupported ? (
+            <VenueLocationFields
+              mode={locationMode}
+              onModeChange={(m) => { setLocationMode(m); setAddressError(null); }}
+              townOnly={townOnly}
+              onTownOnlyChange={setTownOnly}
+            />
+          ) : null}
+
           {/* Address — 4 structured fields */}
           <View style={[styles.fieldset, { borderLeftColor: colors.border }]}>
-            <Text variant="label" tone="secondary">Address</Text>
+            <Text variant="label" tone="secondary">
+              {locationMode === 'online' ? 'Address (optional)' : locationMode === 'mobile' ? 'The area you work in' : 'Address'}
+            </Text>
             <Input
               label="Building / business name"
               value={addrName}
@@ -688,28 +739,29 @@ export default function VenueProfileScreen() {
               autoCapitalize="words"
             />
             <Input
-              label="Street"
+              label={required.street ? 'Street *' : 'Street'}
               value={addrStreet}
-              onChangeText={setAddrStreet}
+              onChangeText={(v) => { setAddrStreet(v); setAddressError(null); }}
               maxLength={200}
               placeholder="e.g. 12 Main Street"
               autoCapitalize="words"
             />
             <Input
-              label="Town / city"
+              label={required.town ? 'Town / city *' : 'Town / city'}
               value={addrTown}
-              onChangeText={setAddrTown}
+              onChangeText={(v) => { setAddrTown(v); setAddressError(null); }}
               maxLength={100}
               placeholder="e.g. Belfast"
               autoCapitalize="words"
             />
             <Input
-              label="Postcode"
+              label={required.postcode ? 'Postcode *' : 'Postcode'}
               value={addrPostcode}
-              onChangeText={setAddrPostcode}
+              onChangeText={(v) => { setAddrPostcode(v); setAddressError(null); }}
               maxLength={20}
               placeholder="e.g. BT1 1AA"
               autoCapitalize="characters"
+              error={addressError ?? undefined}
             />
           </View>
 
@@ -966,8 +1018,6 @@ export default function VenueProfileScreen() {
           />
 
           <View style={styles.spacer} />
-        </ScrollView>
-      </KeyboardAvoidingView>
     </Screen>
 
     <TimezonePickerSheet
@@ -1123,6 +1173,9 @@ function ImageUploadRow({ label, imageUrl, onPress, loading, colors }: ImageUplo
 // (Fields needed added to types/venue.ts — reported as sharedChangeRequest.)
 // ------------------------------------------------------------------
 interface VenueBootstrapExtended {
+  /** FR-4 (web 2 Dec 2026); absent on an older web, which reads as at premises, full address. */
+  location_mode?: string | null;
+  address_public?: string | null;
   no_show_grace_minutes?: number | null;
   logo_url?: string | null;
   cover_photo_url?: string | null;
@@ -1132,9 +1185,6 @@ interface VenueBootstrapExtended {
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
   content: {
     padding: spacing.base,
     gap: spacing.md,

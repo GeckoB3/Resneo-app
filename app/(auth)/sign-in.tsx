@@ -3,7 +3,13 @@ import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { SignInModeTabs, type SignInMode } from '@/components/auth/SignInModeTabs';
+import { NewBusinessLine } from '@/components/auth/NewBusinessLine';
+import { NOTHING_ARRIVING } from '@/components/auth/sign-in-copy';
+import {
+  EMAIL_CODE_TAB_LABEL,
+  SignInModeTabs,
+  type SignInMode,
+} from '@/components/auth/SignInModeTabs';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -97,7 +103,7 @@ export default function SignInScreen() {
   */
   function passwordSignInMessage(raw: string): string {
     if (/invalid login credentials/i.test(raw)) {
-      return 'That email and password did not match. If you have never set a password, use the Magic Link tab and we will email you a link to sign in.';
+      return `That email and password did not match. If you have never set a password, use the ${EMAIL_CODE_TAB_LABEL} tab and we will email you a code to sign in.`;
     }
     return raw;
   }
@@ -288,13 +294,14 @@ export default function SignInScreen() {
 
           An address with no account is answered exactly like one that has an
           account, so this screen cannot say "no such account" without undoing
-          that. What it CAN do is name the two reasons nothing arrives, and the
-          second reason is the one nobody guesses: in ResNeo an account comes
-          from booking with a venue, not from typing an address here.
+          that. What it CAN do is name the reasons nothing arrives, and the
+          last is the one nobody guesses: an account is never made here. It
+          comes from signing a business up on the website, being invited to a
+          team, or booking with a business (AP-5: the old line only covered
+          clients, and told a new business owner the wrong thing).
         */}
         <Text variant="caption" tone="muted" style={styles.center}>
-          Nothing arriving? Check the address for a typo. Your ResNeo account is created the first
-          time you book with a business, so if you have never booked there may not be one yet.
+          {NOTHING_ARRIVING}
         </Text>
 
         <View style={styles.formBlock}>
@@ -462,7 +469,7 @@ export default function SignInScreen() {
           </>
         ) : (
           <Button
-            label={loading ? 'Sending…' : 'Send magic link'}
+            label={loading ? 'Sending…' : 'Email me a sign-in code'}
             loading={loading}
             onPress={() => {
               void handleMagicLink();
@@ -470,6 +477,8 @@ export default function SignInScreen() {
           />
         )}
       </View>
+
+      <NewBusinessLine />
     </AuthShell>
   );
 }

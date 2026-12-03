@@ -95,7 +95,7 @@ export async function completeAuthSession(
   return {
     ok: false,
     reason: 'generic',
-    message: 'Sign-in link is invalid or has expired. Request a new magic link.',
+    message: 'That sign-in link has expired or was already used. Ask for a new sign-in code and try again.',
   };
 }
 

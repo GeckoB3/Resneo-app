@@ -145,7 +145,7 @@ export const en = {
   setPassword: {
     title: 'Create your password',
     description:
-      'Open this screen from the invitation or password-reset link in your email, then choose a password for your account. You can sign in with email and password next time, or keep using magic links.',
+      'Open this screen from the invitation or password-reset link in your email, then choose a password for your account. You can sign in with email and password next time, or keep signing in with an emailed code.',
     newLabel: 'Password',
     newPlaceholder: 'At least 8 characters',
     confirmLabel: 'Confirm password',

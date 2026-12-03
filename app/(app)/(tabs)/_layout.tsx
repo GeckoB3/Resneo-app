@@ -9,6 +9,7 @@ import { LinkedVenueBanner } from '@/components/ui/LinkedVenueBanner';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { useColorScheme } from '@/components/useColorScheme';
 import { bookingsScreenTitle, clientsScreenTitle } from '@/lib/booking/terminology';
+import { useOpenTodayUntilSetUp } from '@/lib/navigation/useOpenTodayUntilSetUp';
 import { useNotifications } from '@/lib/queries/useNotifications';
 import { tabBarHeight, useIsTablet } from '@/lib/responsive';
 import { isAppointmentFromVenue } from '@/lib/venue/venue-experience';
@@ -136,6 +137,8 @@ export default function TabLayout() {
   const colors = colorScheme === 'dark' ? darkColors : lightColors;
   const { terminology, pricingTier, bookingModel } = useVenueContext();
   const isAppointment = isAppointmentFromVenue(pricingTier, bookingModel);
+  // Calendar stays the first tab; admins of a business still setting up are taken on to Today (AP-6).
+  useOpenTodayUntilSetUp();
 
   // Taller, safe-area-aware tab bar — comfortable touch targets, more so on
   // tablets. Both recompute on rotation (insets/dimensions are reactive).

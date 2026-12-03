@@ -9,9 +9,8 @@ import { useAccessToken } from '@/lib/queries/useAccessToken';
 export interface SetupStatus {
   setup_checklist_dismissed: boolean;
   /**
-   * Optional steps this staff member snoozed with "Not now". Server-side rather
-   * than on-device (unlike the tap-through nudges in `useClickedSetupSteps`) so
-   * a snooze holds across devices and sign-outs. Absent on older deploys.
+   * Optional steps this staff member snoozed with "Not now". Server-side so a
+   * snooze holds across devices and sign-outs. Absent on older deploys.
    */
   setup_checklist_snoozed_keys?: string[];
   onboarding_completed: boolean;
@@ -31,6 +30,21 @@ export interface SetupStatus {
   /** The public booking page's slug, for the first test booking step (web FR-11, 2 Dec 2026). */
   venue_slug?: string | null;
   secondary_resource_catalog_ready?: boolean;
+  /*
+    From the web of 2 Dec 2026 (FR-6b, FR-7, FR-15). All optional: an older web leaves them out,
+    and the checklist then behaves as it did before.
+  */
+  /**
+   * The suggestion rows this staff member has tapped through, kept on the server so they stay
+   * ticked after signing out and on every device. Replaces the per-device store.
+   */
+  setup_checklist_clicked_keys?: string[];
+  /** The booking link has been copied or shared, or a client has booked online. */
+  booking_link_shared?: boolean;
+  /** An active service asks for a deposit, full payment or a card: payments come early. */
+  takes_online_payments?: boolean;
+  /** The business name, for the share sheet. */
+  venue_name?: string | null;
 }
 
 export function useSetupStatus(enabled = true) {

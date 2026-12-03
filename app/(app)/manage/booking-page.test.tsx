@@ -337,3 +337,24 @@ describe('Booking page: the ResNeo marketplace card (web MarketplaceSection)', (
     expect(screen.getByTestId('marketplace-section').props.children).toBe('staff');
   });
 });
+
+describe('Booking page: Share link (web FR-7)', () => {
+  it('opens the share sheet with the booking link and reports booking_link_shared', async () => {
+     
+    const { Share } = require('react-native') as typeof import('react-native');
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction });
+    mockReportActivation.mockClear();
+    await act(async () => {
+      render(<BookingPageScreen />);
+    });
+
+    await press(() => screen.getByText('Share link'));
+
+    expect(shareSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'https://app.example.com/book/plus-1' }),
+      expect.anything(),
+    );
+    expect(mockReportActivation).toHaveBeenCalledWith('token-1', 'booking_link_shared');
+    shareSpy.mockRestore();
+  });
+});
