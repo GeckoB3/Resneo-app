@@ -19,7 +19,10 @@ jest.mock('@/components/ui/Sheet', () => {
 });
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
-jest.mock('@/providers/VenueProvider', () => ({ useVenueContext: () => ({ venue: { timezone: 'Europe/London' } }) }));
+jest.mock('@/providers/VenueProvider', () => ({
+  useVenueContext: () => ({ venue: { timezone: 'Europe/London' } }),
+  useOptionalVenueContext: () => ({ venue: { timezone: 'Europe/London' } }),
+}));
 jest.mock('@/lib/dates/use-venue-today', () => ({ useVenueToday: () => '2026-11-17' }));
 
 /** The dashboard home payload: an older server's (no count) unless a test says otherwise. */

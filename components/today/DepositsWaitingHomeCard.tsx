@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { SectionCard } from '@/components/ui/SectionCard';
+import { DismissNoticeButton } from '@/components/today/DismissNoticeButton';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { keepWithoutDepositLabel, keepWithoutDepositQuestion } from '@/lib/booking/deposit-owed-line';
@@ -12,6 +13,7 @@ import { formatPence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useKeepWithoutDeposit, useSendDepositPaymentLinkById } from '@/lib/queries/useBookingMutations';
 import { useDepositsWaiting } from '@/lib/queries/useDepositsWaiting';
+import { depositsNotice, useNotice } from '@/lib/today/dismissed-notices';
 import { useToast } from '@/providers/ToastProvider';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -53,7 +55,8 @@ export function DepositsWaitingHomeCard() {
   const data = waiting.data ?? null;
   const items = data?.items ?? [];
   const currency = data?.currency ?? 'GBP';
-  const show = !waiting.isError && items.length > 0;
+  const notice = useNotice('deposits', depositsNotice(data));
+  const show = !waiting.isError && items.length > 0 && !notice.hidden;
   const rows = expanded ? items : items.slice(0, DEPOSITS_SHOWN);
 
   async function send(item: DepositWaitingItem) {
@@ -103,6 +106,7 @@ export function DepositsWaitingHomeCard() {
               eyebrow="Deposits"
               title={depositsWaitingHeadline(data.count || items.length)}
               description="Send the payment link again, or keep the booking without it."
+              right={<DismissNoticeButton onPress={notice.dismiss} what="bookings waiting for payment" />}
             />
             <SectionCard.Body style={styles.body}>
               {rows.map((item, i) => (

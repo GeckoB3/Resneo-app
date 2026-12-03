@@ -1,13 +1,11 @@
-import { shouldShowCloseTheDay, type CloseTheDayResponse } from '@/lib/close-the-day/close-the-day';
-
 /**
  * How many things on Today need someone to act (web UX review AP-6): the count on the Calendar's
  * sun icon and in the More tab's badge, so a fee to charge or a booking waiting for payment is
  * seen without opening Today first.
  *
- * Each part counts exactly what its Today card shows, by the card's own rule:
- *  - Close the day: only when the card would show (`shouldShowCloseTheDay`): today's unsettled
- *    visits once the day is over, earlier ones this week, and open sales from earlier days;
+ * Only things that cost money or carry a legal duty count (owner, 3 Dec 2026: visits not yet
+ * settled no longer do, and Close the day is gone). Each part counts exactly what its Today card
+ * shows, by the card's own rule, and a card someone dismissed counts nothing (`dismissed-notices.ts`):
  *  - Fees to charge (admins): the fees listed;
  *  - Clients asking to be deleted (admins): the requests;
  *  - Stripe cannot take charges (admins): one warning;
@@ -17,17 +15,11 @@ import { shouldShowCloseTheDay, type CloseTheDayResponse } from '@/lib/close-the
  * hides itself.
  */
 export interface NeedsAttentionParts {
-  closeTheDay: CloseTheDayResponse | null | undefined;
   feesToCharge: { count: number; items: readonly unknown[] } | null | undefined;
   erasureRequests: number;
   chargesOffWarning: boolean;
   waitingForCard: { available: boolean; count: number };
   depositsWaiting: { count?: number; items: readonly unknown[] } | null | undefined;
-}
-
-export function closeTheDayCount(data: CloseTheDayResponse | null | undefined): number {
-  if (!data || !shouldShowCloseTheDay(data)) return 0;
-  return (data.day_over ? data.visits.length : 0) + data.earlier_visits.length + data.stale_open_sales.length;
 }
 
 export function needsAttentionCount(parts: NeedsAttentionParts): number {
@@ -40,7 +32,6 @@ export function needsAttentionCount(parts: NeedsAttentionParts): number {
       : 0;
   const cards = parts.waitingForCard.available ? Math.max(0, parts.waitingForCard.count) : 0;
   return (
-    closeTheDayCount(parts.closeTheDay) +
     fees +
     Math.max(0, parts.erasureRequests) +
     (parts.chargesOffWarning ? 1 : 0) +

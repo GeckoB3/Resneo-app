@@ -10,7 +10,7 @@ import { useTheme } from '@/theme/useTheme';
 /**
  * The Calendar toolbar's sun icon, which opens Today, with the count of things there that need
  * someone to act (AP-6): fees to charge, deletion requests, the Stripe warning, bookings waiting
- * for a card or a deposit, and Close the day once it shows. The count is in the button's name for
+ * for a card or a deposit, leaving out any notice dismissed on Today. The count is in the button's name for
  * screen readers; the badge is decoration.
  */
 export function TodayAttentionButton() {

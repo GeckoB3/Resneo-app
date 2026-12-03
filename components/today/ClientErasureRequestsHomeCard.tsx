@@ -4,9 +4,11 @@ import { StyleSheet, View } from 'react-native';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SectionCard } from '@/components/ui/SectionCard';
+import { DismissNoticeButton, NoticeHeaderRight } from '@/components/today/DismissNoticeButton';
 import { ERASURE_COPY, erasureRequestsHeadline } from '@/lib/guests/erasure-request-copy';
 import { useClientErasureRequests } from '@/lib/queries/useClientErasureRequests';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
+import { erasureNotice, useNotice } from '@/lib/today/dismissed-notices';
 import { spacing } from '@/theme/index';
 
 /** Where Review goes: the Clients list, whose box at the top answers each request. */
@@ -22,13 +24,19 @@ export function ClientErasureRequestsHomeCard() {
   const isAdmin = useStaffMe().data?.staff?.role === 'admin';
   const query = useClientErasureRequests(null, { enabled: isAdmin });
   const n = query.data?.requests.length ?? 0;
-  if (!isAdmin || n === 0) return null;
+  const notice = useNotice('erasure', erasureNotice(query.data?.requests));
+  if (!isAdmin || n === 0 || notice.hidden) return null;
 
   return (
     <SectionCard elevated>
       <SectionCard.Header
         title={erasureRequestsHeadline(n)}
-        right={<Badge label={String(n)} tone="warning" solid />}
+        right={
+          <NoticeHeaderRight>
+            <Badge label={String(n)} tone="warning" solid />
+            <DismissNoticeButton onPress={notice.dismiss} what="clients asking to be deleted" />
+          </NoticeHeaderRight>
+        }
       />
       <SectionCard.Footer style={styles.footer}>
         <View style={styles.actions}>

@@ -3,9 +3,11 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { SectionCard } from '@/components/ui/SectionCard';
+import { DismissNoticeButton } from '@/components/today/DismissNoticeButton';
 import { Text } from '@/components/ui/Text';
 import { useChargesOffWarning } from '@/lib/queries/useChargesOffWarning';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
+import { chargesOffNotice, useNotice } from '@/lib/today/dismissed-notices';
 import { spacing } from '@/theme/index';
 
 /** Where "Go to Payments" goes: the Plan & payments screen, with its Stripe card. */
@@ -22,11 +24,15 @@ export function ChargesOffWarningHomeCard() {
   const isAdmin = useStaffMe().data?.staff?.role === 'admin';
   const query = useChargesOffWarning(isAdmin);
   const shown = isAdmin ? query.data : null;
-  if (!shown) return null;
+  const notice = useNotice('chargesOff', chargesOffNotice(shown));
+  if (!shown || notice.hidden) return null;
 
   return (
     <SectionCard elevated>
-      <SectionCard.Header title={shown.title} />
+      <SectionCard.Header
+        title={shown.title}
+        right={<DismissNoticeButton onPress={notice.dismiss} what="the payments warning" />}
+      />
       <View style={styles.body}>
         <Text variant="bodySmall" tone="secondary">
           {shown.message}

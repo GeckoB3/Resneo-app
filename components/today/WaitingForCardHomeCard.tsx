@@ -5,9 +5,11 @@ import { StyleSheet, View } from 'react-native';
 import { CardBulkController, type CardBulkRequest } from '@/components/bookings/CardBulkController';
 import { Button } from '@/components/ui/Button';
 import { SectionCard } from '@/components/ui/SectionCard';
+import { DismissNoticeButton } from '@/components/today/DismissNoticeButton';
 import { waitingForCardHomeLine } from '@/lib/booking/card-hold';
 import { useVenueToday } from '@/lib/dates/use-venue-today';
 import { useWaitingForCardCount } from '@/lib/queries/useWaitingForCardCount';
+import { cardsNotice, useNotice } from '@/lib/today/dismissed-notices';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
 
@@ -27,13 +29,18 @@ export function WaitingForCardHomeCard() {
   const waiting = useWaitingForCardCount(today);
   const [request, setRequest] = useState<CardBulkRequest | null>(null);
 
-  const show = waiting.available && waiting.count > 0;
+  const notice = useNotice('cards', cardsNotice(waiting));
+  const show = waiting.available && waiting.count > 0 && !notice.hidden;
 
   return (
     <>
       {show ? (
         <SectionCard elevated>
-          <SectionCard.Header title="Cards" description={waitingForCardHomeLine(waiting.count)} />
+          <SectionCard.Header
+            title="Cards"
+            description={waitingForCardHomeLine(waiting.count)}
+            right={<DismissNoticeButton onPress={notice.dismiss} what="bookings waiting for a card" />}
+          />
           <SectionCard.Footer style={styles.footer}>
             <View style={styles.actions}>
               <Button

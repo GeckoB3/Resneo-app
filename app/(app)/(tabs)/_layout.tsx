@@ -246,8 +246,8 @@ export default function TabLayout() {
     [terminology, renderClientsIcon],
   );
   // Unread notifications, and the things on Today that need someone to act (AP-6: fees, deletion
-  // requests, the Stripe warning, bookings waiting for a card or a deposit, Close the day), surface
-  // as one badge on the More tab, where Today's tile is.
+  // requests, the Stripe warning, bookings waiting for a card or a deposit; not the ones dismissed),
+  // surface as one badge on the More tab, where Today's tile is.
   const notificationsQuery = useNotifications();
   const unreadCount = notificationsQuery.data?.unreadCount ?? 0;
   const attentionCount = useNeedsAttentionCount();

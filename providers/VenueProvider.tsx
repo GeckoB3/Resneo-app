@@ -84,6 +84,11 @@ export function VenueProvider({ children }: VenueProviderProps) {
 }
 
 /** Read venue bootstrap data anywhere under VenueProvider. */
+/** The venue context, or null outside a VenueProvider (for small helpers that also render in tests). */
+export function useOptionalVenueContext(): VenueContextValue | null {
+  return useContext(VenueContext);
+}
+
 export function useVenueContext(): VenueContextValue {
   const context = useContext(VenueContext);
   if (!context) {

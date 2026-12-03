@@ -8,12 +8,14 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { SectionCard } from '@/components/ui/SectionCard';
+import { DismissNoticeButton, NoticeHeaderRight } from '@/components/today/DismissNoticeButton';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { formatPence } from '@/lib/format';
 import { queryKeys } from '@/lib/queries/keys';
 import { useFeesToCharge, useSendFeeLink, useWaiveFee, waiveFeeErrorMessage } from '@/lib/queries/useFeesToCharge';
+import { feesNotice, useNotice } from '@/lib/today/dismissed-notices';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { useToast } from '@/providers/ToastProvider';
 import { spacing } from '@/theme/index';
@@ -68,7 +70,8 @@ export function FeesToChargeHomeCard() {
 
   const data = fees.data ?? null;
   const items = data?.items ?? [];
-  const show = !!data && data.count > 0 && items.length > 0;
+  const notice = useNotice('fees', feesNotice(data));
+  const show = !!data && data.count > 0 && items.length > 0 && !notice.hidden;
   const rows = expanded ? items : items.slice(0, FEES_SHOWN);
 
   const closeCharge = useCallback(() => {
@@ -118,7 +121,12 @@ export function FeesToChargeHomeCard() {
         <SectionCard elevated>
           <SectionCard.Header
             title={feesToChargeTitle(data.count, data.total_pence, data.currency)}
-            right={<Badge label={String(data.count)} tone="warning" solid />}
+            right={
+              <NoticeHeaderRight>
+                <Badge label={String(data.count)} tone="warning" solid />
+                <DismissNoticeButton onPress={notice.dismiss} what="fees to charge" />
+              </NoticeHeaderRight>
+            }
           />
           <SectionCard.Body style={styles.body}>
             {rows.map((fee, i) => (

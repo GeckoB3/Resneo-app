@@ -25,6 +25,7 @@ jest.mock('@/lib/api/client', () => ({
 }));
 
 import { ChargesOffWarningHomeCard } from './ChargesOffWarningHomeCard';
+import { __resetDismissedNoticesForTests } from '@/lib/today/dismissed-notices';
 
 const MESSAGE =
   'Your Stripe account cannot take payments yet, so clients cannot book these online: Colour and Yoga (class). Finish setting up Stripe in Settings, then Payments, and they will show on your booking page again. You can still book them for clients yourself.';
@@ -35,6 +36,7 @@ function wrap(children: ReactNode) {
 }
 
 beforeEach(() => {
+  __resetDismissedNoticesForTests();
   mockRole = 'admin';
   mockPaths.length = 0;
   mockPush.mockReset();
@@ -67,5 +69,16 @@ describe('ChargesOffWarningHomeCard (web R1122-CS1)', () => {
     await render(wrap(<ChargesOffWarningHomeCard />));
     expect(mockPaths).toHaveLength(0);
     expect(screen.queryByText('Go to Payments')).toBeNull();
+  });
+
+  it('Dismiss hides the warning and changes nothing else (owner, 3 Dec 2026)', async () => {
+    mockBody = { warning: { services: ['Colour'], classes: [], events: [] }, title: 'Clients cannot pay online yet', message: MESSAGE };
+    await render(wrap(<ChargesOffWarningHomeCard />));
+    await waitFor(() => expect(screen.getByText('Clients cannot pay online yet')).toBeTruthy());
+    const reads = mockPaths.length;
+    fireEvent.press(screen.getByLabelText('Dismiss: the payments warning'));
+    await waitFor(() => expect(screen.queryByText('Clients cannot pay online yet')).toBeNull());
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(mockPaths).toHaveLength(reads);
   });
 });
