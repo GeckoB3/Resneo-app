@@ -37,7 +37,7 @@ import {
   type CollectiveRuleSave,
   type CollectiveSettingsPayload,
 } from '@/lib/queries/useCollectiveSettings';
-import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
 import { useToast } from '@/providers/ToastProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -124,17 +124,15 @@ export function SettingsPanel({
 function useOpenSettingsLink() {
   const router = useRouter();
   const toast = useToast();
-  const siteLink = useWebDashboardLink();
+  // Opens signed in (AP-8), naming this venue (`?site=`, web roles plan §6.2b).
+  const openWeb = useOpenWebDashboard(toast.error);
   return (href: string) => {
     const route = appRouteForSettingsHref(href);
     if (route) {
       router.push(route as Href);
       return;
     }
-    const url = `${webOrigin().replace(/\/$/, '')}${siteLink(href)}`;
-    void WebBrowser.openBrowserAsync(url).catch(() =>
-      Linking.openURL(url).catch(() => toast.error('Could not open the browser.')),
-    );
+    openWeb(href);
   };
 }
 

@@ -14,6 +14,12 @@ jest.mock('expo-web-browser', () => ({ openBrowserAsync: (url: string) => mockOp
 const mockShare = jest.fn();
 jest.mock('@/lib/share/share-binary-file', () => ({ downloadAndShareFile: (args: unknown) => mockShare(args) }));
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token-A' }));
+// The web slip page opens signed in (AP-8) through the web hand-off.
+const mockOpenWeb = jest.fn((..._a: unknown[]) => Promise.resolve('signed-in'));
+jest.mock('@/lib/web/openWebDashboard', () => ({
+  ...jest.requireActual('@/lib/web/openWebDashboard'),
+  openWebDashboard: (...a: unknown[]) => mockOpenWeb(...a),
+}));
 jest.mock('@/lib/env', () => ({
   ...jest.requireActual<typeof import('@/lib/env')>('@/lib/env'),
   getApiUrl: () => 'https://api.example.test',
@@ -53,6 +59,8 @@ jest.mock('@/lib/queries/useOrders', () => ({
   useShopOrder: () => ({ data: mockDetail, isLoading: false, isRefetching: false, refetch: jest.fn() }),
   useOrderWrite: () => ({ mutateAsync: mockWrite, isPending: false }),
 }));
+
+import { OPEN_WEB_OFFLINE_MESSAGE } from '@/lib/web/openWebDashboard';
 
 import OrderScreen from './[id]';
 
@@ -103,6 +111,7 @@ beforeEach(() => {
   mockWrite.mockReset();
   mockShare.mockReset();
   mockOpenBrowser.mockClear();
+  mockOpenWeb.mockClear();
   mockToast.error.mockClear();
   mockParams = { id: 'o1' };
 });
@@ -124,15 +133,25 @@ describe('the packing slip', () => {
     expect(args.filename).toBe('packing-slip-42.pdf');
     expect(args.mimeType).toBe('application/pdf');
     expect(args.headers.Authorization).toBe('Bearer token-A');
-    expect(mockOpenBrowser).not.toHaveBeenCalled();
+    expect(mockOpenWeb).not.toHaveBeenCalled();
   });
 
-  it('opens the web page when the server has no PDF route yet (404)', async () => {
+  it('opens the web page signed in when the server has no PDF route yet (404)', async () => {
     mockDetail = detail('preparing');
     mockShare.mockResolvedValue({ ok: false, message: 'Export failed (404).', status: 404 });
     await render(<OrderScreen />);
     await pressSlip();
-    expect(mockOpenBrowser).toHaveBeenCalledWith(expect.stringMatching(/\/dashboard\/orders\/o1\/packing-slip$/));
+    expect(mockOpenWeb).toHaveBeenCalledWith('/dashboard/orders/o1/packing-slip', { accessToken: 'token-A' });
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
+  });
+
+  it('says so when the phone is offline and the web slip cannot open', async () => {
+    mockDetail = detail('preparing');
+    mockShare.mockResolvedValue({ ok: false, message: 'Export failed (404).', status: 404 });
+    mockOpenWeb.mockResolvedValueOnce('offline');
+    await render(<OrderScreen />);
+    await pressSlip();
+    expect(mockToast.error).toHaveBeenCalledWith(OPEN_WEB_OFFLINE_MESSAGE);
   });
 
   it('says so when the download fails', async () => {
@@ -141,7 +160,7 @@ describe('the packing slip', () => {
     await render(<OrderScreen />);
     await pressSlip();
     expect(mockToast.error).toHaveBeenCalledWith("We couldn't get the packing slip. Check your connection and try again.");
-    expect(mockOpenBrowser).not.toHaveBeenCalled();
+    expect(mockOpenWeb).not.toHaveBeenCalled();
   });
 });
 

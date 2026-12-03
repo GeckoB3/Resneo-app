@@ -2,7 +2,6 @@ import { Stack, useRouter } from 'expo-router';
 import { COLLECTIVE_FLAG_ROWS, collectiveSettingsCopy, collectiveSettingsParams } from '@/lib/linked/collective-settings-copy';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -32,7 +31,7 @@ import {
   useUpdateVenue,
   type FeatureFlagsCalendar,
 } from '@/lib/queries/useVenueSettings';
-import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
 import { TreatmentRecordsSwitchCard } from '@/components/treatment-records/TreatmentRecordsSwitchCard';
 import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
@@ -885,7 +884,7 @@ export default function BookingSettingsScreen() {
   const isAdmin = venue?.current_user_role === 'admin';
   const appointmentsPlan = isAppointmentsPlanTier(venue?.pricing_tier ?? null);
   const { colors } = useTheme();
-  const siteLink = useWebDashboardLink();
+  const openWeb = useOpenWebDashboard(toast.error);
   // The live collective this venue books under, if any (web collective booking settings plan §7.5).
   const featureFlagsQuery = useFeatureFlags();
   const collective = featureFlagsQuery.data?.collective ?? null;
@@ -1059,15 +1058,8 @@ export default function BookingSettingsScreen() {
     if (item.appRoute) {
       router.push(item.appRoute as Parameters<typeof router.push>[0]);
     } else {
-      // EXPO_PUBLIC_WEB_URL is the web dashboard origin (e.g. https://www.resneo.com).
-      // Fall back to EXPO_PUBLIC_API_URL only if the web URL is not explicitly set,
-      // but never blindly strip '/api' from the API origin as that breaks the hostname.
-      const webUrl =
-        process.env.EXPO_PUBLIC_WEB_URL ??
-        process.env.EXPO_PUBLIC_API_URL ??
-        '';
-      // The dashboard path names this venue (`?site=`, web roles plan §6.2b).
-      void Linking.openURL(`${webUrl.replace(/\/$/, '')}${siteLink(item.webPath)}`);
+      // Opens signed in (AP-8), naming this venue (`?site=`, web roles plan §6.2b).
+      openWeb(item.webPath);
     }
   }
 

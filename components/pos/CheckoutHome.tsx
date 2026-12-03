@@ -1,19 +1,18 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { format, isSameDay, parseISO } from 'date-fns';
 import { type Href, useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { money, Notice, posStyles, usePosT } from '@/components/pos/parts';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
-import { webOrigin } from '@/lib/web/web-origin';
 import { saleStatusCopyId } from '@/lib/pos/sale-math';
 import { longBusinessDateLabel } from '@/lib/pos/till-math';
 import { knownVenueAlerts, venueAlertLink, venueAlertSentence } from '@/lib/pos/venue-alerts';
-import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
+import { useToast } from '@/providers/ToastProvider';
 import { fonts, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { PosSaleListRow, PosVenueAlert } from '@/types/pos';
@@ -172,7 +171,8 @@ export function AttentionCard({ alerts }: { alerts: PosVenueAlert[] | null | und
   const t = usePosT();
   const router = useRouter();
   const { colors } = useTheme();
-  const siteLink = useWebDashboardLink();
+  const toast = useToast();
+  const openWeb = useOpenWebDashboard(toast.error);
   const rows = knownVenueAlerts(alerts);
   if (rows.length === 0) return null;
   return (
@@ -189,9 +189,8 @@ export function AttentionCard({ alerts }: { alerts: PosVenueAlert[] | null | und
                 router.push(link.href as Href);
                 return;
               }
-              // The dashboard path names this venue (`?site=`, web roles plan §6.2b).
-              const url = `${webOrigin()}${siteLink(link.path)}`;
-              void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => undefined));
+              // Opens signed in (AP-8), naming this venue (`?site=`, web roles plan §6.2b).
+              openWeb(link.path);
             }
           : undefined;
         const body = (

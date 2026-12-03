@@ -1,12 +1,10 @@
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ErrorLine, usePosT } from '@/components/pos/parts';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { getApiUrl } from '@/lib/env';
-import { webOrigin } from '@/lib/web/web-origin';
 import { posHeaders, shopPaths } from '@/lib/pos/api';
 import { shareCachedFile } from '@/lib/share/share-binary-file';
 import {
@@ -18,7 +16,7 @@ import {
   slipRouteMissing,
   webPackingSlipsUrl,
 } from '@/lib/shop/packing-slips';
-import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
 import { useToast } from '@/providers/ToastProvider';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -43,7 +41,7 @@ export function PackingSlipBar({ selected, accessToken }: { selected: SlipOrder[
   const t = usePosT();
   const toast = useToast();
   const { colors } = useTheme();
-  const siteLink = useWebDashboardLink();
+  const openWeb = useOpenWebDashboard(toast.error);
   const [phase, setPhase] = useState<Phase>(IDLE);
   const [error, setError] = useState<string | null>(null);
   const stopRef = useRef(false);
@@ -58,11 +56,10 @@ export function PackingSlipBar({ selected, accessToken }: { selected: SlipOrder[
   }, []);
 
   function openOnWeb(ids: string[]) {
-    const base = webOrigin();
-    // Names this venue (`?site=`, web roles plan §6.2b), so the web opens the slips on this business.
-    const url = siteLink(webPackingSlipsUrl(base, ids), base);
     toast.info(t('app.ord.bulk.web'));
-    void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => undefined));
+    // Opens signed in (AP-8), naming this venue (`?site=`, web roles plan §6.2b), so the web opens
+    // the slips on this business.
+    openWeb(webPackingSlipsUrl('', ids));
   }
 
   async function shareAt(slips: ReadySlip[], index: number) {

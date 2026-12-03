@@ -9,8 +9,13 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
-const mockOpenBrowser = jest.fn((_url: string) => Promise.resolve());
-jest.mock('expo-web-browser', () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
+// The web page opens signed in (AP-8) through the web hand-off.
+const mockOpenWeb = jest.fn((..._a: unknown[]) => Promise.resolve('signed-in'));
+jest.mock('@/lib/web/openWebDashboard', () => ({
+  ...jest.requireActual('@/lib/web/openWebDashboard'),
+  openWebDashboard: (...a: unknown[]) => mockOpenWeb(...a),
+}));
+jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'tok-1' }));
 const mockDownload = jest.fn();
 const mockShareFile = jest.fn();
 jest.mock('@/lib/share/share-binary-file', () => ({
@@ -34,6 +39,8 @@ jest.mock('@/providers/VenueProvider', () => ({
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
 
+import { OPEN_WEB_OFFLINE_MESSAGE } from '@/lib/web/openWebDashboard';
+
 import { PackingSlipBar } from './PackingSlipBar';
 
 const three = [
@@ -50,8 +57,9 @@ function slipFor(url: string) {
 beforeEach(() => {
   mockDownload.mockReset();
   mockShareFile.mockReset();
-  mockOpenBrowser.mockClear();
+  mockOpenWeb.mockClear();
   mockToast.info.mockClear();
+  mockToast.error.mockClear();
 });
 
 async function press(label: string) {
@@ -123,16 +131,24 @@ it('says so when every slip fails', async () => {
   await press('Print packing slips');
   expect(screen.getByText("We couldn't get the packing slips. Check your connection and try again.")).toBeTruthy();
   expect(mockShareFile).not.toHaveBeenCalled();
-  expect(mockOpenBrowser).not.toHaveBeenCalled();
+  expect(mockOpenWeb).not.toHaveBeenCalled();
 });
 
 it('opens the web page when the server has no PDF route yet (every slip 404)', async () => {
   mockDownload.mockResolvedValue({ ok: false, message: 'Download failed (404).', status: 404 });
   await render(<PackingSlipBar selected={three} accessToken="token-A" />);
   await press('Print packing slips');
-  expect(mockOpenBrowser).toHaveBeenCalledWith(
-    `https://web.example.test/dashboard/orders/packing-slips?ids=o1,o2,o3&site=${mockVenueId}`,
-  );
+  expect(mockOpenWeb).toHaveBeenCalledWith(`/dashboard/orders/packing-slips?ids=o1,o2,o3&site=${mockVenueId}`, {
+    accessToken: 'tok-1',
+  });
   expect(mockToast.info).toHaveBeenCalledWith('The packing slips open on the web, where you can print them.');
   expect(mockShareFile).not.toHaveBeenCalled();
+});
+
+it('says so when the phone is offline and the web page cannot open', async () => {
+  mockDownload.mockResolvedValue({ ok: false, message: 'Download failed (404).', status: 404 });
+  mockOpenWeb.mockResolvedValueOnce('offline');
+  await render(<PackingSlipBar selected={three} accessToken="token-A" />);
+  await press('Print packing slips');
+  expect(mockToast.error).toHaveBeenCalledWith(OPEN_WEB_OFFLINE_MESSAGE);
 });

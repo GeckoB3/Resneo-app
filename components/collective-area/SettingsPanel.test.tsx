@@ -6,10 +6,11 @@
  *
  * jest hoists mock factories above imports, so closed-over vars are `mock*`.
  */
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { ApiError } from '@/lib/api/client';
 import type { CollectiveSettingsPayload } from '@/lib/queries/useCollectiveSettings';
+import { OPEN_WEB_OFFLINE_MESSAGE } from '@/lib/web/openWebDashboard';
 
 import { SettingsPanel, appRouteForSettingsHref, memberRuleLines } from './SettingsPanel';
 
@@ -24,6 +25,13 @@ jest.mock('@/lib/env', () => ({ ...jest.requireActual('@/lib/env'), getWebUrl: (
 jest.mock('@/lib/sites/useWebDashboardLink', () => ({ useWebDashboardLink: () => (p: string) => p }));
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
+// A dashboard page opens signed in (AP-8) through the web hand-off; the public page does not.
+const mockOpenWeb = jest.fn((..._a: unknown[]) => Promise.resolve('signed-in'));
+jest.mock('@/lib/web/openWebDashboard', () => ({
+  ...jest.requireActual('@/lib/web/openWebDashboard'),
+  openWebDashboard: (...a: unknown[]) => mockOpenWeb(...a),
+}));
+jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'tok-1' }));
 
 let mockQuery: { isLoading?: boolean; isError?: boolean; error?: unknown; data?: CollectiveSettingsPayload | null; refetch?: () => void };
 const mockSave = jest.fn();
@@ -113,6 +121,8 @@ beforeEach(() => {
   mockSave.mockReset();
   mockPush.mockClear();
   mockOpenBrowser.mockClear();
+  mockOpenWeb.mockClear();
+  mockToast.error.mockClear();
   onOpenClients.mockClear();
   mockSaving = false;
   mockQuery = { data: payload() };
@@ -184,9 +194,26 @@ describe('SettingsPanel for the host', () => {
     await fireEvent.press(screen.getByText('Open Business hours'));
     expect(mockPush).toHaveBeenCalledWith('/manage/hours');
     await fireEvent.press(screen.getByLabelText('Open Something new'));
-    expect(mockOpenBrowser).toHaveBeenCalledWith('https://app.resneo.test/dashboard/something-new');
+    expect(mockOpenWeb).toHaveBeenCalledWith('/dashboard/something-new', { accessToken: 'tok-1' });
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText('Open Clients'));
     expect(onOpenClients).toHaveBeenCalled();
+  });
+
+  it('says so when the phone is offline, through a toast', async () => {
+    mockOpenWeb.mockResolvedValueOnce('offline');
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Open Something new'));
+    });
+    expect(mockToast.error).toHaveBeenCalledWith(OPEN_WEB_OFFLINE_MESSAGE);
+  });
+
+  it('opens the public collective page as it is, without the sign-in hand-off', async () => {
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await fireEvent.press(screen.getByLabelText('Open the The Beauty Parlour page'));
+    expect(mockOpenBrowser).toHaveBeenCalledWith('https://app.resneo.test/c/beauty-parlour');
+    expect(mockOpenWeb).not.toHaveBeenCalled();
   });
 
   it('lists the members under No-show protection on tap', async () => {

@@ -19,6 +19,13 @@ jest.mock('@/providers/VenueProvider', () => ({ useVenueContext: () => ({ venue:
 
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
+// A dashboard fix opens signed in (AP-8) through the web hand-off; onboarding and /book do not.
+const mockOpenWeb = jest.fn((..._a: unknown[]) => Promise.resolve('signed-in'));
+jest.mock('@/lib/web/openWebDashboard', () => ({
+  ...jest.requireActual('@/lib/web/openWebDashboard'),
+  openWebDashboard: (...a: unknown[]) => mockOpenWeb(...a),
+}));
+jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'tok-1' }));
 
 let mockQuery: { data: MarketplaceOwnerState | undefined; isError: boolean };
 const mockMutateAsync = jest.fn((..._a: unknown[]): Promise<unknown> => Promise.resolve({}));
@@ -79,6 +86,7 @@ beforeEach(() => {
   mockMutateAsync.mockResolvedValue({});
   mockPush.mockClear();
   mockOpenBrowser.mockClear();
+  mockOpenWeb.mockClear();
   mockToast.success.mockClear();
 });
 
@@ -192,6 +200,21 @@ describe('MarketplaceSection', () => {
     expect(mockPush).toHaveBeenCalledWith('/manage/venue-profile');
     await press(links[1]!);
     expect(mockOpenBrowser).toHaveBeenCalledWith(`https://web.example.com/onboarding?site=${mockVenueId}`);
+    expect(mockOpenWeb).not.toHaveBeenCalled();
+  });
+
+  it('opens a dashboard fix the app has no screen for on the web, signed in and naming this business', async () => {
+    mockQuery = {
+      data: ownerState({
+        showing: false,
+        reasons: [{ code: 'something_new', text: 'Check your messages settings.', fix_href: '/dashboard/settings?tab=comms' }],
+      }),
+      isError: false,
+    };
+    await render(<MarketplaceSection isAdmin />);
+    await press(screen.getByText('Go there'));
+    expect(mockOpenWeb).toHaveBeenCalledWith(`/dashboard/settings?tab=comms&site=${mockVenueId}`, { accessToken: 'tok-1' });
+    expect(mockOpenBrowser).not.toHaveBeenCalled();
   });
 
   it('opens the public marketplace without naming a business', async () => {

@@ -1,7 +1,7 @@
 import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AmountRow, ErrorLine, money, posStyles, usePosT } from '@/components/pos/parts';
 import {
@@ -22,7 +22,6 @@ import { Screen } from '@/components/ui/Screen';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { getApiUrl } from '@/lib/env';
-import { webOrigin } from '@/lib/web/web-origin';
 import { posErrorMessage, posHeaders, shopPaths } from '@/lib/pos/api';
 import { posFinishingOpen } from '@/lib/pos/pos-enabled';
 import { shortWhen, timeOfDay } from '@/lib/retail/stock-words';
@@ -43,7 +42,7 @@ import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { useOrderWrite, useShopOrder } from '@/lib/queries/useOrders';
 import { usePosEnabled } from '@/lib/queries/usePos';
 import { useVenue } from '@/lib/queries/useVenue';
-import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
 import { useToast } from '@/providers/ToastProvider';
 import { useClientContactHidden } from '@/providers/ViewerAccessProvider';
 import { spacing } from '@/theme/index';
@@ -131,7 +130,7 @@ function OrderBody({
   // As on the Clients tab: a device that cannot email or call copies the address or number.
   const contactLinks = useContactLinks();
   const router = useRouter();
-  const siteLink = useWebDashboardLink();
+  const openWeb = useOpenWebDashboard(toast.error);
   const o = data.order;
   const write = useOrderWrite(o.id);
   const tz = data.venue.timezone;
@@ -179,11 +178,10 @@ function OrderBody({
   }
 
   function openSlipOnWeb() {
-    const base = webOrigin();
-    // Names this venue (`?site=`, web roles plan §6.2b), so the web opens the slip on this business.
-    const url = `${base}${siteLink(`/dashboard/orders/${encodeURIComponent(o.id)}/packing-slip`)}`;
     toast.info(t('app.ord.slip.web'));
-    void WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url).catch(() => undefined));
+    // Opens signed in (AP-8), naming this venue (`?site=`, web roles plan §6.2b), so the web opens
+    // the slip on this business.
+    openWeb(`/dashboard/orders/${encodeURIComponent(o.id)}/packing-slip`);
   }
 
   // The slip as a PDF through the share sheet, as the X and Z reports are shared. A server before

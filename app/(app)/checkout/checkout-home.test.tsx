@@ -16,8 +16,15 @@ jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => ({ push: mockPush, back: jest.fn() }),
 }));
-const mockOpenBrowser = jest.fn((_url: string) => Promise.resolve());
-jest.mock('expo-web-browser', () => ({ openBrowserAsync: (url: string) => mockOpenBrowser(url) }));
+// A web-only page opens signed in (AP-8) through the web hand-off.
+const mockOpenWeb = jest.fn((..._a: unknown[]) => Promise.resolve('signed-in'));
+jest.mock('@/lib/web/openWebDashboard', () => ({
+  ...jest.requireActual('@/lib/web/openWebDashboard'),
+  openWebDashboard: (...a: unknown[]) => mockOpenWeb(...a),
+}));
+jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'tok-1' }));
+const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
+jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
 jest.mock('@/providers/VenueProvider', () => ({
   useVenueContext: () => ({ terminology: { client: 'Client', booking: 'Appointment', staff: 'Stylist' } }),
 }));
@@ -220,7 +227,7 @@ describe('needs your attention', () => {
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'A client has disputed a card payment. Respond in your Stripe dashboard.' }));
     });
-    expect(mockOpenBrowser).toHaveBeenCalledWith(expect.stringMatching(/\/dashboard\/settings\?tab=payments$/));
+    expect(mockOpenWeb).toHaveBeenCalledWith('/dashboard/settings?tab=payments', { accessToken: 'tok-1' });
   });
 
   it('opens the payment settings on the site this phone acts on, before the venue has loaded (§6.2b)', async () => {
@@ -231,9 +238,7 @@ describe('needs your attention', () => {
       await act(async () => {
         fireEvent.press(screen.getByRole('button', { name: 'A client has disputed a card payment. Respond in your Stripe dashboard.' }));
       });
-      expect(mockOpenBrowser).toHaveBeenLastCalledWith(
-        expect.stringMatching(new RegExp(`/dashboard/settings\\?tab=payments&site=${acting}$`)),
-      );
+      expect(mockOpenWeb).toHaveBeenLastCalledWith(`/dashboard/settings?tab=payments&site=${acting}`, { accessToken: 'tok-1' });
     } finally {
       noteActiveVenueId(null);
     }
