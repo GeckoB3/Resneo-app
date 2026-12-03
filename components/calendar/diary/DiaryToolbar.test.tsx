@@ -97,6 +97,24 @@ describe('DiaryToolbar', () => {
     expect(p.setSelectedId).toHaveBeenCalledWith('all');
   });
 
+  // A Light venue has one calendar of its own; in a collective its partners' calendars make
+  // "All" worth offering (The Beauty Parlour, 3 Dec 2026).
+  it('offers All to one calendar of our own when partners share theirs', async () => {
+    const partner = {
+      key: 'linked:v-2:cal-9',
+      venue: { venueId: 'v-2', venueName: 'Partner' },
+      practitionerId: 'cal-9',
+      label: 'Sam',
+    } as DiaryToolbarProps['linkedEntries'][number];
+    const alone = props({ scope: 'week', practitioners: [alex] });
+    await render(<DiaryToolbar {...alone} />);
+    expect(screen.queryByText('All')).toBeNull();
+    const p = props({ scope: 'week', practitioners: [alex], linkedEntries: [partner] });
+    await render(<DiaryToolbar {...p} />);
+    await fireEvent.press(screen.getByText('All'));
+    expect(p.setSelectedId).toHaveBeenCalledWith('all');
+  });
+
   it('toggles columns on a wide day', async () => {
     const p = props({ isWideDay: true });
     await render(<DiaryToolbar {...p} />);

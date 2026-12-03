@@ -794,12 +794,6 @@ function LiveCalendarScreen() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isWideViewport = isWideDayViewport(windowWidth, windowHeight);
 
-  // Wide DAY viewport (tablet / landscape): the side-by-side multi-calendar grid
-  // is shown, and its columns can be FILTERED to a subset via a multi-select chip
-  // row (web parity). Phone single-pane day + every week scope keep the existing
-  // single-select switcher driven by `selectedId`.
-  const isWideDay = scope === 'day' && isWideViewport && practitioners.length > 1;
-
   // One switcher entry per calendar a partner shares, as for our own calendars
   // (web parity: the diary lists linked columns per calendar), or one for a
   // partner that lists none; a name shared with an own calendar or another
@@ -808,6 +802,17 @@ function LiveCalendarScreen() {
     () => linkedSwitcherEntries(linkedVenues, practitioners.map((p) => p.name)),
     [linkedVenues, practitioners],
   );
+  // More than one calendar to look at: our own, plus every calendar a collective or linked partner
+  // shares. A Light venue has one calendar of its own, so counting only ours hid "All" from
+  // collective members (The Beauty Parlour, 3 Dec 2026). Every view below that shows calendars
+  // side by side already draws partners' columns.
+  const hasManyCalendars = practitioners.length + linkedEntries.length > 1;
+  // Wide DAY viewport (tablet / landscape): the side-by-side multi-calendar grid
+  // is shown, and its columns can be FILTERED to a subset via a multi-select chip
+  // row (web parity). Phone single-pane day + every week scope keep the existing
+  // single-select switcher driven by `selectedId`.
+  const isWideDay = scope === 'day' && isWideViewport && hasManyCalendars;
+
   // On a wide DAY viewport, linked calendars are FIRST-CLASS entries in the
   // multi-select: each column key (`linked:<venueId>:<calendarId>`) joins the
   // own calendar ids in the visible set, so the filter governs own AND linked
@@ -827,17 +832,17 @@ function LiveCalendarScreen() {
   // The calendar being viewed — one at a time, switched via the chips row, OR
   // the 'all' multi-calendar day view. null falls back to the first calendar.
   const isAllView =
-    selectedId === ALL_CALENDARS && scope === 'day' && practitioners.length > 1;
+    selectedId === ALL_CALENDARS && scope === 'day' && hasManyCalendars;
   // Week-scope "All" → the whole-team week matrix (practitioner rows × 7 days),
   // rendered by WeekMatrixGrid instead of the single-practitioner WeekGrid.
   const isWeekAllView =
-    selectedId === ALL_CALENDARS && scope === 'week' && practitioners.length > 1;
+    selectedId === ALL_CALENDARS && scope === 'week' && hasManyCalendars;
   // Render the multi-practitioner columns when the user explicitly picks "All",
   // OR when a wide viewport makes the side-by-side day layout the default. Both
   // require day scope and more than one practitioner.
   const showAllCalendars =
     scope === 'day' &&
-    practitioners.length > 1 &&
+    hasManyCalendars &&
     (isAllView || isWideViewport);
   const effectiveId =
     selectedId && selectedId !== ALL_CALENDARS && calendarIds.includes(selectedId)
@@ -849,7 +854,7 @@ function LiveCalendarScreen() {
   // single-select form is suppressed there to avoid two competing selectors.
   // Week scope always keeps single-select (it chooses whose week renders).
   const showSwitcher =
-    practitioners.length > 1 &&
+    hasManyCalendars &&
     scope !== 'month' &&
     !(scope === 'day' && isWideViewport);
 

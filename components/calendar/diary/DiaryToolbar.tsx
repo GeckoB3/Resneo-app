@@ -283,7 +283,8 @@ export function DiaryToolbar({
             </>
           ) : (
             <>
-              {(scope === 'day' || scope === 'week') && practitioners.length > 1 ? (
+              {(scope === 'day' || scope === 'week') &&
+              practitioners.length + linkedEntries.length > 1 ? (
                 <Chip
                   label="All"
                   count={scope === 'day' ? totalDayCount : undefined}
