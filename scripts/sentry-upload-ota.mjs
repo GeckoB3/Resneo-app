@@ -10,7 +10,9 @@
  *
  * Needs SENTRY_AUTH_TOKEN: an organisation token from Sentry (Settings, Auth
  * Tokens). Put it in your shell, or in `.env.sentry-build-plugin` at the repo root
- * as `SENTRY_AUTH_TOKEN=...` (git ignores every `.env*` file). The org, project and
+ * as `SENTRY_AUTH_TOKEN=...` (git ignores every `.env*` file).
+ * Sentry's own uploader reads that file with `dotenv`, which Expo no longer brings in, so it is a
+ * dev dependency here; without it the run said the token was not set (3 Dec 2026). The org, project and
  * region default to ResNeo's; the environment overrides them.
  *
  * Matching is by debug ID (metro.config.js), so a map only ever decodes the bundle
