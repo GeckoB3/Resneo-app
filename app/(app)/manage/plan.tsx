@@ -50,8 +50,7 @@ import {
 } from '@/lib/queries/useBillingStatus';
 import { useSmsUsage } from '@/lib/queries/useSmsUsage';
 import { ROLES_COPY, venueBillingPayoutsAdmins } from '@/lib/roles/roles';
-import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
-import { webOrigin } from '@/lib/web/web-origin';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -251,12 +250,10 @@ export default function PlanScreen() {
     );
   }, []);
 
-  // A dashboard path names this venue (`?site=`, web roles plan §6.2b).
-  const siteLink = useWebDashboardLink();
-  const openWeb = useCallback(
-    (path: string) => openExternal(`${webOrigin()}${siteLink(path)}`),
-    [openExternal, siteLink],
-  );
+  // The plan lives on the web: open it already signed in (AP-8, a one-tap
+  // hand-off that falls back to the page as before). A dashboard path names
+  // this venue (`?site=`, web roles plan §6.2b).
+  const openWeb = useOpenWebDashboard(setActionError);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);

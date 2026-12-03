@@ -23,6 +23,7 @@ import { setQueryAuthScope } from '@/lib/queries/keys';
 import { markSiteOfferDue, syncChosenSiteUser } from '@/lib/sites/active-site';
 import { syncSharedDiaryDateUser } from '@/lib/dates/shared-diary-date';
 import { queryClient } from '@/lib/queries/queryClient';
+import { clearAllOfflineDiaries } from '@/lib/offline-diary/store';
 import { clearAllStocktakeDrafts } from '@/lib/retail/stocktake-draft';
 import { clearAllServicesSetups } from '@/lib/services-setup/setup-storage';
 import { getSupabase } from '@/lib/supabase';
@@ -239,6 +240,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
           resetAnalytics();
           clearAppMode();
           clearLatchedRole();
+          // The saved offline diary goes with the session (AP-7).
+          void clearAllOfflineDiaries();
         });
     });
 
@@ -465,6 +468,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     void clearAllServicesSetups();
     // So are stocktake counts still waiting to send (POS app step 4).
     void clearAllStocktakeDrafts();
+    // And the saved offline diary, every site's, with its key (AP-7).
+    void clearAllOfflineDiaries();
     // Drop all cached venue data so a subsequent user can never transiently see
     // the previous user's bookings/clients before their own queries load.
     queryClient.clear();

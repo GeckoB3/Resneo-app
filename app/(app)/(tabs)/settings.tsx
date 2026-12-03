@@ -1,5 +1,4 @@
 import { SymbolView } from "expo-symbols";
-import * as WebBrowser from "expo-web-browser";
 import { useRouter, type Href } from "expo-router";
 import {
   Fragment,
@@ -8,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Linking, Platform, StyleSheet, Switch, View } from "react-native";
+import { Platform, StyleSheet, Switch, View } from "react-native";
 
 import { AskResneoRow } from "@/components/more/AskResneoRow";
 import { FeatureTile } from "@/components/more/FeatureTile";
@@ -30,7 +29,6 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Text } from "@/components/ui/Text";
 import { planStatusWarning } from "@/lib/billing/plan-status";
 import { getAppVersion } from "@/lib/env";
-import { webOrigin } from "@/lib/web/web-origin";
 import {
   isLoyaltyEnabled,
   isPosEnabled,
@@ -53,7 +51,7 @@ import { usePosBootstrap } from "@/lib/queries/usePos";
 import { useStaffMe } from "@/lib/queries/useStaffMe";
 import { useMeSites } from "@/lib/queries/useMeSites";
 import { showsSitePicker } from "@/lib/sites/sites";
-import { useWebDashboardLink } from "@/lib/sites/useWebDashboardLink";
+import { useOpenWebDashboard } from "@/lib/web/useOpenWebDashboard";
 import { hasBillingPayoutsAdmins, roleLabelOf } from "@/lib/roles/roles";
 import { useAppLock } from "@/providers/AppLockProvider";
 import { switchAppMode } from "@/lib/mode/app-mode-store";
@@ -74,11 +72,6 @@ import { attentionBadgeLabel, attentionLine } from "@/lib/today/needs-attention"
  * real `cancelling`, so the banner could never fire.
  */
 const WARN_PLAN_STATUSES = new Set(["past_due", "cancelling", "cancelled"]);
-
-/** Resolve a staff-dashboard URL on the WEB origin (not the API origin). */
-function webDashboardUrl(path = "/dashboard"): string {
-  return `${webOrigin()}${path}`;
-}
 
 /** Time-of-day eyebrow for the hero. */
 function greetingFor(date = new Date()): string {
@@ -156,21 +149,11 @@ export default function MoreScreen() {
     canManageBilling && planStatus != null && WARN_PLAN_STATUSES.has(planStatus);
 
   // In-app browser tab (SFSafariViewController / Chrome Custom Tab) so web
-  // content opens without bouncing the user out of the app. A dashboard path
-  // names this venue (`?site=`), so a multi-site login lands on the business
-  // the app is showing (web roles plan §6.2b).
-  const siteLink = useWebDashboardLink();
-  const openWeb = useCallback(
-    (path: string) => {
-      const url = webDashboardUrl(siteLink(path));
-      void WebBrowser.openBrowserAsync(url).catch(() =>
-        Linking.openURL(url).catch(() =>
-          toast.error("Could not open the browser."),
-        ),
-      );
-    },
-    [siteLink, toast],
-  );
+  // content opens without bouncing the user out of the app, already signed in
+  // (AP-8: a one-tap hand-off, falling back to the page as before). A dashboard
+  // path names this venue (`?site=`), so a multi-site login lands on the
+  // business the app is showing (web roles plan §6.2b).
+  const openWeb = useOpenWebDashboard(toast.error);
 
   // Toggle the opt-in biometric lock. Enabling prompts for Face ID/passcode
   // (handled inside the provider); if the user cancels, the switch stays off.

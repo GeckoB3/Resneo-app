@@ -22,6 +22,7 @@ import {
   BulkTagSheet,
 } from '@/components/clients/BulkActionSheets';
 import { ClientErasureRequestsBox } from '@/components/clients/ClientErasureRequests';
+import { ClientsSplitView, useClientsSplit } from '@/components/clients/ClientsSplitView';
 import { ClientSharingBanners } from '@/components/clients/ClientSharingBanners';
 import { ContactAzRail } from '@/components/clients/ContactAzRail';
 import { ContactFilterSheet, type ContactFilterState, DEFAULT_FILTER_STATE } from '@/components/clients/ContactFilterSheet';
@@ -157,6 +158,7 @@ function GuestRowBase({
   onLongPress,
   selectionMode = false,
   selected = false,
+  current = false,
   contactHidden = false,
 }: {
   guest: GuestListItem;
@@ -165,6 +167,8 @@ function GuestRowBase({
   onLongPress?: (id: string) => void;
   selectionMode?: boolean;
   selected?: boolean;
+  /** Open beside the list on a wide tablet (AP-12). */
+  current?: boolean;
   /** "Can see client phone numbers and emails" is off (web roles plan A2): the line reads "Hidden". */
   contactHidden?: boolean;
 }) {
@@ -184,16 +188,16 @@ function GuestRowBase({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected: selected || current }}
       onPress={() => onPress(guest.id)}
       onPressIn={onPressIn ? () => onPressIn(guest.id) : undefined}
       onLongPress={onLongPress ? () => onLongPress(guest.id) : undefined}
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: colors.surfaceRaised,
-          borderColor: selected ? colors.brand : colors.border,
-          borderWidth: selected ? 1 : StyleSheet.hairlineWidth,
+          backgroundColor: current ? colors.brandSubtle : colors.surfaceRaised,
+          borderColor: selected || current ? colors.brand : colors.border,
+          borderWidth: selected || current ? 1 : StyleSheet.hairlineWidth,
           opacity: pressed ? 0.85 : 1,
         },
       ]}>
@@ -465,10 +469,9 @@ export default function ClientsScreen() {
     enabled: Boolean(venueId),
   });
 
-  const openGuest = useCallback(
-    (guestId: string) => router.push(`/client/${guestId}` as Href),
-    [router],
-  );
+  // A wide tablet shows the chosen client beside the list (AP-12); a phone pushes the page.
+  const clientSplit = useClientsSplit();
+  const { openGuest } = clientSplit;
 
   // Open the in-app import wizard. Admin-gated at the call sites.
   const openImport = useCallback(() => router.push(IMPORT_ROUTE), [router]);
@@ -587,6 +590,7 @@ export default function ClientsScreen() {
           guest={item}
           selectionMode={selectionMode}
           selected={selectedIds.includes(item.id)}
+          current={item.id === clientSplit.selectedId}
           onPress={handleRowPress}
           onPressIn={handleRowPressIn}
           onLongPress={toggleSelected}
@@ -618,6 +622,7 @@ export default function ClientsScreen() {
       handleRowPressIn,
       toggleSelected,
       reduceMotion,
+      clientSplit.selectedId,
     ],
   );
 
@@ -920,6 +925,11 @@ export default function ClientsScreen() {
 
   return (
     <Screen padded={false} bottomInset={false}>
+      <ClientsSplitView
+        split={clientSplit.split}
+        guestId={clientSplit.selectedId}
+        onSelect={clientSplit.select}
+        onClear={clientSplit.clear}>
       {/* Search box is rendered OUTSIDE the FlatList so its TextInput is never remounted. */}
       <View style={styles.header}>
         {/* Shared client lists (web 2026-11-15): the nudge and the "clients to check" banner. */}
@@ -1188,10 +1198,11 @@ export default function ClientsScreen() {
         onClose={() => setCreateSheetOpen(false)}
         onCreated={(guestId) => {
           setCreateSheetOpen(false);
-          router.push(`/client/${guestId}` as Href);
+          openGuest(guestId);
         }}
         clientNoun={clientLabel}
       />
+      </ClientsSplitView>
     </Screen>
   );
 }

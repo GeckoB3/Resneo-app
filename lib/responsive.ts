@@ -22,6 +22,29 @@ export function useIsTablet(): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// List and detail side by side (AP-12)
+// ---------------------------------------------------------------------------
+// On a wide tablet (an iPad or a big Android tablet in landscape, a 12.9-inch
+// iPad either way) Appointments and Clients show the list on the left and the
+// chosen item on the right, instead of pushing a full-screen page. Phones never
+// do, even a large one turned sideways (932dp wide): the short edge rules them
+// out, as it does for `useIsTablet`.
+
+/** The window must be at least this wide (dp) for the split. */
+export const SPLIT_VIEW_MIN_WIDTH = 900;
+
+/** A tablet-class device whose window is wide enough for list and detail side by side. */
+export function isSplitViewDimensions(width: number, height: number): boolean {
+  return isTabletDimensions(width, height) && width >= SPLIT_VIEW_MIN_WIDTH;
+}
+
+/** Reactive split check: changes on rotation and when iPad multitasking resizes the window. */
+export function useIsSplitView(): boolean {
+  const { width, height } = useWindowDimensions();
+  return isSplitViewDimensions(width, height);
+}
+
+// ---------------------------------------------------------------------------
 // Reading column
 // ---------------------------------------------------------------------------
 // Prose and single-column forms get unreadable when a tablet stretches them to

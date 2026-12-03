@@ -22,6 +22,8 @@ jest.mock('expo-web-browser', () => ({
   openBrowserAsync: (...args: unknown[]) => mockOpenBrowserAsync(...args),
 }));
 
+// The profile shown beside the list on a wide tablet (AP-12) is not what this suite is about.
+jest.mock('@/components/clients/ClientDetailView', () => ({ ClientDetailView: () => null }));
 jest.mock('@/lib/env', () => ({
   getWebUrl: () => 'https://staff.example.com',
   isBackendConfigured: () => true,
@@ -31,6 +33,7 @@ jest.mock('@/lib/env', () => ({
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
+  useLocalSearchParams: () => ({}),
 }));
 
 // --- react-native-safe-area-context (Screen uses insets) -------------------

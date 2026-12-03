@@ -38,6 +38,8 @@ type BookingRowProps = {
   selected?: boolean;
   /** When true, selection mode is active — all rows show their select state. */
   selectionMode?: boolean;
+  /** The booking open beside the list on a wide tablet (AP-12): outlined, and announced as selected. */
+  current?: boolean;
   /** Per-booking compliance flag — renders a small coloured dot by the name. */
   complianceFlag?: ComplianceBookingFlag | null;
 };
@@ -75,6 +77,7 @@ function BookingRowBase({
   onLongPress,
   selected = false,
   selectionMode = false,
+  current = false,
   complianceFlag,
 }: BookingRowProps) {
   const { colors } = useTheme();
@@ -135,6 +138,7 @@ function BookingRowBase({
 
   return (
     <PressableScale
+      accessibilityState={current ? { selected: true } : undefined}
       accessibilityLabel={`${formatTime(booking.booking_time)}, ${booking.guest_name}, ${bookingStatusDisplayLabel(booking.status, booking.booking_model === 'table_reservation')}${arrived ? ', arrived' : attendanceConfirmed ? ', confirmed' : ''}${cardPill ? `, ${cardPill.label}` : ''}`}
       onPress={() => {
         if (selectionMode) {
@@ -151,8 +155,8 @@ function BookingRowBase({
       style={[
         styles.row,
         {
-          backgroundColor: selected ? colors.brandSubtle : colors.surfaceRaised,
-          borderColor: selected ? colors.brand : colors.border,
+          backgroundColor: selected || current ? colors.brandSubtle : colors.surfaceRaised,
+          borderColor: selected || current ? colors.brand : colors.border,
           borderLeftWidth: 3,
           borderLeftColor: stripeColor,
         },

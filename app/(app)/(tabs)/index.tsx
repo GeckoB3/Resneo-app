@@ -193,6 +193,7 @@ import { DiaryAddSheet, type AddSheetTarget } from '@/components/calendar/diary/
 import { DiaryMoveNoticeSheet } from '@/components/calendar/diary/DiaryMoveNoticeSheet';
 import { DiaryCrossVenueSheets, type CrossVenueMoveState } from '@/components/calendar/diary/DiaryCrossVenueSheets';
 import { DiaryToolbar } from '@/components/calendar/diary/DiaryToolbar';
+import { CalendarOfflineGate } from '@/components/calendar/offline/CalendarOfflineGate';
 import { useDiaryDayColumns } from '@/lib/calendar/diary/useDiaryDayColumns';
 import { useDiaryWeekData } from '@/lib/calendar/diary/useDiaryWeekData';
 
@@ -216,7 +217,7 @@ type LinkedSheet =
  * calendars, inline status actions, hold-drag move/resize, block
  * create/edit/delete, status filter, and walk-in shortcut.
  */
-export default function CalendarScreen() {
+function LiveCalendarScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string }>();
   const { colors } = useTheme();
@@ -3111,6 +3112,11 @@ export default function CalendarScreen() {
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
+
+/** Offline with nothing loaded: the saved read-only diary (AP-7, Phase 6). */
+export default function CalendarScreen() {
+  return <CalendarOfflineGate live={LiveCalendarScreen} />;
+}
 
 function ClosedDayBanner() {
   const { colors } = useTheme();

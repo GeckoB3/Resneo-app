@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/Text';
+import { useOfflineDiaryShowing } from '@/lib/offline-diary/banner-state';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
@@ -20,9 +21,11 @@ export function OfflineBanner() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { isConnected } = useNetInfo();
+  // The saved offline diary says it all in its own banner (AP-7, Phase 6).
+  const diaryBannerShown = useOfflineDiaryShowing();
 
   // `isConnected` is null until the first reading — only warn when explicitly offline.
-  if (isConnected !== false) {
+  if (isConnected !== false || diaryBannerShown) {
     return null;
   }
 

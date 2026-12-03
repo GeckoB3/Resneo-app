@@ -21,6 +21,8 @@ import { useToast } from '@/providers/ToastProvider';
 import { useAcceptUnpaidGuard } from '@/components/bookings/AcceptUnpaidSheet';
 import { BlockEditSheet, type BlockTarget } from '@/components/calendar/BlockEditSheet';
 import { BookingDetailSheet } from '@/components/bookings/BookingDetailSheet';
+import { BookingsSplitView } from '@/components/bookings/detail/BookingsSplitView';
+import { isSplitViewDimensions } from '@/lib/responsive';
 import { BookingSwipeRow } from '@/components/bookings/BookingSwipeRow';
 import { BookingBulkBar } from '@/components/bookings/BookingBulkBar';
 import { CardBulkController, type CardBulkRequest } from '@/components/bookings/CardBulkController';
@@ -451,8 +453,10 @@ export default function BookingsScreen() {
   const reduceMotion = useReduceMotion();
   // Four summary tiles need room — hide the strip on narrow phones so the
   // toolbar doesn't crowd. ~340dp fits four compact tiles comfortably.
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const showSummary = viewportWidth >= 340;
+  // A wide tablet: the list on the left, the chosen booking on the right (AP-12).
+  const split = isSplitViewDimensions(viewportWidth, viewportHeight);
   const { venue, terminology, pricingTier, bookingModel, featureFlags } = useVenueContext();
   const complianceEnabled = featureFlags?.resolved?.compliance_records_enabled === true;
   const enabledModels = useMemo(() => venue?.enabled_models ?? [], [venue?.enabled_models]);
@@ -1055,6 +1059,7 @@ export default function BookingsScreen() {
               onPress={openBooking}
               onLongPress={toggleSelect}
               selected={selectedIds.has(item.booking.id)}
+              current={split && openBookingId === item.booking.id}
               selectionMode={selectionMode}
               complianceFlag={complianceFlags?.[item.booking.id]}
               onUnpaidPromotion={acceptUnpaidGuard.intercept}
@@ -1075,6 +1080,8 @@ export default function BookingsScreen() {
       reduceMotion,
       linkedMetaById,
       acceptUnpaidGuard.intercept,
+      split,
+      openBookingId,
     ],
   );
 
@@ -1238,6 +1245,7 @@ export default function BookingsScreen() {
 
   return (
     <Screen padded={false} bottomInset={false}>
+      <BookingsSplitView split={split} bookingId={openBookingId} onClear={() => setOpenBookingId(null)}>
       <ErrorBoundary label="appointments">
       <View style={[styles.toolbar, { borderBottomColor: colors.border }]}>
         <Segmented value={scope} onChange={handleScopeChange} options={SCOPE_OPTIONS} />
@@ -1560,7 +1568,7 @@ export default function BookingsScreen() {
       {acceptUnpaidGuard.sheet}
 
       <BookingDetailSheet
-        bookingId={openBookingId ?? linkedDetail?.booking.id ?? null}
+        bookingId={(split ? null : openBookingId) ?? linkedDetail?.booking.id ?? null}
         onClose={() => {
           setOpenBookingId(null);
           setLinkedDetail(null);
@@ -1714,6 +1722,7 @@ export default function BookingsScreen() {
         onClose={() => setDatePickerOpen(false)}
       />
       </ErrorBoundary>
+      </BookingsSplitView>
     </Screen>
   );
 }

@@ -1,4 +1,6 @@
 import {
+  SPLIT_VIEW_MIN_WIDTH,
+  isSplitViewDimensions,
   TABLET_MIN_SHORT_EDGE,
   TAB_BAR_CONTENT_HEIGHT_PHONE,
   TAB_BAR_CONTENT_HEIGHT_TABLET,
@@ -34,5 +36,19 @@ describe('tab bar height', () => {
   it('adds the bottom safe-area inset to the content height', () => {
     expect(tabBarHeight(false, 34)).toBe(TAB_BAR_CONTENT_HEIGHT_PHONE + 34);
     expect(tabBarHeight(true, 0)).toBe(TAB_BAR_CONTENT_HEIGHT_TABLET);
+  });
+});
+
+describe('isSplitViewDimensions (AP-12)', () => {
+  it('is never a phone, even a large one in landscape', () => {
+    expect(isSplitViewDimensions(390, 844)).toBe(false);
+    expect(isSplitViewDimensions(932, 430)).toBe(false); // iPhone Pro Max landscape
+  });
+
+  it('is a tablet in landscape, but not a regular iPad in portrait', () => {
+    expect(isSplitViewDimensions(1180, 820)).toBe(true); // iPad landscape
+    expect(isSplitViewDimensions(820, 1180)).toBe(false); // iPad portrait
+    expect(isSplitViewDimensions(1024, 1366)).toBe(true); // 12.9-inch iPad portrait
+    expect(isSplitViewDimensions(SPLIT_VIEW_MIN_WIDTH - 1, 800)).toBe(false);
   });
 });

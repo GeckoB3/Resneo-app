@@ -1,6 +1,8 @@
 import { View } from 'react-native';
 
+import { OfflineDiaryView } from '@/components/calendar/offline/OfflineDiaryView';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { useIsOffline } from '@/lib/network/useIsOffline';
 import { useTheme } from '@/theme/useTheme';
 
 /**
@@ -24,9 +26,19 @@ import { useTheme } from '@/theme/useTheme';
  */
 export default function ModeLoadingScreen() {
   const { colors } = useTheme();
-  return (
+  const offline = useIsOffline();
+  const waiting = (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <LoadingState message="Loading your account…" />
     </View>
   );
+  /*
+    Offline, the account check cannot finish (React Query holds it until the connection returns),
+    so a cold start without signal waited here for good. If this phone has a saved diary for the
+    person signed in, it is shown instead, read only (AP-7, UX plan Phase 6); when the connection
+    comes back the check finishes and the router moves on as usual. No saved diary: the wait as
+    before.
+  */
+  if (offline) return <OfflineDiaryView fallback={waiting} />;
+  return waiting;
 }

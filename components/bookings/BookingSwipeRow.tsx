@@ -21,6 +21,8 @@ type BookingSwipeRowProps = {
   onLongPress?: (id: string) => void;
   selected?: boolean;
   selectionMode?: boolean;
+  /** Open beside the list on a wide tablet (AP-12). */
+  current?: boolean;
   complianceFlag?: ComplianceBookingFlag | null;
   /**
    * The list's unpaid-promotion guard (`useAcceptUnpaidGuard().intercept`).
@@ -45,6 +47,7 @@ function BookingSwipeRowBase({
   onLongPress,
   selected,
   selectionMode,
+  current,
   complianceFlag,
   onUnpaidPromotion,
 }: BookingSwipeRowProps) {
@@ -133,6 +136,7 @@ function BookingSwipeRowBase({
       onLongPress={onLongPress}
       selected={selected}
       selectionMode={selectionMode}
+      current={current}
       complianceFlag={complianceFlag}
     />
   );

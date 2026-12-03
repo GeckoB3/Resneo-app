@@ -1,3 +1,4 @@
+import { clearOfflineDiaryForSite, offlineDiarySiteKey } from '@/lib/offline-diary/store';
 import { clearTerminalLocationCache } from '@/lib/payments/connection-token';
 import { queryClient, resetQueriesForSiteChange } from '@/lib/queries/queryClient';
 import { clearRebookBootstrap } from '@/lib/rebook-bootstrap';
@@ -29,6 +30,10 @@ export function registerSiteSwitchCleanup(): void {
   // A rebook not yet used names a client and service at the site being left (the web clears its
   // sessionStorage copy on a switch). Before the change, while its key is still the old site's.
   onBeforeSiteChange(() => clearRebookBootstrap());
+
+  // The saved offline diary of the site being left (AP-7). It is kept per site, so another site
+  // could never read it, but a site this phone no longer acts on keeps nothing on it.
+  onSiteChange(({ from }) => void clearOfflineDiaryForSite(offlineDiarySiteKey(from)));
 
   // The Terminal Location belongs to the old site's connected account.
   onSiteChange(() => clearTerminalLocationCache());

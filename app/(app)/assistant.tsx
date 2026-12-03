@@ -15,9 +15,10 @@ import { Text } from '@/components/ui/Text';
 import { useKeyboardInset } from '@/components/ui/useKeyboardInset';
 import { ASSISTANT_COPY } from '@/lib/assistant/copy';
 import { writeHandoff } from '@/lib/assistant/handoff';
-import { assistantLinkUrl, isVideoLink } from '@/lib/assistant/links';
+import { assistantLinkNeedsSignIn, assistantLinkUrl, isVideoLink } from '@/lib/assistant/links';
 import { useAssistantChat } from '@/lib/assistant/useAssistantChat';
 import { useWebDashboardLink } from '@/lib/sites/useWebDashboardLink';
+import { useOpenWebDashboard } from '@/lib/web/useOpenWebDashboard';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import { useToast } from '@/providers/ToastProvider';
@@ -54,13 +55,20 @@ export default function AssistantScreen() {
     paddingBottom: spacing.base + insets.bottom + keyboardInset.value,
   }));
 
-  // A dashboard link in an answer names this venue (`?site=`, web roles plan §6.2b).
+  // A dashboard link in an answer names this venue (`?site=`, web roles plan §6.2b)
+  // and opens already signed in (AP-8); help pages and videos open as they are.
   const siteLink = useWebDashboardLink();
+  const openWebDashboard = useOpenWebDashboard(toast.error);
   const openLink = useCallback(
     (href: string) => {
-      const url = assistantLinkUrl(siteLink(href.trim()));
+      const target = siteLink(href.trim());
+      const url = assistantLinkUrl(target);
       // A link we do not open should never have been tappable; nothing to say.
       if (!url) return;
+      if (assistantLinkNeedsSignIn(target)) {
+        openWebDashboard(target);
+        return;
+      }
       const fallback = () =>
         Linking.openURL(url).catch(() => toast.error('Could not open the link.'));
       // A video goes to the YouTube app when there is one; our own pages open
@@ -71,7 +79,7 @@ export default function AssistantScreen() {
       }
       void WebBrowser.openBrowserAsync(url).catch(fallback);
     },
-    [siteLink, toast],
+    [siteLink, toast, openWebDashboard],
   );
 
   const sendToSupport = useCallback(

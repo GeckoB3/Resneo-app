@@ -13,11 +13,13 @@ import { render, screen } from '@testing-library/react-native';
 import type { ReactElement, ReactNode } from 'react';
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
+// The profile shown beside the list on a wide tablet (AP-12) is not what this suite is about.
+jest.mock('@/components/clients/ClientDetailView', () => ({ ClientDetailView: () => null }));
 jest.mock('@/lib/env', () => ({
   getWebUrl: () => 'https://staff.example.com',
   isBackendConfigured: () => true,
 }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useLocalSearchParams: () => ({}) }));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
