@@ -203,6 +203,61 @@ export function linkedColumnClosureInputs(
   };
 }
 
+/** A partner's break and hand-made block: drawn like an own column's, read-only, and a wall (web parity). */
+export const LINKED_BREAK_BLOCK_TYPE = 'linked_break';
+export const LINKED_MANUAL_BLOCK_TYPE = 'linked_manual';
+
+const WEEKDAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/**
+ * A linked column's breaks and the time its owner blocked by hand on `date`
+ * (collective report, 3 Dec 2026: members could not see each other's breaks or
+ * blocked time; web `buildLinkedCalendarBlocks`). Breaks come from the partner
+ * calendar's own schedule, only on a day it works (`workingHours` is the
+ * column's resolved hours, empty or null when it does not); blocks come from
+ * the feed, which never carries their reason. Neither can be tapped, and both
+ * stop a booking being placed over them (`occupying-blocks`: an unlisted type
+ * occupies). A venue-level column (no calendar) gets none.
+ */
+export function linkedColumnTimeBlocks(
+  venue: Pick<LinkedVenueCalendar, 'practitioners' | 'manualBlocks'>,
+  practitionerId: string | null | undefined,
+  date: string,
+  workingHours: CalendarGridWorkingHours[] | null,
+): CalendarTimeBlock[] {
+  if (!practitionerId) return [];
+  const out: CalendarTimeBlock[] = [];
+  const practitioner = venue.practitioners.find((p) => p.id === practitionerId);
+  const schedule = practitioner?.schedule as
+    | { break_times?: { start: string; end: string }[] | null; break_times_by_day?: Record<string, { start: string; end: string }[]> | null }
+    | undefined;
+  if (schedule && practitioner?.isActive !== false && (workingHours?.length ?? 0) > 0) {
+    const [y, m, d] = date.split('-').map(Number);
+    const weekday = new Date(y!, m! - 1, d!).getDay();
+    const byDay = schedule.break_times_by_day;
+    const ranges =
+      byDay && Object.keys(byDay).length > 0
+        ? byDay[String(weekday)] ?? byDay[WEEKDAY_NAMES[weekday]!] ?? []
+        : schedule.break_times ?? [];
+    ranges.forEach((range, i) => {
+      if (!range?.start || !range?.end || range.end <= range.start) return;
+      out.push({
+        id: `linked-break-${practitionerId}-${date}-${i}`,
+        start: range.start,
+        end: range.end,
+        label: 'Break',
+        isEditable: false,
+        blockType: LINKED_BREAK_BLOCK_TYPE,
+      });
+    });
+  }
+  for (const b of venue.manualBlocks ?? []) {
+    if (b.calendarId !== practitionerId || b.date !== date) continue;
+    out.push({ id: `linked-block-${b.id}`, start: b.start, end: b.end, label: 'Blocked', isEditable: false, blockType: LINKED_MANUAL_BLOCK_TYPE });
+  }
+  return out;
+}
+
 /** Convert open minute-ranges into the grid's working-hours window. */
 export function rangesToWorkingHours(openRanges: MinuteRange[]): CalendarGridWorkingHours[] {
   return openRanges.map((r) => ({ start: minutesToTime(r.start), end: minutesToTime(r.end) }));

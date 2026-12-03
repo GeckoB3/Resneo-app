@@ -18,6 +18,7 @@ import { venueDayHours } from '@/lib/calendar/venue-closures';
 import {
   linkedBusyBlock,
   linkedColumnClosureInputs,
+  linkedColumnTimeBlocks,
   linkedColumnKey,
   linkedColumnUsesNativeGrid,
   linkedGridBooking,
@@ -221,6 +222,7 @@ export function useDiaryDayColumns({
       // older feed. Shown on every grant, as on the web: a time-only link still
       // learns when a calendar is unavailable.
       const closures = linkedColumnClosureInputs(v, col, anchor);
+      const workingHours = closures.workingHours ?? rangesToWorkingHours(col.openRanges);
       return {
         calendarId: col.key,
         calendarName: col.name,
@@ -231,7 +233,7 @@ export function useDiaryDayColumns({
             ? // "Aura Hair Studio" under "Jenny", not "Aura Hair Studio (Jenny)" (2026-11-22).
               businessBesidePerson(col.name, v.venueName)
             : undefined,
-        workingHours: closures.workingHours ?? rangesToWorkingHours(col.openRanges),
+        workingHours,
         // The header names the calendar, so a bar keeps the bare service.
         bookings: timeOnly
           ? []
@@ -241,6 +243,8 @@ export function useDiaryDayColumns({
         sessions: [],
         timeBlocks: [
           ...closures.closureBlocks,
+          // The partner's breaks and blocked time (collective report, 3 Dec 2026).
+          ...linkedColumnTimeBlocks(v, col.practitionerId, anchor, workingHours),
           ...(timeOnly ? col.bookings.map((b) => linkedBusyBlock(b, v.venueName)) : []),
         ],
         scheduleBlocks: timeOnly ? [] : linkedScheduleBlocksForColumn(v, col, anchor),

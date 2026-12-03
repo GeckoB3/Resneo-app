@@ -18,6 +18,7 @@ import {
   linkedGridBooking,
   linkedHasTemplate,
   linkedColumnClosureInputs,
+  linkedColumnTimeBlocks,
   linkedScheduleBlocksForColumn,
   linkedVenueColumns,
   parseLinkedColumnKey,
@@ -204,10 +205,11 @@ export function LinkedVenueCalendarGrid({
         // The partner's closures, resolved as its own diary resolves them, or
         // its weekly template on an older feed (`linkedColumnClosureInputs`).
         const closures = linkedColumnClosureInputs(venue, col, date);
+        const workingHours = closures.workingHours ?? rangesToWorkingHours(col.openRanges);
         return {
           calendarId: col.key,
           calendarName: col.name,
-          workingHours: closures.workingHours ?? rangesToWorkingHours(col.openRanges),
+          workingHours,
           bookings: timeOnly
             ? []
             : col.bookings.map((b) =>
@@ -216,6 +218,8 @@ export function LinkedVenueCalendarGrid({
           sessions: [],
           timeBlocks: [
             ...closures.closureBlocks,
+            // The partner's breaks and blocked time (collective report, 3 Dec 2026).
+            ...linkedColumnTimeBlocks(venue, col.practitionerId, date, workingHours),
             ...(timeOnly ? col.bookings.map((b) => linkedBusyBlock(b, venue.venueName)) : []),
           ],
           scheduleBlocks: timeOnly ? [] : linkedScheduleBlocksForColumn(venue, col, date),

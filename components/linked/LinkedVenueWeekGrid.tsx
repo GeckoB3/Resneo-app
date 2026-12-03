@@ -15,6 +15,7 @@ import {
   linkedHasTemplate,
   linkedOpenRanges,
   linkedColumnClosureInputs,
+  linkedColumnTimeBlocks,
   linkedScheduleBlocksForDate,
   linkedSharedCalendars,
   linkedWeekHeading,
@@ -136,13 +137,14 @@ export function LinkedVenueWeekGrid({
         );
         const d = parseISO(`${date}T12:00:00.000Z`);
         const weekday = d.getDay();
+        const workingHours = closures.workingHours ?? rangesToWorkingHours(openRanges);
         return {
           date,
           weekdayLabel: format(d, 'EEE'),
           dayNumber: format(d, 'd'),
           isToday: date === today,
           isWeekend: weekday === 0 || weekday === 6,
-          workingHours: closures.workingHours ?? rangesToWorkingHours(openRanges),
+          workingHours,
           // time_only redacts bookings to grey busy bands; full_details shows bars.
           bookings: timeOnly ? [] : dayBookings.map((b) => linkedGridBooking(b, venue.practitioners)),
           // Linked venues carry classes/events/resources as scheduleBlocks (not
@@ -151,6 +153,8 @@ export function LinkedVenueWeekGrid({
           scheduleBlocks: timeOnly ? [] : linkedScheduleBlocksForDate(venue, date),
           timeBlocks: [
             ...closures.closureBlocks,
+            // The partner's breaks and blocked time when it shares one calendar (3 Dec 2026).
+            ...linkedColumnTimeBlocks(venue, soleCalendarId, date, workingHours),
             ...(timeOnly ? dayBookings.map((b) => linkedBusyBlock(b, venue.venueName)) : []),
           ],
           venueHours: closures.venueHours,

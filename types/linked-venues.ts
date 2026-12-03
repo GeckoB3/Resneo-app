@@ -457,6 +457,21 @@ export interface LinkedPractitioner {
  * The owner venue's own hours context, so a linked column is drawn as its
  * owner draws it (web `LinkedVenueHours`, spec §8.2 amended 2026-09-19).
  */
+/**
+ * Time the owner blocked by hand on one of its calendars, times only (web
+ * `LinkedCalendarBlock`, collective report 3 Dec 2026): the reason is the
+ * owner's own note and never leaves its business.
+ */
+export interface LinkedCalendarBlock {
+  id: string;
+  calendarId: string;
+  date: string;
+  /** HH:mm */
+  start: string;
+  /** HH:mm */
+  end: string;
+}
+
 export interface LinkedVenueHours {
   openingHours: OpeningHours | null;
   /** Venue-wide closures and amended hours (`availability_blocks` with no service). */
@@ -557,6 +572,8 @@ export interface LinkedVenueCalendar {
   scheduleBlocks?: ScheduleBlockDTO[];
   /** The owner venue's hours context; absent from an older feed. */
   hours?: LinkedVenueHours;
+  /** Time blocked by hand on the shared calendars, without its reason; absent from an older feed. */
+  manualBlocks?: LinkedCalendarBlock[];
 }
 
 export interface LinkedCalendarResponse {
