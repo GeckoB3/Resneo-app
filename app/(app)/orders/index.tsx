@@ -30,6 +30,7 @@ import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { OrderTab, ShopOrderRow } from '@/types/shop';
+import { usePullToRefresh } from '@/lib/queries/usePullToRefresh';
 
 /**
  * Orders in the app (POS app step 5, plan P7-16; UX spec §8.1, §13.7), from the Orders tile in More
@@ -72,6 +73,8 @@ export default function OrdersScreen() {
   const q = useDebounced(search);
   const canManage = finishing || canPos(boot.data, 'manage_orders');
   const list = useShopOrders({ tab, q }, { enabled: canManage, finishing });
+  // The list polls every minute; the spinner answers a pull only (usePullToRefresh).
+  const pull = usePullToRefresh(list.refetch);
   // Web roles plan A2: someone whose client contacts are hidden finds orders by number or name only.
   const contactHidden = useClientContactHidden(list.data?.pages[0]?.contacts_hidden);
   const searchWords = contactHidden ? 'Search by order number or name' : t('ord.search');
@@ -181,7 +184,7 @@ export default function OrdersScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={list.isRefetching && !list.isFetchingNextPage} onRefresh={() => void list.refetch()} />}>
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
         <Text variant="bodySmall" tone="muted">
           {t('ord.subtitle')}
         </Text>

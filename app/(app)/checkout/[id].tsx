@@ -66,6 +66,7 @@ import { useTheme } from '@/theme/useTheme';
 import type { PosSale, PosSaleLine } from '@/types/pos';
 import { OfflinePaymentNotice } from '@/components/payments/OfflinePaymentNotice';
 import { useIsOffline } from '@/lib/network/useIsOffline';
+import { usePullToRefresh } from '@/lib/queries/usePullToRefresh';
 
 /**
  * One sale in the app (POS app step 1, UX spec §13.3 "The sale", "Completion and receipts", "A
@@ -123,6 +124,9 @@ export default function SaleScreen() {
   const history = !posEnabled && isAdmin && posFinishingOpen(venue);
   const boot = usePosBootstrap();
   const saleQ = usePosSale(saleId, { finishing: history });
+  // An open sale polls every 20 seconds (3 while a payment is pending); the spinner answers a pull
+  // only (usePullToRefresh).
+  const pull = usePullToRefresh(saleQ.refetch);
   const write = useSaleWrite(saleId);
   const send: Send = (input) => write.mutateAsync(input);
 
@@ -186,8 +190,8 @@ export default function SaleScreen() {
         sale={saleQ.data}
         bootstrap={bootstrap}
         send={send}
-        refreshing={saleQ.isRefetching}
-        onRefresh={() => void saleQ.refetch()}
+        refreshing={pull.refreshing}
+        onRefresh={pull.onRefresh}
       />
     );
   }
@@ -197,8 +201,8 @@ export default function SaleScreen() {
       sale={saleQ.data}
       bootstrap={bootstrap}
       send={send}
-      refreshing={saleQ.isRefetching}
-      onRefresh={() => void saleQ.refetch()}
+      refreshing={pull.refreshing}
+      onRefresh={pull.onRefresh}
       myCalendarIds={me.data?.staff?.linked_calendar_ids ?? []}
       header={header(t('sale.title', { saleNo: saleQ.data.number_label }))}
       historyVenue={history ? venue?.name?.trim() || 'your business' : null}

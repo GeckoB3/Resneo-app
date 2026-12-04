@@ -28,6 +28,7 @@ import { useTillSessions } from '@/lib/queries/useTill';
 import { spacing } from '@/theme/index';
 import type { PosMinePeriod, PosQueueRow } from '@/types/pos';
 import type { PosRangeChoice } from '@/types/pos-reports';
+import { usePullToRefresh } from '@/lib/queries/usePullToRefresh';
 
 /**
  * Checkout home in the app (POS app step 1, UX spec §13.3 "Checkout home"), laid out to fit the
@@ -73,6 +74,15 @@ export default function CheckoutHomeScreen() {
   const takings = useTakingsRange(TODAY, 'day', { enabled: showFigures });
   const salesToday = useSalesRange(TODAY, 'day', { enabled: showFigures });
   const alerts = usePosAlerts({ enabled: isAdmin });
+  // The queue polls every minute; the spinner answers a pull only (usePullToRefresh).
+  const pull = usePullToRefresh(() =>
+    Promise.allSettled([
+      queue.refetch(),
+      openSales.refetch(),
+      ...(showFigures ? [takings.refetch(), salesToday.refetch()] : []),
+      ...(isAdmin ? [alerts.refetch()] : []),
+    ]),
+  );
 
   const header = <Stack.Screen options={{ headerShown: true, title: t('till.title') }} />;
 
@@ -113,22 +123,13 @@ export default function CheckoutHomeScreen() {
   const openRows = openSales.data?.sales ?? [];
   const venueToday = todayInZone(boot.data.venue?.timezone ?? 'Europe/London');
 
-  const refresh = () => {
-    void queue.refetch();
-    void openSales.refetch();
-    if (showFigures) {
-      void takings.refetch();
-      void salesToday.refetch();
-    }
-    if (isAdmin) void alerts.refetch();
-  };
 
   return (
     <Screen scroll={false} padded={false}>
       {header}
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={queue.isRefetching || openSales.isRefetching} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
         keyboardShouldPersistTaps="handled">
         {canStart ? (
           <Button label={t('till.newSale')} size="lg" fullWidth loading={openingKey === 'blank'} onPress={() => void open('blank')} />

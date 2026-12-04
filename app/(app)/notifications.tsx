@@ -40,6 +40,7 @@ import {
   type LinkedNotificationCategory,
   type VenueNotification,
 } from '@/types/notifications';
+import { usePullToRefresh } from '@/lib/queries/usePullToRefresh';
 
 // ---------------------------------------------------------------------------
 // Notification row
@@ -235,6 +236,8 @@ function LinkedBusinessesList({
   const { colors } = useTheme();
   const toast = useToast();
   const markRead = useMarkNotificationsRead();
+  // The list polls; the spinner answers a pull only (usePullToRefresh).
+  const pull = usePullToRefresh(query.refetch);
 
   const notifications = query.data?.notifications ?? [];
   const unreadCount = query.data?.unreadCount ?? 0;
@@ -396,8 +399,8 @@ function LinkedBusinessesList({
           stickySectionHeadersEnabled={false}
           refreshControl={
             <RefreshControl
-              refreshing={query.isRefetching}
-              onRefresh={() => void query.refetch()}
+              refreshing={pull.refreshing}
+              onRefresh={pull.onRefresh}
               tintColor={colors.brand}
             />
           }

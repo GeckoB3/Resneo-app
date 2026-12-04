@@ -2507,14 +2507,23 @@ function LiveCalendarScreen() {
    * stale banner is what speaks up when one actually fails.
    */
   const [manualRefreshing, setManualRefreshing] = useState(false);
-  // Pull-to-refresh refetches BOTH the grid and the schedule feed so a freshly
-  // added class/event/resource surfaces immediately alongside bookings.
+  // Pull-to-refresh refetches the grid, the schedule feed and, when partners share calendars,
+  // their feed too, so a freshly added class/event/resource or a partner's booking surfaces
+  // immediately alongside ours.
+  //
+  // Partners' views and the All view used to show `linkedQuery.isRefetching`, which is also true
+  // for that feed's 60-second poll: a spinner every minute, and each time the list slid down to
+  // make room for it and, on iOS, did not always slide back, so the diary crept down the screen
+  // (owner report, 4 Dec 2026). Every view now shows this one pull-only state.
+  const hasLinkedFeed = linkedVenues.length > 0;
   const onRefresh = useCallback(() => {
     setManualRefreshing(true);
-    void Promise.allSettled([gridQuery.refetch(), scheduleQuery.refetch()]).finally(() =>
-      setManualRefreshing(false),
-    );
-  }, [gridQuery, scheduleQuery]);
+    void Promise.allSettled([
+      gridQuery.refetch(),
+      scheduleQuery.refetch(),
+      ...(hasLinkedFeed ? [linkedQuery.refetch()] : []),
+    ]).finally(() => setManualRefreshing(false));
+  }, [gridQuery, scheduleQuery, linkedQuery, hasLinkedFeed]);
   const refreshing = manualRefreshing;
 
   // Class/event capacity blocks from the grid payload (rendered indigo).
@@ -2744,8 +2753,8 @@ function LiveCalendarScreen() {
                     today={today}
                     nowMinutes={nowMinutes}
                     visitPositions={weekVisitPositions}
-                    refreshing={linkedQuery.isRefetching}
-                    onRefresh={() => void linkedQuery.refetch()}
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
                     onOpenBooking={(b) => openLinkedBooking(activeLinkedVenue, b)}
                     onCreate={(date, time) => {
                       // Empty-slot tap carries the tapped day and time; the
@@ -2779,8 +2788,8 @@ function LiveCalendarScreen() {
                 contentContainerStyle={styles.linkedContent}
                 refreshControl={
                   <RefreshControl
-                    refreshing={linkedQuery.isRefetching}
-                    onRefresh={() => void linkedQuery.refetch()}
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
                     tintColor={colors.brand}
                   />
                 }>
@@ -2937,11 +2946,8 @@ function LiveCalendarScreen() {
                 onDragMoveToColumn={handleDragMoveToColumn}
                 onDragColumnReject={handleDragColumnReject}
                 pendingActionIds={pendingActionIds}
-                refreshing={refreshing || linkedQuery.isRefetching}
-                onRefresh={() => {
-                  onRefresh();
-                  void linkedQuery.refetch();
-                }}
+                refreshing={refreshing}
+                onRefresh={onRefresh}
                 compact={compactDay}
                 visitPositions={dayVisitPositions}
               />
