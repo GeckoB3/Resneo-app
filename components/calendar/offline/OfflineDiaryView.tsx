@@ -13,12 +13,14 @@ import {
   OFFLINE_DIARY_EMPTY_DAY,
   OFFLINE_DIARY_NONE_MESSAGE,
   OFFLINE_DIARY_NONE_TITLE,
+  OFFLINE_DIARY_UNAVAILABLE_MESSAGE,
+  OFFLINE_DIARY_UNAVAILABLE_TITLE,
   offlineDiaryBannerText,
   timeRangeLabel,
   workingHoursLabel,
 } from '@/lib/offline-diary/copy';
 import { offlineDaysToShow, type OfflineDiaryDay, type OfflineDiarySnapshot } from '@/lib/offline-diary/snapshot';
-import { loadOfflineDiary, offlineDiarySiteKey } from '@/lib/offline-diary/store';
+import { isOfflineDiarySupported, loadOfflineDiary, offlineDiarySiteKey } from '@/lib/offline-diary/store';
 import { useChosenSiteId, whenChosenSiteReady } from '@/lib/sites/active-site';
 import { useAuth } from '@/providers/AuthProvider';
 import { radius, spacing } from '@/theme/index';
@@ -74,11 +76,16 @@ export function OfflineDiaryView({ fallback }: Props) {
 
   if (state.status === 'loading') return <>{fallback ?? null}</>;
   if (!snapshot) {
+    // A build that cannot keep the diary must not promise to (1.3.1 and older, owner 4 Dec 2026).
+    const canSave = isOfflineDiarySupported();
     return (
       <>
         {fallback ?? (
           <Screen>
-            <EmptyState title={OFFLINE_DIARY_NONE_TITLE} message={OFFLINE_DIARY_NONE_MESSAGE} />
+            <EmptyState
+              title={canSave ? OFFLINE_DIARY_NONE_TITLE : OFFLINE_DIARY_UNAVAILABLE_TITLE}
+              message={canSave ? OFFLINE_DIARY_NONE_MESSAGE : OFFLINE_DIARY_UNAVAILABLE_MESSAGE}
+            />
           </Screen>
         )}
       </>

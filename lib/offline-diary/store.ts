@@ -50,9 +50,16 @@ export function offlineDiaryFileName(userId: string, siteKey: string): string {
   return `${safe(userId)}__${safe(siteKey)}.enc`;
 }
 
-function supported(): boolean {
+/**
+ * This build can keep the offline diary: a phone (not the web), a documents folder, and the native
+ * encryption `expo-crypto` brings. False on 1.3.1 and older store builds, which an over-the-air
+ * update still reaches; there nothing is fetched or saved for it, and offline says so plainly.
+ */
+export function isOfflineDiarySupported(): boolean {
   return Platform.OS !== 'web' && directory() !== null && getOfflineDiaryCipher() !== null;
 }
+
+const supported = isOfflineDiarySupported;
 
 let queue: Promise<unknown> = Promise.resolve();
 /** Bumped by every clear: a save queued before it is dropped. */

@@ -22,6 +22,9 @@ export const OFFLINE_DIARY_NONE_TITLE = 'Your diary is not saved on this phone y
 export const OFFLINE_DIARY_NONE_MESSAGE =
   "You're offline. Each time your diary loads with a connection, today and tomorrow are saved on this phone so you can still see them offline.";
 export const OFFLINE_DIARY_EMPTY_DAY = 'No appointments saved for this day.';
+/** A build that cannot keep the offline diary (before the store build that adds it). */
+export const OFFLINE_DIARY_UNAVAILABLE_TITLE = "You're offline";
+export const OFFLINE_DIARY_UNAVAILABLE_MESSAGE = 'Your diary will show again when you reconnect.';
 
 /** "10:00 to 11:00", or the start alone when no end was sent. */
 export function timeRangeLabel(start: string, end: string): string {

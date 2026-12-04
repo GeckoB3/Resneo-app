@@ -12,7 +12,7 @@ import {
   OFFLINE_DIARY_VERSION,
   type OfflineDiaryDay,
 } from '@/lib/offline-diary/snapshot';
-import { saveOfflineDiary } from '@/lib/offline-diary/store';
+import { isOfflineDiarySupported, saveOfflineDiary } from '@/lib/offline-diary/store';
 import { siteQueryKeyHash } from '@/lib/queries/queryClient';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import type { BookingDetail } from '@/types/booking-detail';
@@ -65,7 +65,10 @@ export function gridQueryRange(
  * signed-in person has changed.
  */
 export function useOfflineDiarySaver(input: OfflineDiarySaverInput): void {
-  const { enabled, userId, siteKey, venueName, timeZone, accessToken } = input;
+  const { userId, siteKey, venueName, timeZone, accessToken } = input;
+  // A build without the native encryption (1.3.1 and older) can save nothing, so it fetches nothing
+  // for the copy either: no extra request every five minutes (owner, 4 Dec 2026).
+  const enabled = input.enabled && isOfflineDiarySupported();
   const queryClient = useQueryClient();
   const offline = useIsOffline();
   const calendarIdsKey = input.calendarIds.join(',');

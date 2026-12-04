@@ -9,10 +9,13 @@ import { Text } from 'react-native';
 
 const mockLoad = jest.fn();
 const mockSave = jest.fn(async () => true);
+// False: a build without the native encryption (1.3.1 and older).
+let mockSupported = true;
 jest.mock('@/lib/offline-diary/store', () => ({
   loadOfflineDiary: (...args: unknown[]) => mockLoad(...args),
   saveOfflineDiary: (...args: unknown[]) => mockSave(...(args as [])),
   offlineDiarySiteKey: (id: string | null) => id ?? 'home',
+  isOfflineDiarySupported: () => mockSupported,
 }));
 
 let mockOffline = true;
@@ -141,6 +144,18 @@ describe('OfflineDiaryView', () => {
     expect(await screen.findByText('Your diary is not saved on this phone yet')).toBeTruthy();
   });
 
+  it('on a build that cannot save the diary, never promises to', async () => {
+    mockSupported = false;
+    try {
+      mockLoad.mockResolvedValue(null);
+      await render(<OfflineDiaryView />);
+      expect(await screen.findByText('Your diary will show again when you reconnect.')).toBeTruthy();
+      expect(screen.queryByText('Your diary is not saved on this phone yet')).toBeNull();
+    } finally {
+      mockSupported = true;
+    }
+  });
+
   it('takes the place of the app-wide offline banner, so the offline line is said once', async () => {
     mockLoad.mockResolvedValue(snapshot());
     await render(
@@ -212,6 +227,24 @@ describe('useOfflineDiarySaver', () => {
         ],
       },
     ],
+  });
+
+  it('on a build that cannot save, fetches nothing for the copy and saves nothing', async () => {
+    mockSupported = false;
+    try {
+      const { apiFetch } = jest.requireMock('@/lib/api/client') as { apiFetch: jest.Mock };
+      apiFetch.mockClear();
+      const client = newClient();
+      await renderHook(() => useOfflineDiarySaver(input), { wrapper: withClient(client) });
+      await act(async () => {
+        client.setQueryData(queryKeys.calendar.grid('token', 'c1,c2', TODAY, TODAY), gridFor(TODAY));
+      });
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(apiFetch).not.toHaveBeenCalled();
+      expect(mockSave).not.toHaveBeenCalled();
+    } finally {
+      mockSupported = true;
+    }
   });
 
   it('saves today when the diary loads it, with a phone from a booking detail already loaded', async () => {
