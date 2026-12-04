@@ -189,8 +189,21 @@ jest.mock('@/components/reports/SmsUsageBanner', () => {
   const React = require('react');
   const { Text } = require('react-native');
   return {
-    SmsUsageBanner: ({ enabled }: { enabled?: boolean }) =>
-      enabled ? React.createElement(Text, { testID: 'sms-usage' }, 'sms') : null,
+    SmsUsageBanner: ({ enabled, onShowTexts }: { enabled?: boolean; onShowTexts?: () => void }) =>
+      enabled
+        ? React.createElement(
+            Text,
+            { testID: 'sms-usage', onPress: onShowTexts },
+            onShowTexts ? 'sms with link' : 'sms',
+          )
+        : null,
+  };
+});
+// The SMS tab has its own tests (components/reports/SmsUsageSection.test.tsx).
+jest.mock('@/components/reports/SmsUsageSection', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    SmsUsageSection: ({ clientWord }: { clientWord?: string }) => <Text>{`sms-section ${clientWord}`}</Text>,
   };
 });
 // Each bar chart's rows, so a test can read which bars a card drew.
@@ -527,7 +540,7 @@ describe('Reports tabs for Checkout (POS app step 1)', () => {
     const order = within(screen.getByLabelText('Report tabs'))
       .getAllByText(/.+/)
       .map((n) => n.props.children as string);
-    expect(order).toEqual(['Overview', 'New bookings', 'Revenue', 'Team', 'Commission splits', 'Clients']);
+    expect(order).toEqual(['Overview', 'New bookings', 'Revenue', 'Team', 'Commission splits', 'Clients', 'SMS']);
   });
 
   it('keeps it too when the business has the tabs but this login may not read them', async () => {
@@ -557,7 +570,7 @@ describe('Reports POS tabs at full parity (web ReportsView)', () => {
     mockPosAccess = { visible: true, can_view: true, can_export: true };
     mockVouchersFlag = true;
     await render(<ReportsScreen />);
-    const labels = ['Overview', 'New bookings', 'Booked value', 'Team', 'Takings', 'Sales', 'Vouchers', 'Commission splits', 'Clients'];
+    const labels = ['Overview', 'New bookings', 'Booked value', 'Team', 'Takings', 'Sales', 'Vouchers', 'Commission splits', 'Clients', 'SMS'];
     for (const label of labels) expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     // Team straight after Booked value, before the till tabs (release 2).
     const order = within(screen.getByLabelText('Report tabs'))
@@ -677,6 +690,43 @@ describe('Reports SMS usage card (web SmsUsageBanner)', () => {
     mockPosAccess = { visible: true, can_view: true, can_export: false };
     await render(<ReportsScreen />);
     expect(screen.queryByTestId('sms-usage')).toBeNull();
+  });
+});
+
+// Reports, SMS (web 2026-12-04): each text and its segments, a tab of its own for admins.
+describe('Reports SMS tab', () => {
+  it('opens from its chip, last in the row, with its own dates', async () => {
+    await render(<ReportsScreen />);
+    await act(async () => {
+      fireEvent.press(within(screen.getByLabelText('Report tabs')).getByText('SMS'));
+    });
+    expect(screen.getByText('sms-section Client')).toBeTruthy();
+    expect(screen.queryByText('30 days')).toBeNull();
+    expect(screen.queryByTestId('sms-usage')).toBeNull();
+  });
+
+  it('opens from its link', async () => {
+    mockParams = { tab: 'sms' };
+    await render(<ReportsScreen />);
+    expect(screen.getByText('sms-section Client')).toBeTruthy();
+  });
+
+  it("opens from the usage card's See each text", async () => {
+    await render(<ReportsScreen />);
+    expect(screen.getByText('sms with link')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('sms-usage'));
+    });
+    expect(screen.getByText('sms-section Client')).toBeTruthy();
+  });
+
+  it('is not offered to a team member, even from its link', async () => {
+    mockRole = 'staff';
+    mockPosAccess = { visible: true, can_view: true, can_export: false };
+    mockParams = { tab: 'sms' };
+    await render(<ReportsScreen />);
+    expect(screen.queryByText('SMS')).toBeNull();
+    expect(screen.queryByText(/sms-section/)).toBeNull();
   });
 });
 

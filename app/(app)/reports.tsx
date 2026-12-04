@@ -6,6 +6,7 @@ import { BaselineMetricsCard } from '@/components/reports/BaselineMetricsCard';
 import { BookedRevenueSection } from '@/components/reports/BookedRevenueSection';
 import { NewBookingsSection } from '@/components/reports/NewBookingsSection';
 import { SmsUsageBanner } from '@/components/reports/SmsUsageBanner';
+import { SmsUsageSection } from '@/components/reports/SmsUsageSection';
 import { CommissionSection, SalesSection, TakingsSection, VouchersSection } from '@/components/reports/PosReportSections';
 import { BookingLogEmailCard } from '@/components/reports/BookingLogEmailCard';
 import { ClientsTab } from '@/components/reports/ClientsTab';
@@ -95,9 +96,9 @@ import type { OverviewBusinessRow, OverviewHeadline } from '@/types/reports';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type RangeKey = ReportRangeKey;
-type MainTab = 'overview' | 'new-bookings' | 'revenue' | 'team' | 'clients' | 'takings' | 'sales' | 'vouchers' | 'commission';
+type MainTab = 'overview' | 'new-bookings' | 'revenue' | 'team' | 'clients' | 'takings' | 'sales' | 'vouchers' | 'commission' | 'sms';
 
-const TAB_PARAMS: MainTab[] = ['new-bookings', 'revenue', 'team', 'clients', 'takings', 'sales', 'vouchers', 'commission'];
+const TAB_PARAMS: MainTab[] = ['new-bookings', 'revenue', 'team', 'clients', 'takings', 'sales', 'vouchers', 'commission', 'sms'];
 
 const RANGE_DAYS: Record<Exclude<RangeKey, 'custom'>, number> = {
   '7d': 7,
@@ -186,17 +187,20 @@ export default function ReportsScreen() {
   // longer need Checkout (it replaces the Checkout-only Commission tab).
   const vouchersVisible = showPosTabs && isAdmin && isVouchersEnabled(venueQuery.data);
   const commissionVisible = isAdmin;
+  // SMS usage, each text and its segments (web 2026-12-04): admins, like the usage card and its route.
+  const smsVisible = isAdmin;
   // A link to a POS tab this venue or login does not have falls back to the Overview (once the
   // access answer is in; until then the tab waits on a skeleton, as on the web).
   const shownTab: MainTab =
     ((mainTab === 'takings' || mainTab === 'sales') && !showPosTabs && !posAccessPending) ||
     (mainTab === 'vouchers' && !vouchersVisible && !posAccessPending) ||
-    (mainTab === 'commission' && !commissionVisible)
+    (mainTab === 'commission' && !commissionVisible) ||
+    (mainTab === 'sms' && !smsVisible)
       ? 'overview'
       : mainTab;
   const posTab = shownTab === 'takings' || shownTab === 'sales' || shownTab === 'vouchers';
   // The tabs that pick their own dates (the till tabs and Commission splits): no 7, 30 or 90 days above them.
-  const ownRangeTab = posTab || shownTab === 'commission';
+  const ownRangeTab = posTab || shownTab === 'commission' || shownTab === 'sms';
   /**
    * The salon measures (reports release 2): Key measures and Busiest times on the Overview, the
    * rebooking and retention tiles on Clients, and the Team tab. Admin only, like its endpoint, and
@@ -464,7 +468,7 @@ export default function ReportsScreen() {
   // "SMS segments this period", admins only, heads the Overview and no other tab (Part 2 mock-up 3,
   // 2026-10-11): it is about the plan, not takings or sales, and it pushed every tab's first figure
   // below the fold.
-  const smsBanner = <SmsUsageBanner enabled={isAdmin} />;
+  const smsBanner = <SmsUsageBanner enabled={isAdmin} onShowTexts={smsVisible ? () => setMainTab('sms') : undefined} />;
   // The Overview and Clients payload refused because of the choice: the server's words.
   const overviewRefusal = query.isError ? scopeRefusalMessage(query.error, showing.kind !== 'venue') : null;
   // The bookings tabs follow the comparison; the till tabs do not compare.
@@ -577,7 +581,7 @@ export default function ReportsScreen() {
             they exist (POS venues, P7-4), with Revenue reading "Booked value" as on the web
             (§4.18), Vouchers for admins where the web shows it, and Commission splits for every
             admin (2026-10-14). The five-option control stays for anyone without those. */}
-        {showPosTabs || commissionVisible ? (
+        {showPosTabs || commissionVisible || smsVisible ? (
           <ScrollView
             ref={tabStripRef}
             horizontal
@@ -601,6 +605,7 @@ export default function ReportsScreen() {
                 ...(vouchersVisible ? [{ value: 'vouchers', label: reportsCopy('tab.vouchers') }] : []),
                 ...(commissionVisible ? [{ value: 'commission', label: splitsT('rep.tab') }] : []),
                 { value: 'clients', label: `${clientWord}s` },
+                ...(smsVisible ? [{ value: 'sms', label: 'SMS' }] : []),
               ] as { value: MainTab; label: string }[]
             ).map((o) => (
               <View key={o.value} onLayout={(e) => onTabPillLayout(o.value, e)}>
@@ -672,6 +677,12 @@ export default function ReportsScreen() {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled">
           <CommissionSection today={today} onReveal={revealInCommission} />
+          <View style={styles.spacer} />
+        </ScrollView>
+      ) : shownTab === 'sms' ? (
+        // SMS usage picks its own dates (a billing period by default), like Commission splits.
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <SmsUsageSection today={today} clientWord={clientWord} enabled={smsVisible} />
           <View style={styles.spacer} />
         </ScrollView>
       ) : shownTab === 'new-bookings' ? (

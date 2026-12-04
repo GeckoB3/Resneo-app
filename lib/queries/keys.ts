@@ -297,6 +297,9 @@ export const queryKeys = {
     /** New bookings (web 2026-09-18): keyed on the resolved query string. */
     newBookings: (accessToken?: string | null, query?: string | null) =>
       [...queryKeys.reports.all(), 'new-bookings', keyScope(accessToken), query ?? null] as const,
+    /** SMS usage (web 2026-12-04): keyed on the resolved query string. */
+    smsUsage: (accessToken?: string | null, query?: string | null) =>
+      [...queryKeys.reports.all(), 'sms-usage', keyScope(accessToken), query ?? null] as const,
     /** How many rows a data export covers, before it is downloaded. */
     exportCount: (accessToken?: string | null, query?: string | null) =>
       [...queryKeys.reports.all(), 'export-count', keyScope(accessToken), query ?? null] as const,

@@ -539,3 +539,65 @@ export interface SalonMeasuresReport {
   not_returned_total: number;
   checkout: { current: SalonCheckoutVisitFigures; earlier: SalonCheckoutVisitFigures | null } | null;
 }
+
+// ---------------------------------------------------------------------------
+// SMS usage (web `src/lib/reports/sms-usage-report.ts`, 2026-12-04)
+// ---------------------------------------------------------------------------
+
+export type SmsUsagePreset =
+  | 'this_billing_period'
+  | 'last_billing_period'
+  | 'today'
+  | 'yesterday'
+  | 'this_week'
+  | 'last_week'
+  | 'this_month'
+  | 'last_month';
+
+export type SmsUsageSort = 'newest' | 'oldest' | 'most_segments';
+
+/** One text sent. @see (web repo) src/lib/reports/sms-usage-report.ts `SmsUsageMessage` */
+export interface SmsUsageMessage {
+  id: string;
+  sent_at: string;
+  /** The venue-local date (YYYY-MM-DD) and time (HH:MM) it was sent. */
+  local_date: string;
+  local_time: string;
+  type_key: string;
+  type_label: string;
+  segments: number;
+  client_name: string | null;
+  client_erased: boolean;
+  recipient_phone: string | null;
+  booking_id?: string | null;
+  /** The wording as sent, or null when it was not kept. */
+  body: string | null;
+  characters: number | null;
+  special_characters: boolean | null;
+}
+
+/**
+ * GET /api/venue/reports/sms-usage (admin only): every text sent in a range and its segments.
+ * @see (web repo) src/lib/reports/sms-usage-report.ts `SmsUsageReport`
+ */
+export interface SmsUsageReport {
+  preset?: SmsUsagePreset | null;
+  from: string;
+  to: string;
+  today: string;
+  billing_period: boolean;
+  allowance: { included: number; counted: number; over: number; over_pence: number } | null;
+  totals: { texts: number; segments: number; long_texts: number; average_segments: number };
+  by_type: { key: string; label: string; texts: number; segments: number }[];
+  grain: 'day' | 'week' | 'month';
+  periods: { period_start: string; period_end: string; texts: number; segments: number }[];
+  messages: {
+    rows: SmsUsageMessage[];
+    total: number;
+    segments: number;
+    page: number;
+    page_size: number;
+    pages: number;
+    truncated: boolean;
+  };
+}

@@ -2,7 +2,7 @@
  * The Reports SMS usage card (web `SmsUsageBanner.tsx`): a placeholder while loading, nothing for
  * a venue without SMS tracking, and the overage note once the allowance is used up.
  */
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { SmsUsageDisplay } from '@/lib/queries/useSmsUsage';
 
@@ -67,5 +67,17 @@ describe('SmsUsageBanner', () => {
     await render(<SmsUsageBanner enabled={false} />);
     expect(screen.queryByTestId('sms-usage-banner')).toBeNull();
     expect(mockUseSmsUsage).toHaveBeenCalledWith(false);
+  });
+});
+
+describe('See each text (web 2026-12-04)', () => {
+  it('links to the SMS tab when given somewhere to go, and not otherwise', async () => {
+    mockSms = { data: usage(), isLoading: false };
+    const onShowTexts = jest.fn();
+    const { rerender } = await render(<SmsUsageBanner onShowTexts={onShowTexts} />);
+    fireEvent.press(screen.getByText('See each text'));
+    expect(onShowTexts).toHaveBeenCalledTimes(1);
+    await rerender(<SmsUsageBanner />);
+    expect(screen.queryByText('See each text')).toBeNull();
   });
 });

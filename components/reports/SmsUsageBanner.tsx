@@ -9,6 +9,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { WholeVenueNote } from '@/components/reports/ReportCalendarFilter';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { smsUsageOverageLine, smsUsagePercent } from '@/lib/reports/sms-usage';
@@ -16,7 +17,8 @@ import { useSmsUsage } from '@/lib/queries/useSmsUsage';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
-export function SmsUsageBanner({ enabled = true }: { enabled?: boolean }) {
+/** `onShowTexts` (admins) adds a link to the SMS tab, which lists each text and its segments. */
+export function SmsUsageBanner({ enabled = true, onShowTexts }: { enabled?: boolean; onShowTexts?: () => void }) {
   const { colors } = useTheme();
   const { data: usage, isLoading } = useSmsUsage(enabled);
 
@@ -43,6 +45,9 @@ export function SmsUsageBanner({ enabled = true }: { enabled?: boolean }) {
         Usage
       </Text>
       <Text variant="subheading">SMS segments this period</Text>
+      {onShowTexts ? (
+        <Button label="See each text" variant="ghost" size="sm" onPress={onShowTexts} style={styles.link} />
+      ) : null}
       {/* The plan's SMS are the venue's, whatever calendar Reports is showing. */}
       <WholeVenueNote />
       <View
@@ -92,4 +97,5 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
   flex1: { flex: 1, minWidth: 180 },
+  link: { alignSelf: 'flex-start' },
 });

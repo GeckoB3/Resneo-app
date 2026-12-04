@@ -555,6 +555,43 @@ export const payoutsSchema = z.union([
   obj({ currency: str, payout, items: z.array(obj({})) }),
 ]);
 
+/** GET /api/venue/reports/sms-usage: each text sent in a range and its segments (sms-usage-report.ts). */
+const smsUsageMessage = obj({
+  id: str,
+  local_date: str,
+  local_time: str,
+  type_key: str,
+  type_label: str,
+  segments: num,
+  client_name: strN,
+  client_erased: bool,
+  recipient_phone: strN,
+  body: strN,
+  characters: numN,
+  special_characters: z.boolean().nullable(),
+});
+
+export const smsUsageReportSchema = obj({
+  from: str,
+  to: str,
+  today: str,
+  billing_period: bool,
+  allowance: obj({ included: num, counted: num, over: num, over_pence: num }).nullable(),
+  totals: obj({ texts: num, segments: num, long_texts: num, average_segments: num }),
+  by_type: z.array(obj({ key: str, label: str, texts: num, segments: num })),
+  grain: z.enum(['day', 'week', 'month']),
+  periods: z.array(obj({ period_start: str, period_end: str, texts: num, segments: num })),
+  messages: obj({
+    rows: z.array(smsUsageMessage),
+    total: num,
+    segments: num,
+    page: num,
+    page_size: num,
+    pages: num,
+    truncated: bool,
+  }),
+});
+
 /** GET and PATCH /api/v1/me/profile: the customer's profile, null before one is saved. */
 export const meProfileSchema = obj({
   profile: obj({
@@ -915,6 +952,7 @@ export const RESPONSE_CONTRACTS: readonly ResponseContract[] = [
   contract('POST', '/api/venue/service-categories', serviceCategoryWriteSchema),
   contract('PATCH', '/api/venue/service-categories', serviceCategoryWriteSchema),
   contract('GET', '/api/venue/reports/payouts', payoutsSchema),
+  contract('GET', '/api/venue/reports/sms-usage', smsUsageReportSchema),
   contract('PATCH', '/api/venue/addon-groups/[id]', addonGroupUpsertSchema),
   contract('DELETE', '/api/venue/addon-groups/[id]', addonGroupDeleteSchema),
   contract('GET', '/api/venue/collectives/[id]/offerings', collectiveOfferingsSchema),
