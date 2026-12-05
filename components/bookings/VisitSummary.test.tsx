@@ -141,6 +141,56 @@ describe('VisitSummary', () => {
     expect(screen.queryByText('Start')).toBeNull();
   });
 
+  it("shows the server's money_display totals and lines in the booking's currency (codebase health plan §2.5)", async () => {
+    await render(
+      <VisitSummary
+        {...common}
+        booking={base({
+          service_variant_price_pence: 4000,
+          booking_total_price_pence: 4000,
+          deposit_status: 'Paid',
+          deposit_amount_pence: 4000,
+          amount_paid_pence: 4000,
+          balance_due_pence: 0,
+          money_display: {
+            v: 1,
+            currency: 'EUR',
+            word: 'payment',
+            paid_in_full: true,
+            owes_capture: false,
+            deposit_failed: false,
+            owes_nothing: false,
+            card_state: null,
+            badge: null,
+            total_pence: 4000,
+            visit_total_pence: null,
+            paid_pence: 4000,
+            online_paid_pence: 4000,
+            balance_due_pence: 0,
+            header: { text: 'Paid', pence: null },
+            lines: [
+              { key: 'service', kind: 'service', label: 'Massage', pence: 4000, note: null, emphasis: false, indent: false },
+              { key: 'deposit', kind: 'paid_online', label: 'Paid in full', pence: 4000, note: null, emphasis: false, indent: false },
+              { key: 'balance', kind: 'outstanding', label: 'Outstanding', pence: 0, note: null, emphasis: true, indent: false },
+            ],
+          },
+        })}
+        visit={null}
+        visitRows={[]}
+        headerStatus="Confirmed"
+        timeLabel="10:00 – 11:00"
+        durationMinutes={60}
+        serviceName="Massage"
+      />,
+    );
+    expect(screen.getByText('Total')).toBeTruthy();
+    // The total, and the line paid online, in euros; nothing in pounds.
+    expect(screen.getAllByText('€40.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Paid in full')).toBeTruthy();
+    expect(screen.getByText('€0.00')).toBeTruthy();
+    expect(screen.queryByText(/£/)).toBeNull();
+  });
+
   it('lists every service of a visit with its own price, status and Start', async () => {
     const rows: GroupVisitBookingRow[] = [
       { id: 'b1', booking_date: '2026-09-10', booking_time: '10:00', booking_end_time: '10:45', status: 'Confirmed', booking_item_name: 'Cut', calendar_name: 'Kate' },

@@ -54,6 +54,11 @@ export type DepositTarget = {
   cardHold?: CardHoldUiState | null;
   /** What was paid was the whole price: the sheet says "Payment", never "Deposit" (26 Nov 2026). */
   paidInFull?: boolean;
+  /**
+   * The booking's currency (`money_display.currency`, web codebase health plan §2.5); absent, the
+   * signed-in business's.
+   */
+  currency?: string | null;
   /** The visit the no-show charge covers: `group_booking_id`, or the booking's own id. */
   visitId?: string | null;
   /** "Add card now" can open the desk screen (the booking has a client record of ours). */
@@ -304,7 +309,7 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
     }
   }
 
-  const amount = formatPositivePence(target?.amountPence);
+  const amount = formatPositivePence(target?.amountPence, target?.currency);
   const hold = target?.cardHold ?? null;
   const word: 'deposit' | 'payment' = target?.paidInFull ? 'payment' : 'deposit';
   // "Keep without deposit": the server's answer and words when it sent them (web codebase standards
@@ -373,7 +378,7 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
               </View>
 
               <Input
-                label={`Amount to charge (${currencySymbol()})`}
+                label={`Amount to charge (${currencySymbol(target.currency)})`}
                 value={amountInput}
                 onChangeText={setAmountInput}
                 keyboardType="decimal-pad"

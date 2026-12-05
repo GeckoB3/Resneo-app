@@ -210,6 +210,20 @@ describe('DepositSheet: Record cash asks before it records (web QA PAY-A-F8)', (
   });
 });
 
+describe("DepositSheet: amounts in the booking's currency (codebase health plan §2.5)", () => {
+  it("names the amount in the currency from the booking's money_display block", async () => {
+    await render(<DepositSheet target={target({ status: 'Pending', amountPence: 1000, currency: 'EUR' })} onClose={onClose} />);
+    expect(screen.getByText('€10.00 · Pending')).toBeTruthy();
+    await fireEvent.press(screen.getByText('Record cash payment'));
+    expect(screen.getByText('Tap to confirm €10.00 cash')).toBeTruthy();
+  });
+
+  it("uses the signed-in business's currency without one", async () => {
+    await render(<DepositSheet target={target({ status: 'Pending', amountPence: 1000 })} onClose={onClose} />);
+    expect(screen.getByText('£10.00 · Pending')).toBeTruthy();
+  });
+});
+
 describe('DepositSheet: the Card actions (card-on-file-plan §6.3)', () => {
   const NOW = new Date('2026-07-10T12:00:00Z');
   const baseHold = {

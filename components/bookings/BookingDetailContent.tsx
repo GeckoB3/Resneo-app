@@ -48,9 +48,6 @@ import {
   bookingPaidInFull,
   bookingPaymentStateLabel,
   buildPaymentHistory,
-  buildPriceSummary,
-  resolveBookingTotalPence,
-  depositBadge,
   depositSummaryPart,
   canTakeInPersonPayment,
   canRefundInPerson,
@@ -114,12 +111,15 @@ import {
   type LinkedBookingContext,
 } from '@/lib/linked/linked-detail-policy';
 import { showPosCheckout } from '@/lib/pos/pos-enabled';
+import { canShowStaffAttendanceToggle, hasSettleableDeposit } from '@/lib/booking/booking-staff-indicators';
 import {
-  canShowStaffAttendanceToggle,
-  depositPillAppliesToStatus,
-  hasSettleableDeposit,
-  showDepositFailedPill,
-} from '@/lib/booking/booking-staff-indicators';
+  badgeTone,
+  bookingMoney,
+  moneyBadgeLabel,
+  moneyHeaderLabel,
+  moneyWordIsPayment,
+  priceRowFromLine,
+} from '@/lib/booking/money-display-view';
 import { owedDepositStatusLine, ownMessagesForOwedLine } from '@/lib/booking/deposit-owed-line';
 import { owedLineFrom, serverKeepFrom } from '@/lib/booking/server-deposit-fields';
 import {
@@ -377,9 +377,6 @@ export function BookingDetailContent({
       : null;
   const isTable = isTableReservationBooking(booking);
 
-  const depositLabel = formatDeposit(booking.deposit_amount_pence);
-  /** A full payment is never called a deposit (owner, 26 Nov 2026). */
-  const paidInFull = bookingPaidInFull(booking);
   /**
    * The deposit status as staff should read it. "Not Required" is the column's
    * value for a booking that never had a deposit, and printing it raw put
@@ -388,8 +385,6 @@ export function BookingDetailContent({
    */
   const shownDepositStatus =
     booking.deposit_status && booking.deposit_status !== 'Not Required' ? booking.deposit_status : null;
-  /** A cancelled or no-show booking owes nothing, whatever the balance column still says. */
-  const bookingClosedForMoney = booking.status === 'Cancelled' || booking.status === 'No-Show';
   const tableNames = (booking.table_assignments ?? []).map((t) => t.name).join(', ');
   const modelLabel = booking.inferred_booking_model
     ? bookingModelShortLabel(booking.inferred_booking_model)
@@ -529,10 +524,6 @@ export function BookingDetailContent({
   // `detailPending` keeps the callout from mistaking for an unconfigured service.
   const staffLocation = resolveStaffBookingLocation({ ...booking, detailPending });
   const statusVisual = bookingStatusVisualForKey(booking.status);
-  // A failed deposit had no presence at all on this screen: staff had to open
-  // the deposit card to learn the payment had bounced.
-  const showDepositFailed =
-    showDepositFailedPill(booking) && depositPillAppliesToStatus(booking.status);
 
   // Full modify (service/staff/slot) — appointment bookings in live statuses,
   // mirroring web `canStaffModifyBooking` + the appointment modify branch.
@@ -649,6 +640,12 @@ export function BookingDetailContent({
     booking.card_hold ?? null,
     { isAdmin },
   );
+  // The booking's money (web codebase health plan §2.5): the server's `money_display` block, else
+  // today's rules for an older server. Its badge, payments header and lines, in its currency.
+  const money = bookingMoney(booking, { cardHold: Boolean(cardHoldState) });
+  /** A full payment is never called a deposit (owner, 26 Nov 2026; web D1). */
+  const paidInFull = moneyWordIsPayment(money, () => bookingPaidInFull(booking));
+  const depositLabel = formatDeposit(booking.deposit_amount_pence, money.currency);
   // "Add card now" needs a client record of this business (never a linked partner's booking).
   const cardGuestId = linked ? null : booking.guest?.id ?? booking.guest_id ?? null;
   const canAddCard = !!cardGuestId && !!cardHoldState?.showAddCardNow;
@@ -920,20 +917,21 @@ export function BookingDetailContent({
   // Price breakdown for the Payments card: items, totals, deposit, outstanding.
   // Same rule as the hero summary: until the total is known again, the rest of
   // the money is not worth printing either (see VisitSummary's settling guard).
-  const priceRows =
-    detailPending && resolveBookingTotalPence(booking) == null ? [] : buildPriceSummary(booking);
+  const priceRows = detailPending && money.total_pence == null ? [] : money.lines.map(priceRowFromLine);
   // The badges beside the status in the visit summary (web #190): a card hold's
-  // own pill, else a deposit badge only when money is owed, charged or
-  // refunded (a paid deposit is a line in the summary's money footer), plus
-  // "Deposit failed", which staff must not miss even beside a card-hold pill.
-  const depositBadgeView = cardHoldState ? null : depositBadge(booking);
+  // own pill, else the money badge only when money is owed, charged or
+  // refunded (a paid deposit is a line in the summary's money footer). A failed
+  // collection shows even beside a card-hold pill: staff must not miss it.
+  const moneyBadgeText = moneyBadgeLabel(money);
+  const moneyBadgeView: VisitSummaryBadge | null =
+    money.badge && moneyBadgeText && (!cardHoldState || money.badge.tone === 'danger')
+      ? { label: moneyBadgeText, tone: badgeTone(money.badge.tone) }
+      : null;
   const summaryBadges: VisitSummaryBadge[] = [
     ...(cardHoldState?.pill
       ? [{ label: cardHoldState.pill.label, tone: CARD_HOLD_BADGE_TONE[cardHoldState.pill.variant] as VisitSummaryBadge['tone'] }]
-      : depositBadgeView
-        ? [depositBadgeView]
-        : []),
-    ...(showDepositFailed ? [{ label: 'Deposit failed', tone: 'danger' as const }] : []),
+      : []),
+    ...(moneyBadgeView ? [moneyBadgeView] : []),
   ];
 
   const hasNotes =
@@ -1620,10 +1618,9 @@ export function BookingDetailContent({
               : cardHoldState
                 ? cardHoldState.pill?.label ?? 'Card'
                 : // The outstanding balance is the most actionable money fact, so it
-                  // shows on the collapsed header rather than only inside.
-                  booking.balance_due_pence != null && booking.balance_due_pence > 0 && !bookingClosedForMoney
-                  ? `${formatPence(booking.balance_due_pence)} due`
-                  : shownDepositStatus
+                  // shows on the collapsed header rather than only inside (none on a
+                  // cancelled or no-show booking, which owes nothing).
+                  moneyHeaderLabel(money)
           }
           defaultExpanded={
             hasPendingCard ||
@@ -1635,7 +1632,7 @@ export function BookingDetailContent({
             {/* A visit across businesses on one pay link: what it covers and what is still owed. */}
             {booking.visit_pay_link ? <VisitPayLinkNote link={booking.visit_pay_link} /> : null}
             {/* What the visit costs, what has been paid, what is left. */}
-            <BookingPriceSummary rows={priceRows} />
+            <BookingPriceSummary rows={priceRows} currency={money.currency} />
             {hasPendingCard ? (
               <View style={styles.cardStack}>
                 <Text variant="bodyMedium" color={colors.warning}>
@@ -1738,6 +1735,7 @@ export function BookingDetailContent({
                     amountPence: booking.deposit_amount_pence,
                     status: booking.deposit_status,
                     paidInFull,
+                    currency: money.currency,
                     cardHold: cardHoldState,
                     visitId: booking.group_booking_id ?? booking.id,
                     canAddCard,
@@ -1822,6 +1820,7 @@ export function BookingDetailContent({
                     amountPence: booking.deposit_amount_pence,
                     status: booking.deposit_status,
                     paidInFull,
+                    currency: money.currency,
                   })
                 }
               />

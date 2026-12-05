@@ -11,10 +11,11 @@ import { useTheme } from '@/theme/useTheme';
  * the booking total, the visit total for a multi-service visit, the deposit, and
  * the outstanding balance.
  *
- * Purely presentational — every decision about which rows exist lives in
- * `buildPriceSummary` so it can be unit-tested.
+ * Purely presentational: which rows exist is the server's `money_display.lines`, else
+ * `buildPriceSummary` for an older server (`lib/booking/money-display-view.ts`). Amounts read in
+ * `currency`, the booking's (the signed-in business's when absent).
  */
-export function BookingPriceSummary({ rows }: { rows: PriceSummaryRow[] }) {
+export function BookingPriceSummary({ rows, currency }: { rows: PriceSummaryRow[]; currency?: string | null }) {
   const { colors } = useTheme();
 
   if (rows.length === 0) return null;
@@ -39,7 +40,7 @@ export function BookingPriceSummary({ rows }: { rows: PriceSummaryRow[] }) {
           <Text
             variant={row.emphasis ? 'bodyMedium' : 'bodySmall'}
             tone={row.pence == null ? 'muted' : 'default'}>
-            {row.pence == null ? (row.note ?? 'No price') : formatPence(row.pence)}
+            {row.pence == null ? (row.note ?? 'No price') : formatPence(row.pence, currency)}
           </Text>
         </View>
       ))}

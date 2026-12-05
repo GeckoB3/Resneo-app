@@ -43,7 +43,10 @@ async function optimisticStatusPatch(
   const detailKey = queryKeys.bookings.detail(accessToken, bookingId);
   const previousDetail = queryClient.getQueryData<BookingDetail>(detailKey);
   if (previousDetail) {
-    queryClient.setQueryData<BookingDetail>(detailKey, { ...previousDetail, status });
+    // The server's money block was worked out for the old status (a cancelled booking owes
+    // nothing): drop it so the screen works the money out from the new status until the refetch
+    // brings a fresh one (codebase health plan §2.5).
+    queryClient.setQueryData<BookingDetail>(detailKey, { ...previousDetail, status, money_display: undefined });
   }
   // List + range responses ({ bookings: BookingListRow[] }). The same filter also
   // matches the detail/summary queries, whose data has no `bookings` array — the
@@ -56,7 +59,7 @@ async function optimisticStatusPatch(
       const bookings = old.bookings.map((row) => {
         if (row.id === bookingId && row.status !== status) {
           changed = true;
-          return { ...row, status };
+          return { ...row, status, money_display: undefined };
         }
         return row;
       });
@@ -92,7 +95,9 @@ function rollbackDetail(
  * a bare booking row (no nested guest/events/communications/addons), so we MERGE
  * it onto the existing enriched detail instead of replacing — otherwise the sheet
  * flashes an empty guest header / dropped timeline until the onSettled refetch
- * lands. Keys absent from the bare row (the nested objects) are preserved.
+ * lands. Keys absent from the bare row (the nested objects) are preserved, except the server's
+ * money block: it was worked out before the change, so without a fresh one in the row it is dropped
+ * and the screen works the money out from the row until the refetch (codebase health plan §2.5).
  */
 function seedDetailFromRow(
   queryClient: ReturnType<typeof useQueryClient>,
@@ -103,7 +108,7 @@ function seedDetailFromRow(
   if (!accessToken) return;
   queryClient.setQueryData<BookingDetail>(
     queryKeys.bookings.detail(accessToken, bookingId),
-    (prev) => (prev ? { ...prev, ...data } : data),
+    (prev) => (prev ? { ...prev, money_display: undefined, ...data } : data),
   );
 }
 

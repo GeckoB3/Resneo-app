@@ -16,7 +16,8 @@ import { formatShortDay } from '@/lib/dates/venue-dates';
 import { ACTION_COLORS } from '@/lib/booking/booking-action-colors';
 import { formatPence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
-import { buildPriceSummary, type DepositBadgeTone } from '@/lib/payments/payment-display';
+import { bookingMoney, moneyTotalPence, priceRowFromLine } from '@/lib/booking/money-display-view';
+import type { DepositBadgeTone } from '@/lib/payments/payment-display';
 import { useUpdateBookingStatus } from '@/lib/queries/useBookingMutations';
 import {
   partnerLineText,
@@ -302,17 +303,12 @@ export function VisitSummary({
     if (useVisitLinePrices) return visitLines.find((l) => l.booking_id === rowId)?.total_pence ?? null;
     return rows.length === 1 ? singleServicePence : null;
   };
-  // Mirrors buildPriceSummary: the visit's total for a multi-service visit,
-  // else the stored total, else variant + add-ons, else genuinely unknown.
-  const totalPence = (() => {
-    if (visitPayment && visitPayment.booking_count > 1) return visitPayment.total_pence;
-    const stored = booking.booking_total_price_pence;
-    if (stored != null && stored > 0) return stored;
-    const computed =
-      (booking.service_price_snapshot_pence ?? booking.service_variant_price_pence ?? 0) +
-      (booking.addons_total_price_pence ?? 0);
-    return computed > 0 ? computed : null;
-  })();
+  // The booking's money: the server's `money_display` block, else worked out here as before (web
+  // codebase health plan §2.5). The total is the visit's for a multi-service visit, else the stored
+  // total, else variant + add-ons, else genuinely unknown. Amounts read in the booking's currency.
+  const money = bookingMoney(booking, { cardHold: false });
+  const totalPence = moneyTotalPence(money, !!visitPayment && visitPayment.booking_count > 1);
+  const ownPence = (pence: number | null | undefined) => formatPence(pence, money.currency);
   /**
    * The deposit, paid and outstanding lines come out of the SAME server snapshot
    * as the total, so they may only be shown together.
@@ -328,9 +324,9 @@ export function VisitSummary({
   const moneySettling = detailHydrating && totalPence == null;
   const moneyRows = moneySettling
     ? []
-    : buildPriceSummary(booking).filter(
-        (row) => row.key === 'deposit' || row.key === 'paid' || row.key === 'balance',
-      );
+    : money.lines
+        .filter((line) => line.kind === 'paid_online' || line.kind === 'paid_so_far' || line.kind === 'outstanding')
+        .map(priceRowFromLine);
   const showMoney = totalPence != null || moneyRows.length > 0 || (detailHydrating && rows.length > 0);
 
   const spansDays = !!visit?.spansDays;
@@ -380,13 +376,16 @@ export function VisitSummary({
         {a.duration_minutes_at_booking > 0 ? ` (+${a.duration_minutes_at_booking} min)` : ''}
       </Text>
       <Text variant="caption" tone="secondary" style={styles.tabular}>
-        {formatPence(a.price_pence_at_booking)}
+        {ownPence(a.price_pence_at_booking)}
       </Text>
     </View>
   );
 
   /** One money line under a total: a deposit, what is paid, or what is still owed. */
-  const moneyLine = (row: { key: string; label: string; pence?: number | null; note?: string | null }) => {
+  const moneyLine = (
+    row: { key: string; label: string; pence?: number | null; note?: string | null },
+    currency?: string | null,
+  ) => {
     const isBalance = row.key === 'balance';
     const owed = isBalance && row.pence != null && row.pence > 0;
     const settled = isBalance && row.pence === 0;
@@ -400,7 +399,7 @@ export function VisitSummary({
           color={owed ? colors.warning : settled ? colors.success : undefined}
           tone={owed || settled ? undefined : isBalance ? 'muted' : 'secondary'}
           style={styles.tabular}>
-          {row.pence != null ? formatPence(row.pence) : (row.note ?? '')}
+          {row.pence != null ? formatPence(row.pence, currency) : (row.note ?? '')}
         </Text>
       </View>
     );
@@ -573,7 +572,7 @@ export function VisitSummary({
                     {isServiceVisit || crossBusiness ? <StatusPill status={row.status} /> : null}
                     {pence != null ? (
                       <Text variant="bodyMedium" style={styles.tabular}>
-                        {formatPence(pence)}
+                        {ownPence(pence)}
                       </Text>
                     ) : detailHydrating ? (
                       <Skeleton height={14} width={48} />
@@ -618,7 +617,7 @@ export function VisitSummary({
             </Text>
             {wholeTotalPence != null ? (
               <Text variant="subheading" style={styles.tabular} testID="visit-whole-total">
-                {formatPence(wholeTotalPence)}
+                {ownPence(wholeTotalPence)}
               </Text>
             ) : detailHydrating ? (
               <Skeleton height={16} width={56} />
@@ -630,7 +629,7 @@ export function VisitSummary({
           </View>
           {businessesBefore.map(otherBusinessMoney)}
           {businessMoneyRow('opened', openedBusinessName ?? 'This business', openedIsOwn, totalPence)}
-          {moneyRows.map(moneyLine)}
+          {moneyRows.map((row) => moneyLine(row, money.currency))}
           {businessesAfter.map(otherBusinessMoney)}
         </View>
       ) : showMoney ? (
@@ -642,7 +641,7 @@ export function VisitSummary({
             </Text>
             {totalPence != null ? (
               <Text variant="subheading" style={styles.tabular}>
-                {formatPence(totalPence)}
+                {ownPence(totalPence)}
               </Text>
             ) : detailHydrating ? (
               <Skeleton height={16} width={56} />
@@ -652,7 +651,7 @@ export function VisitSummary({
               </Text>
             )}
           </View>
-          {moneyRows.map(moneyLine)}
+          {moneyRows.map((row) => moneyLine(row, money.currency))}
         </View>
       ) : null}
     </View>
