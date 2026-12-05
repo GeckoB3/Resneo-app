@@ -17,8 +17,8 @@ import { useAcceptUnpaidGuard } from '@/components/bookings/AcceptUnpaidSheet';
 import { BookingDetailSheet } from '@/components/bookings/BookingDetailSheet';
 import { AllCalendarsDayGrid } from '@/components/calendar/AllCalendarsDayGrid';
 import { BlockEditSheet, type BlockTarget } from '@/components/calendar/BlockEditSheet';
-import { CalendarDayGrid, CONFLICT_IGNORED_STATUSES } from '@/components/calendar/CalendarDayGrid';
-import { timeToMinutes, type GridWindowOverride } from '@/components/calendar/grid-layout';
+import { CalendarDayGrid } from '@/components/calendar/CalendarDayGrid';
+import type { GridWindowOverride } from '@/components/calendar/grid-layout';
 import { resolveDayLoadState } from '@/lib/calendar/day-load-state';
 import { resolveGridErrorState } from '@/lib/calendar/grid-error-state';
 import { nextVisibleCalendars } from '@/lib/calendar/calendar-selection';
@@ -27,7 +27,6 @@ import {
   diaryColumnCalendarIdsKey,
   diaryColumnTakesNewBookings,
   PAUSED_COLUMN_TOAST_MS,
-  pausedColumnCreateMessage,
   pausedColumnDropMessage,
 } from '@/lib/calendar/diary-columns';
 import { venueDayHours } from '@/lib/calendar/venue-closures';
@@ -60,11 +59,9 @@ import {
   scheduledVisitRows,
   type VisitServiceRow,
 } from '@/lib/booking/appointment-visit';
-import { visitTwoPlacesNote } from '@/lib/booking/visit-overlaps';
 import { crossBusinessMoveRefusal } from '@/lib/calendar/visit-cross-business-move';
 import {
   gridVisitSiblingRows,
-  ownSiblingOverlaps,
   siblingRowOf,
   visitSiblingIndex,
 } from '@/lib/calendar/visit-siblings';
@@ -75,7 +72,6 @@ import {
   type PendingCrossVenueRebook,
 } from '@/lib/calendar/cross-venue-rebook';
 import { ROLES_COPY } from '@/lib/roles/roles';
-import { diarySlotAnswer } from '@/lib/calendar/diary-view-only';
 import { newBookingActionLabel } from '@/lib/booking/terminology';
 import { isAppointmentFromVenue } from '@/lib/venue/venue-experience';
 import { hapticSelect, hapticSuccess } from '@/lib/haptics';
@@ -153,7 +149,6 @@ import type { LinkedBooking, LinkedVenueCalendar } from '@/types/linked-venues';
 import type { GuestBookingHistoryRow } from '@/types/guest-detail';
 import { showsLinkedPill } from '@/lib/venue/member-label';
 import {
-  DEFAULT_SERVICE_MINUTES,
   groupScheduleByCalendarDate,
   isWideDayViewport,
   scheduleKey,
@@ -172,6 +167,12 @@ import {
   linkedBookingsOn,
   perCalendarCountsOn,
 } from '@/lib/calendar/diary/diary-day-model';
+import {
+  landsOnAnotherBooking as landsOnAnotherBookingOn,
+  othersColumnRefusal,
+  pausedColumnRefusal,
+  visitSiblingOverlap as visitSiblingOverlapOn,
+} from '@/lib/calendar/diary/drag-refusals';
 import { DiaryAddSheet, type AddSheetTarget } from '@/components/calendar/diary/DiaryAddSheet';
 import { DiaryMoveNoticeSheet } from '@/components/calendar/diary/DiaryMoveNoticeSheet';
 import { DiaryCrossVenueSheets, type CrossVenueMoveState } from '@/components/calendar/diary/DiaryCrossVenueSheets';
@@ -1072,34 +1073,23 @@ function LiveCalendarScreen() {
     return null;
   }, [detailBookingId, gridQuery.data]);
 
-  /**
-   * A paused calendar's column is drawn so what is already booked on it is not
-   * missed. It takes nothing new, so an empty slot there opens no menu and says
-   * why instead (R44-3; the server would refuse the booking anyway). Returns
-   * true when the tap was on a paused column and has been answered.
-   */
+  /** A slot tap on a paused calendar's column says why it takes nothing new; true when answered. */
   const refusedOnPausedColumn = useCallback(
     (calendarId: string | null | undefined): boolean => {
-      const pausedName = calendarId ? pausedColumnNameById.get(calendarId) : undefined;
-      if (!pausedName) return false;
-      toast.info(pausedColumnCreateMessage(pausedName), { duration: PAUSED_COLUMN_TOAST_MS });
+      const message = pausedColumnRefusal(pausedColumnNameById, calendarId);
+      if (!message) return false;
+      toast.info(message, { duration: PAUSED_COLUMN_TOAST_MS });
       return true;
     },
     [pausedColumnNameById, toast],
   );
 
-  /**
-   * View only and Hidden (roles plan §5.11): someone else's column takes no new booking from this
-   * person, so an empty slot there says so instead of opening the menu. A column that hosts a
-   * resource still opens it, for its "Book <resource>" entries (resources keep today's rules); the
-   * sheet then leaves out New booking, Walk-in and Block time. True when the tap has been answered.
-   */
+  /** A slot tap on someone else's column for a View only or Hidden person; true when answered. */
   const refusedOnOthersColumn = useCallback(
     (calendarId: string | null | undefined): boolean => {
-      const hostsResource =
-        !!calendarId && activeResources.some((r) => r.display_on_calendar_id === calendarId);
-      if (diarySlotAnswer(diary, calendarId, hostsResource) !== 'refuse') return false;
-      toast.info(ROLES_COPY['diary.new']);
+      const message = othersColumnRefusal(diary, calendarId, activeResources);
+      if (!message) return false;
+      toast.info(message);
       return true;
     },
     [diary, activeResources, toast],
@@ -1278,65 +1268,15 @@ function LiveCalendarScreen() {
     [anchorDayRows, anchor],
   );
 
-  /**
-   * Where a service of a visit now overlaps its own siblings (split-visit plan
-   * G13, G16), across every column of the day: `twoPlaces` is the note when one
-   * is with someone else ("Gel Manicure with Steph is at 10:45, so the client
-   * would be in two places."), `sameColumn` counts those on its own column.
-   */
+  /** Where a service of a visit now overlaps its own siblings (see `drag-refusals`). */
   const visitSiblingOverlap = useCallback(
-    (params: {
-      bookingId: string;
-      groupBookingId: string;
-      startMin: number;
-      endMin: number;
-      /** The raw calendar it lands on. */
-      calendarId: string | null;
-    }): { twoPlaces: string | null; sameColumn: number; otherColumns: number } => {
-      const calendarOf = new Map(anchorDayRows.map((r) => [r.booking.id, r]));
-      const { sameColumn, otherColumns } = ownSiblingOverlaps({
-        moved: { id: params.bookingId, group_booking_id: params.groupBookingId },
-        startMin: params.startMin,
-        endMin: params.endMin,
-        columnId: params.calendarId,
-        rows: anchorDayRows.map((r) => r.booking),
-        columnIdOf: (row) => calendarOf.get(row.id)?.calendarId ?? null,
-        spanMinutesOf: (row) => {
-          const { endTime, startTime } = row;
-          return endTime && timeToMinutes(endTime) > timeToMinutes(startTime)
-            ? timeToMinutes(endTime) - timeToMinutes(startTime)
-            : DEFAULT_SERVICE_MINUTES;
-        },
-        toMinutes: timeToMinutes,
-      });
-      const elsewhere = otherColumns[0];
-      const twoPlaces = elsewhere
-        ? visitTwoPlacesNote({
-            serviceName: elsewhere.serviceName,
-            personName: calendarOf.get(elsewhere.id)?.calendarName ?? null,
-            start: elsewhere.startTime,
-          })
-        : null;
-      return { twoPlaces, sameColumn: sameColumn.length, otherColumns: otherColumns.length };
-    },
+    (params: Parameters<typeof visitSiblingOverlapOn>[1]) => visitSiblingOverlapOn(anchorDayRows, params),
     [anchorDayRows],
   );
 
-  /**
-   * Whether the window `[startMin, endMin)` on `calendarId` lands on some OTHER
-   * client's booking there, as opposed to only on the visit's own services.
-   */
+  /** Whether a window on a calendar lands on some OTHER client's booking there (see `drag-refusals`). */
   const landsOnAnotherBooking = useCallback(
-    (params: { bookingId: string; groupBookingId: string; startMin: number; endMin: number; calendarId: string }) =>
-      anchorDayRows.some(({ booking: b, calendarId }) => {
-        if (calendarId !== params.calendarId || b.id === params.bookingId) return false;
-        if (CONFLICT_IGNORED_STATUSES.has(b.status)) return false;
-        if (b.group_booking_id?.trim() === params.groupBookingId && !b.person_label?.trim()) return false;
-        const s = timeToMinutes(b.startTime);
-        const e =
-          b.endTime && timeToMinutes(b.endTime) > s ? timeToMinutes(b.endTime) : s + DEFAULT_SERVICE_MINUTES;
-        return params.startMin < e && s < params.endMin;
-      }),
+    (params: Parameters<typeof landsOnAnotherBookingOn>[1]) => landsOnAnotherBookingOn(anchorDayRows, params),
     [anchorDayRows],
   );
 
