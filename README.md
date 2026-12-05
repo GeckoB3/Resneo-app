@@ -69,6 +69,7 @@ The `_reference/` folder is gitignored.
 | `npm run android` | Open on Android |
 | `npm run ios` | Open on iOS |
 | `npm run web` | Open in browser |
+| `npm run check:push` | Run CI's checks before you push: lint at the CI warning ceiling, the Expo web export that generates typed-route types, `tsc`, and `jest --ci` (stops at the first failure; deletes the export folder afterwards) |
 
 ## Build (EAS)
 

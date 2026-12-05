@@ -80,6 +80,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "check:push": "node scripts/check-push.mjs",
     "lint": "expo lint",
     "test": "jest",
     "test:watch": "jest --watch",
