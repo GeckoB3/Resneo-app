@@ -18,7 +18,7 @@ import {
   PAYMENT_TIMED_OUT_MESSAGE,
   terminalErrorMessage,
 } from '@/lib/payments/terminal-sdk';
-import { queryKeys } from '@/lib/queries/keys';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 
 /**
@@ -42,19 +42,13 @@ export interface CardChargeResponse {
   amount_pence: number;
 }
 
-/** Refresh every surface a payment can change (mirrors invalidateBookingCaches). */
+/** Refresh every surface a payment can change: the shared booking refresh. */
 function invalidateAfterPayment(
   queryClient: ReturnType<typeof useQueryClient>,
   accessToken: string | null,
   bookingId: string,
 ): void {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-  void queryClient.invalidateQueries({
-    queryKey: queryKeys.bookings.detail(accessToken, bookingId),
-  });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
+  invalidateBookingCaches(queryClient, accessToken, bookingId);
 }
 
 /**

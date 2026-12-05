@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
 import { isBackendConfigured } from '@/lib/env';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type { Practitioner, PractitionersResponse } from '@/types/practitioner';
@@ -122,8 +123,9 @@ export function useCreateHostCalendar() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.practitioners.all() });
-      // Classes/resources derive calendar columns from venue + bookings feeds.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
+      // Classes/resources derive calendar columns from venue + bookings feeds, and the diary
+      // shows the new column: the shared booking refresh covers both.
+      invalidateBookingCaches(queryClient, accessToken);
     },
   });
 }

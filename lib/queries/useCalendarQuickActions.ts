@@ -25,6 +25,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
+import { invalidateBookingCaches, invalidateBookingDetail } from '@/lib/queries/invalidateBookingCaches';
 import { queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type { BookingStatus } from '@/types/booking-detail';
@@ -219,29 +220,21 @@ export function revertCalendarGridBookings(
 }
 
 /**
- * Reconcile after a bar action — ONCE, not once per segment.
- *
- * Class/event/resource blocks render from the separate schedule feed, and a
- * status/arrival change can clear a waitlist offer, so both are refreshed too
- * (parity with invalidateBookingCaches).
+ * Reconcile after a bar action — ONCE, not once per segment: the shared booking refresh
+ * (invalidateBookingCaches: lists, the diary and linked columns, Today, the schedule feed, the
+ * waitlist, free slots...), plus each touched booking's detail.
  */
 export function invalidateCalendarQuickAction(
   queryClient: QueryClient,
   accessToken: string | null,
   bookingIds: readonly string[],
 ): void {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
+  // A partner's bar answers from the linked feed (see the module note), which this covers too.
+  // `bookings.all()` inside it already marks every booking's detail; naming each is belt and braces.
+  invalidateBookingCaches(queryClient, accessToken);
   for (const bookingId of bookingIds) {
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.bookings.detail(accessToken, bookingId),
-    });
+    invalidateBookingDetail(queryClient, accessToken, bookingId);
   }
-  void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-  // A partner's bar answers from the linked feed (see the module note).
-  void queryClient.invalidateQueries({ queryKey: queryKeys.linkedCalendar.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.waitlist.all() });
 }
 
 /**

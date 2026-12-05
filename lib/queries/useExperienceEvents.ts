@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
 import { isBackendConfigured } from '@/lib/env';
-import { keyScope, queryKeys } from '@/lib/queries/keys';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
+import { keyScope } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 
 /**
@@ -253,9 +254,9 @@ export function useToggleAttendeeArrived() {
         body: JSON.stringify({ client_arrived: input.arrived }),
       });
     },
-    onSuccess: () => {
+    onSuccess: (_data, input) => {
       void queryClient.invalidateQueries({ queryKey: experienceEventKeys.all });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
+      invalidateBookingCaches(queryClient, accessToken, input.bookingId);
     },
   });
 }

@@ -4,11 +4,8 @@ import { apiFetch } from '@/lib/api/client';
 import { useBookPressKey } from '@/lib/booking/book-once';
 import { CREATE_BOOKING_TIMEOUT_MS } from '@/lib/booking/find-just-created-booking';
 import type { CreateMultiServicePayload } from '@/lib/booking/multi-service-chain';
-import {
-  invalidateAppointmentAvailability,
-  invalidateAvailabilityIfSlotTaken,
-} from '@/lib/queries/invalidateAvailability';
-import { queryKeys } from '@/lib/queries/keys';
+import { invalidateAvailabilityIfSlotTaken } from '@/lib/queries/invalidateAvailability';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type { ComplianceBookingWarning } from '@/lib/queries/useCreateBooking';
 
@@ -112,16 +109,8 @@ export function useCreateMultiServiceBooking() {
       );
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
-      // A new multi-service visit can clear a waitlist offer and updates the
-      // guest's visit history.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.waitlist.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.guests.all() });
-      // The booked slot is no longer free — the picker must not still offer it.
-      invalidateAppointmentAvailability(queryClient);
+      // Lists, the diary, Today, the waitlist, the client's visit history and the free slots.
+      invalidateBookingCaches(queryClient, accessToken);
     },
     // A visit is written whole or not at all — one taken segment refuses all of
     // them, and leaves every segment's picker holding availability that has moved.

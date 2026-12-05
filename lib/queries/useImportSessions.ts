@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, apiFetch } from '@/lib/api/client';
 import { isBackendConfigured } from '@/lib/env';
 import type { ImportUndoSummary } from '@/lib/import/undo-summary';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 
@@ -94,9 +95,9 @@ export function useUndoImportSession() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: importSessionsKey(accessToken) });
-      // An undo reverts created clients and bookings: refresh those too.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.guests.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
+      // An undo reverts created clients and bookings: refresh those, the diary and Today too
+      // (the diary used to keep showing the removed bookings until its next poll).
+      invalidateBookingCaches(queryClient, accessToken);
     },
   });
 }

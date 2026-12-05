@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
-import { invalidateAppointmentAvailability } from '@/lib/queries/invalidateAvailability';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { bookingStatusPatchBody, type CancelScope, type CancelledBy } from '@/lib/booking/cancel-scope';
 import { expectedVersionField } from '@/lib/booking/stale-booking';
 import type { BookingModificationNotifyResult } from '@/lib/booking/modification-notify-result';
@@ -12,52 +12,9 @@ import type { BookingDetail, BookingStatus } from '@/types/booking-detail';
 import type { BookingsListResponse } from '@/types/booking-list';
 import type { ProcessingTimeBlock } from '@/types/services-manage';
 
-/**
- * Everything a write to one booking can have changed. Exported for the visit
- * endpoints (`useVisitMutations`), which write several bookings at once but need
- * exactly this fan-out — `queryKeys.bookings.all()` already covers every
- * booking's detail and the group-visit query, so one call answers for the whole
- * visit.
- */
-export function invalidateBookingCaches(
-  queryClient: ReturnType<typeof useQueryClient>,
-  accessToken: string | null,
-  bookingId: string,
-) {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-  void queryClient.invalidateQueries({
-    queryKey: queryKeys.bookings.detail(accessToken, bookingId),
-  });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.guests.all() });
-  // Keep the calendar grid in sync after status/reschedule changes.
-  void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-  // A partner's booking, edited through the same routes from an editable
-  // linked column (web `linkedColumnUsesNativeGrid`), is drawn from the linked
-  // feed; refresh it too so the diary and the partner's card agree.
-  void queryClient.invalidateQueries({ queryKey: queryKeys.linkedCalendar.all() });
-  // A booking can be surfaced via the schedule feed (class/event/resource rosters)
-  // or originate from a waitlist offer — refresh those so a status change made from
-  // the detail sheet doesn't leave a stale roster/waitlist row during a polling gap.
-  void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.waitlist.all() });
-  // A visit across businesses lists the other businesses' services read-only; a move of every
-  // business's services (or a part cancelled) changes them, so they are read again too. Found
-  // 2026-11-04 on the phone: after "Move every business's services together" the card kept the
-  // partner's old time.
-  void queryClient.invalidateQueries({ queryKey: ['visit-partner-lines'] });
-  // The bell's Bookings tab lists cancellations and moves: one made from a row's booking shows
-  // there on the way back.
-  void queryClient.invalidateQueries({ queryKey: queryKeys.bookingActivity.all() });
-  // Today's "Fees to charge" card: a charge, a waive or a status change can add a fee to it or
-  // take one off.
-  void queryClient.invalidateQueries({ queryKey: queryKeys.feesToCharge.all() });
-  // Today's "waiting for payment" card: a link sent, a deposit paid, waived or kept, or a status
-  // change moves a booking on or off it.
-  void queryClient.invalidateQueries({ queryKey: queryKeys.depositsWaiting.all() });
-  // A moved/resized/cancelled booking changes which slots are free.
-  invalidateAppointmentAvailability(queryClient);
-}
+// Moved to its own module so screens and hooks that refresh after a booking change need not import
+// every booking mutation (lib/queries/invalidateBookingCaches.ts). Re-exported for existing callers.
+export { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 
 type StatusPatchContext = { previousBookings?: [QueryKey, unknown][] };
 

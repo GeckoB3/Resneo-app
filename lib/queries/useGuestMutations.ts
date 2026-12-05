@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { isBackendConfigured } from '@/lib/env';
 import { applyGuestMarketingPatch, touchesMarketing } from '@/lib/guests/marketing-patch';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type { GuestDetailResponse } from '@/types/guest-detail';
@@ -74,9 +75,9 @@ export function useUpdateGuest(guestId: string) {
       }
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.guests.all() });
-      // Booking detail embeds the guest (tags, profile notes) — refresh it too.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
+      // Booking detail embeds the client (tags, profile notes) and the diary's bars show their
+      // name: the shared booking refresh covers those and the client caches.
+      invalidateBookingCaches(queryClient, accessToken);
     },
   });
 }

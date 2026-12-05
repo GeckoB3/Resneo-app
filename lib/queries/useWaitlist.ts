@@ -3,10 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { useBookPressKey } from '@/lib/booking/book-once';
 import { isBackendConfigured } from '@/lib/env';
-import {
-  invalidateAppointmentAvailability,
-  invalidateAvailabilityIfSlotTaken,
-} from '@/lib/queries/invalidateAvailability';
+import { invalidateAvailabilityIfSlotTaken } from '@/lib/queries/invalidateAvailability';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type {
@@ -62,12 +60,9 @@ export function useUpdateWaitlistEntry() {
       return input.status === 'confirmed' ? press.send(input, send) : send(input);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.waitlist.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-      // Converting an entry WRITES a booking, so it fills a slot exactly as the
-      // create paths do — and this was the one booking write that never said so.
-      invalidateAppointmentAvailability(queryClient);
+      // The waitlist, and (converting an entry WRITES a booking, so it fills a slot exactly as
+      // the create paths do) the bookings, the diary and the free slots.
+      invalidateBookingCaches(queryClient, accessToken);
     },
     // The conversion re-checks the slot immediately before its insert and 409s
     // if it has gone (R16-3), which is itself proof the cached pickers are stale.

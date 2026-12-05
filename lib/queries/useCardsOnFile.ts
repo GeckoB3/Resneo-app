@@ -26,7 +26,7 @@ import {
   type CardRequestCounts,
 } from '@/lib/booking/card-hold';
 import { isBackendConfigured } from '@/lib/env';
-import { invalidateBookingCaches } from '@/lib/queries/useBookingMutations';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 
@@ -114,9 +114,8 @@ export function useRemoveGuestCard(guestId: string) {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: guestCardOnFileKey(accessToken, guestId) });
-      // A stopped card sends its bookings back to Waiting for card.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
+      // A stopped card sends its bookings back to Waiting for card (the diary shows that too).
+      invalidateBookingCaches(queryClient, accessToken);
     },
   });
 }
@@ -292,12 +291,7 @@ export interface ConfirmWithoutCardResult {
 
 function invalidateCardBulk(queryClient: ReturnType<typeof useQueryClient>, accessToken: string | null, ids: string[]) {
   // `bookings.all()` covers every list, range and detail; the first id fans out the rest.
-  if (ids.length > 0) {
-    invalidateBookingCaches(queryClient, accessToken, ids[0]);
-  } else {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-  }
+  invalidateBookingCaches(queryClient, accessToken, ids[0] ?? null);
 }
 
 /** The result message for one or several chunks. */

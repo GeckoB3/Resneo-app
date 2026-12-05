@@ -3,11 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/client';
 import { useBookPressKey } from '@/lib/booking/book-once';
 import { CREATE_BOOKING_TIMEOUT_MS } from '@/lib/booking/find-just-created-booking';
-import {
-  invalidateAppointmentAvailability,
-  invalidateAvailabilityIfSlotTaken,
-} from '@/lib/queries/invalidateAvailability';
-import { queryKeys } from '@/lib/queries/keys';
+import { invalidateAvailabilityIfSlotTaken } from '@/lib/queries/invalidateAvailability';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { experienceEventKeys } from '@/lib/queries/useExperienceEvents';
 import { resourceQueryKeys } from '@/lib/queries/useResources';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
@@ -188,23 +185,13 @@ export function useCreateBooking() {
       );
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-      // A new booking must also refresh the calendar grid (day/week/month);
-      // it keys off calendar.* and otherwise shows stale until the 60s poll.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-      // Class/event/resource bookings surface on their own screens (and the
-      // merged schedule feed), which sit under separate cache roots — refresh
-      // them too so a new class/event/resource booking shows immediately.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
+      // Lists, the diary, Today, clients, the waitlist and the free slots (the booked slot is no
+      // longer free, so the picker must not still offer it).
+      invalidateBookingCaches(queryClient, accessToken);
+      // Class/event/resource bookings surface on their own screens, which sit under separate
+      // cache roots: refresh them too so a new class/event/resource booking shows immediately.
       void queryClient.invalidateQueries({ queryKey: experienceEventKeys.all });
       void queryClient.invalidateQueries({ queryKey: resourceQueryKeys.all() });
-      // A new booking can fulfil a waitlist entry and updates the guest's visit
-      // history / returning-guest badges — refresh both (cf. invalidateBookingCaches).
-      void queryClient.invalidateQueries({ queryKey: queryKeys.waitlist.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.guests.all() });
-      // The booked slot is no longer free — the picker must not still offer it.
-      invalidateAppointmentAvailability(queryClient);
     },
     // …and neither is a slot someone else took while this request was in flight.
     onError: (error) => invalidateAvailabilityIfSlotTaken(queryClient, error),

@@ -5,6 +5,7 @@ import { commissionPaths } from '@/lib/commission/api';
 import { isBackendConfigured } from '@/lib/env';
 import { isRequestReused, posFetch, posPaths, staleSaleFrom, type PosMethod } from '@/lib/pos/api';
 import { isPosEnabled, posFinishingOpen } from '@/lib/pos/pos-enabled';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { queryKeys } from '@/lib/queries/keys';
 import { scanCandidates } from '@/lib/retail/scan';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
@@ -179,11 +180,8 @@ export function invalidateAfterSaleWrite(queryClient: QueryClient, opts: { money
   });
   if (opts.money) {
     // A POS payment moves the bookings' paid caches (plan §4.4.10): the booking detail, the
-    // calendar badge and Today all read them.
-    void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
+    // calendar badge, Today and its fee and deposit cards all read them.
+    invalidateBookingCaches(queryClient);
   }
 }
 

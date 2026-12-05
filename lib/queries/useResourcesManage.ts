@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
 import { isBackendConfigured } from '@/lib/env';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type { Practitioner, PractitionersResponse } from '@/types/practitioner';
@@ -28,8 +29,8 @@ export const resourceManageKeys = {
 
 function invalidateResources(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: resourceManageKeys.all() });
-  // The day view + calendar read bookings/calendars from the central key.
-  void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
+  // The day view + calendar read bookings/calendars from the central keys.
+  invalidateBookingCaches(queryClient);
 }
 
 /**

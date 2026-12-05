@@ -4,11 +4,8 @@ import { apiFetch } from '@/lib/api/client';
 import { useBookPressKey } from '@/lib/booking/book-once';
 import { CREATE_BOOKING_TIMEOUT_MS } from '@/lib/booking/find-just-created-booking';
 import type { CreateGroupPayload } from '@/lib/booking/multi-service-chain';
-import {
-  invalidateAppointmentAvailability,
-  invalidateAvailabilityIfSlotTaken,
-} from '@/lib/queries/invalidateAvailability';
-import { queryKeys } from '@/lib/queries/keys';
+import { invalidateAvailabilityIfSlotTaken } from '@/lib/queries/invalidateAvailability';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type { GroupedBookingResponse } from '@/lib/queries/useCreateMultiServiceBooking';
 
@@ -43,16 +40,8 @@ export function useCreateGroupBooking() {
       );
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
-      // A new group booking can clear waitlist offers and updates each attendee's
-      // guest visit history.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.waitlist.all() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.guests.all() });
-      // The booked slot is no longer free — the picker must not still offer it.
-      invalidateAppointmentAvailability(queryClient);
+      // Lists, the diary, Today, the waitlist, each attendee's visit history and the free slots.
+      invalidateBookingCaches(queryClient, accessToken);
     },
     // A group is written whole or not at all, so one member's slot going 409s
     // the lot — and every picker behind the wizard is now stale, not just theirs.

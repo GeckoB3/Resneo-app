@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
 import { isBackendConfigured } from '@/lib/env';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { experienceEventKeys } from '@/lib/queries/useExperienceEvents';
@@ -28,8 +29,8 @@ function invalidateEvents(queryClient: ReturnType<typeof useQueryClient>) {
   void queryClient.invalidateQueries({ queryKey: eventManageKeys.all() });
   // The read-only Events screen + its roster derive from the schedule feed.
   void queryClient.invalidateQueries({ queryKey: experienceEventKeys.all });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
+  // Bookings, the schedule feed and the diary, which draws events too.
+  invalidateBookingCaches(queryClient);
 }
 
 /**

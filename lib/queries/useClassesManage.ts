@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
 import { isBackendConfigured } from '@/lib/env';
+import { invalidateBookingCaches } from '@/lib/queries/invalidateBookingCaches';
 import { keyScope, queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import type {
@@ -43,8 +44,9 @@ export const classesManageKeys = {
  * nest under those). Mirrors `invalidateServices` in useServicesManage.ts.
  */
 function invalidateClasses(queryClient: ReturnType<typeof useQueryClient>) {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.bookings.all() });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.schedule.all() });
+  // The shared booking refresh: it covers the bookings and schedule prefixes, and the diary,
+  // which draws class sessions too.
+  invalidateBookingCaches(queryClient);
 }
 
 /** GET /api/venue/classes — class types, timetable, upcoming instances + picklists. */
