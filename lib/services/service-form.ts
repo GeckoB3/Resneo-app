@@ -4,6 +4,8 @@
  * a checked form saves (`serviceSaveBody`). Pure; moved verbatim from `openEdit`, `openCreate` and
  * `handleSave` in `app/(app)/manage/services.tsx`.
  */
+import type { Dispatch, SetStateAction } from 'react';
+
 import type { AddonLink } from '@/components/manage/AddonLinksEditor';
 import { variantDraftsFromService, type DraftVariant } from '@/components/manage/VariantsEditor';
 import { toScheduleV2 } from '@/components/services/ServiceCustomAvailabilityEditor';
@@ -94,6 +96,14 @@ export interface ServiceFormValues {
   /** The follow-on groups asked after this service; null until changed, so a save leaves them alone. */
   followOnIds: string[] | null;
 }
+
+/** Each value's state setter, named as the screen's `useState` pairs are (`name` → `setName`). */
+export type ServiceFormSetters = {
+  [K in keyof ServiceFormValues as `set${Capitalize<K>}`]: Dispatch<SetStateAction<ServiceFormValues[K]>>;
+};
+
+/** The live form: every value with its setter. */
+export type ServiceFormState = ServiceFormValues & ServiceFormSetters;
 
 /** The form for a saved service, offered on `linked` calendars. */
 export function formFromService(service: ManagedService, linked: string[]): ServiceFormValues {
