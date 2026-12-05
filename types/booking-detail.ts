@@ -2,6 +2,42 @@ import type { CardHoldSummary } from '@/lib/booking/card-hold';
 import type { BookingTimelineEventRow } from '@/lib/booking/booking-timeline';
 import type { ContactsHiddenFlag } from '@/types/staff';
 import type { BookingModel } from '@/types/venue';
+import type { MoneyDisplayRow, MoneyText } from '@/types/booking-list';
+
+/** One line of the money breakdown (web `MoneyLine`, src/lib/booking/money-display.ts (web repo)). */
+export interface MoneyLine {
+  key: string;
+  kind:
+    | 'service'
+    | 'addon'
+    | 'visit_line'
+    | 'booking_total'
+    | 'visit_total'
+    | 'paid_online'
+    | 'paid_so_far'
+    | 'outstanding';
+  label: string;
+  pence: number | null;
+  /** Said in place of an amount ("Price not set"). */
+  note: string | null;
+  emphasis: boolean;
+  indent: boolean;
+}
+
+/**
+ * The full `money_display` block on GET `bookings/[id]` and `[id]/summary` (web `MoneyDisplay`,
+ * codebase health plan §2.2): the row block plus the totals, the payments header and the lines.
+ */
+export interface MoneyDisplay extends MoneyDisplayRow {
+  total_pence: number | null;
+  visit_total_pence: number | null;
+  paid_pence: number;
+  online_paid_pence: number | null;
+  balance_due_pence: number | null;
+  /** The collapsed "Payments & confirmation" header's one fact ("{amount} due", "Paid in full"). */
+  header: MoneyText;
+  lines: MoneyLine[];
+}
 
 /** Booking lifecycle statuses — matches PostgreSQL enum and web dashboard. */
 export const BOOKING_STATUSES = [
@@ -334,6 +370,11 @@ export interface BookingDetail extends ContactsHiddenFlag {
    * servers, which still allow the delete.
    */
   can_delete?: boolean;
+  /**
+   * The booking's money as the server worked it out (codebase health plan §2.2). Absent from older
+   * servers: `moneyFrom` (`lib/booking/money-display-view.ts`) then works it out here.
+   */
+  money_display?: MoneyDisplay | null;
   /** Present on full GET; summary returns empty arrays. */
   events?: BookingTimelineEventRow[];
   communications?: BookingCommunicationRow[];

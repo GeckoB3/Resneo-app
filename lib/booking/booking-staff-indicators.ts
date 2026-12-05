@@ -16,10 +16,16 @@ export interface BookingStaffIndicatorInput {
 /**
  * "Payment" when the money asked for is the whole price, else "Deposit": the list's pill reads
  * "Payment due" on a pay-in-full booking, as its detail does (web live round 27 Nov 2026). From
- * the list's `deposit_word`; an older server without it keeps "Deposit".
+ * the server's `money_display.word` (codebase health plan §2.5), else the list's older
+ * `deposit_word`; a server with neither keeps "Deposit".
  */
-export function depositPillWord(row: { deposit_word?: string | null }): 'Payment' | 'Deposit' {
-  return row.deposit_word === 'payment' ? 'Payment' : 'Deposit';
+export function depositPillWord(row: {
+  deposit_word?: string | null;
+  money_display?: { v?: unknown; word?: string | null } | null;
+}): 'Payment' | 'Deposit' {
+  const block = row.money_display;
+  const word = block != null && block.v === 1 && block.word != null ? block.word : row.deposit_word;
+  return word === 'payment' ? 'Payment' : 'Deposit';
 }
 
 /** Outstanding deposit worth surfacing: status Pending and a positive amount. */

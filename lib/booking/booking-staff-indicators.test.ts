@@ -243,4 +243,12 @@ describe('depositPillWord (live round 27 Nov 2026)', () => {
     expect(depositPillWord({ deposit_word: null })).toBe('Deposit');
     expect(depositPillWord({})).toBe('Deposit');
   });
+
+  it("takes the server's money_display word first (codebase health plan §2.5)", () => {
+    expect(depositPillWord({ deposit_word: 'deposit', money_display: { v: 1, word: 'payment' } })).toBe('Payment');
+    expect(depositPillWord({ deposit_word: 'payment', money_display: { v: 1, word: 'deposit' } })).toBe('Deposit');
+    // No word in the block (no money asked for), or a block this build cannot read: the older field.
+    expect(depositPillWord({ deposit_word: 'payment', money_display: { v: 1, word: null } })).toBe('Payment');
+    expect(depositPillWord({ deposit_word: 'payment', money_display: { v: 2, word: 'deposit' } })).toBe('Payment');
+  });
 });

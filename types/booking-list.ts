@@ -1,6 +1,42 @@
 import type { ApiCardState } from '@/lib/booking/card-hold';
 
 /**
+ * `money_display`: a booking's money worked out once on the server (web
+ * `src/lib/booking/money-display.ts` (web repo), codebase health plan §2.2). The
+ * app shows it as it is instead of working the money out again. Hand-written
+ * subset of the web's types; `lib/api/response-schemas.ts` (copied from the web)
+ * is the contract. `text` may hold "{amount}", filled with `pence` in `currency`
+ * (`fillMoney`).
+ */
+export interface MoneyText {
+  text: string;
+  pence: number | null;
+}
+
+export interface MoneyBadge extends MoneyText {
+  tone: 'warning' | 'success' | 'info' | 'neutral' | 'danger';
+}
+
+/** What a booking's money is called: a payment when it is the whole price (web decision D1). */
+export type MoneyWord = 'deposit' | 'payment';
+
+/** The row block: list, calendar grid and day sheet rows (web `MoneyDisplayRow`). */
+export interface MoneyDisplayRow {
+  v: 1;
+  currency: 'GBP' | 'EUR';
+  /** Null when the booking asks for no money. */
+  word: MoneyWord | null;
+  paid_in_full: boolean;
+  /** A live booking still owes its deposit or payment. */
+  owes_capture: boolean;
+  deposit_failed: boolean;
+  /** Cancelled or no-show: nothing is due. */
+  owes_nothing: boolean;
+  card_state: ApiCardState | null;
+  badge: MoneyBadge | null;
+}
+
+/**
  * Subset of a row from GET /api/venue/bookings/list (the route returns far
  * more; these are the fields the mobile list renders/filters on).
  * @see _reference/reserve-ni/src/app/api/venue/bookings/list/route.ts
@@ -75,6 +111,8 @@ export interface BookingListRow {
    * card-hold booking, null otherwise. Absent from older servers.
    */
   card_state?: ApiCardState | null;
+  /** The row's money as the server worked it out; absent from older servers (see `moneyFrom`). */
+  money_display?: MoneyDisplayRow | null;
 }
 
 export interface BookingsListResponse {
