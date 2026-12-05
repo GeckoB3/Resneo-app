@@ -1,3 +1,4 @@
+import { scheduleContractCheck } from '@/lib/api/contract-reports';
 import {
   FRIENDLY_OFFLINE_ERROR,
   FRIENDLY_REQUEST_FAILED,
@@ -462,11 +463,21 @@ function parseApiResponseBody(text: string, url: string, status: number, method 
   }
 }
 
+/** Set by a test to act as a development build or a store build (null: the real build). */
+let responseCheckModeForTests: 'dev' | 'store' | null = null;
+
+/** Make `apiFetch` act as a development build or a store build; null goes back to the real one (tests only). */
+export function setResponseCheckModeForTests(mode: 'dev' | 'store' | null): void {
+  responseCheckModeForTests = mode;
+}
+
 /**
  * Whether answers are checked against the web's response schemas: in development and tests only,
  * never in a store build (web codebase standards plan P4.5). Read per call, so a test can switch it.
+ * A store build runs the soft contract check instead (`lib/api/contract-reports.ts`).
  */
 export function responseChecksEnabled(): boolean {
+  if (responseCheckModeForTests) return responseCheckModeForTests === 'dev';
   return (typeof __DEV__ !== 'undefined' && __DEV__) || process.env.NODE_ENV === 'test';
 }
 
@@ -576,6 +587,9 @@ export async function apiFetch<T>(
       }
       const data = parseApiResponseBody(text, url, response.status, method);
       warnOnResponseMismatch(init.method ?? 'GET', path, response.status, data);
+      // A store build: the routes that carry money are still checked, after the caller has the
+      // answer, and a mismatch is reported to Sentry without any value from it.
+      if (!responseChecksEnabled()) scheduleContractCheck(method, path, response.status, data);
 
       if (!response.ok) {
         // A write from a build below the server's write minimum (web P4.9): say so, with the

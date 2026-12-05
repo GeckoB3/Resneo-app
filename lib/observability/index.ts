@@ -34,7 +34,14 @@ type SentrySdk = {
   captureException: (error: unknown, context?: Record<string, unknown>) => void;
   captureMessage: (
     message: string,
-    captureContext?: ObservabilityLevel | { level?: ObservabilityLevel; extra?: Record<string, unknown> },
+    captureContext?:
+      | ObservabilityLevel
+      | {
+          level?: ObservabilityLevel;
+          extra?: Record<string, unknown>;
+          tags?: Record<string, string>;
+          fingerprint?: string[];
+        },
   ) => void;
   addBreadcrumb: (breadcrumb: {
     message: string;
@@ -105,12 +112,24 @@ export function captureMessage(
   message: string,
   level: ObservabilityLevel = 'info',
   context?: ObservabilityContext,
+  /** Searchable tags, and a fingerprint to group every event of one kind into one issue. */
+  grouping?: { tags?: Record<string, string>; fingerprint?: string[] },
 ): void {
   if (sentry) {
     try {
       // The context rides as `extra`, as captureException's does; without it a warning event
       // arrived with no detail.
-      sentry.captureMessage(message, context ? { level, extra: { userId: currentUserId, ...context } } : level);
+      sentry.captureMessage(
+        message,
+        context || grouping
+          ? {
+              level,
+              extra: { userId: currentUserId, ...context },
+              ...(grouping?.tags ? { tags: grouping.tags } : {}),
+              ...(grouping?.fingerprint ? { fingerprint: grouping.fingerprint } : {}),
+            }
+          : level,
+      );
       return;
     } catch {
       // fall through to console
