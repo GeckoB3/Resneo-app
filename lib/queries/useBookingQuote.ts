@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { ApiError, apiFetch } from '@/lib/api/client';
+import { ApiError, apiFetch, isApiErrorBody } from '@/lib/api/client';
 import { bookingQuoteKey, parseBookingQuote, type BookingQuote, type BookingQuoteRequest } from '@/lib/booking/booking-quote';
 import { isBackendConfigured } from '@/lib/env';
 import { addBreadcrumb, captureMessage } from '@/lib/observability';
@@ -21,10 +21,25 @@ const answers = new Map<string, BookingQuote | null>();
 const inFlight = new Map<string, Promise<BookingQuote | null>>();
 
 /**
- * Set once a server answers 404: it has no quote route (web before P4.2), so this run of the app
- * stops asking and keeps its local rules.
+ * Set once a server shows it has no quote route (web before P4.2), so this run of the app stops
+ * asking and keeps its local rules. See isMissingQuoteRoute.
  */
 let quoteRouteMissing = false;
+
+/**
+ * Whether a failure means the server has no quote route at all, rather than the route answering.
+ *
+ * The route itself answers 404 with a JSON error (`{ error: 'Business not found' }`, web
+ * `src/app/api/venue/bookings/quote/route.ts`); that is about this request, so the next one is
+ * still asked. A server without the route answers 404 with no JSON error: an empty or error-less
+ * body, or a platform's HTML or text page, which apiFetch turns into its unreadable-answer error
+ * (status 502) with the real status in the detail.
+ */
+export function isMissingQuoteRoute(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 404) return !isApiErrorBody(error.body);
+  return error.status === 502 && error.body === undefined && /\(404\)/.test(error.detail ?? '');
+}
 
 /** Set once this run has sent its one warning about falling back (see recordQuoteFallback). */
 let fallbackWarned = false;
@@ -63,7 +78,7 @@ export function fetchBookingQuote(key: string, accessToken: string, expectedItem
       return quote;
     })
     .catch((error: unknown) => {
-      if (error instanceof ApiError && error.status === 404) quoteRouteMissing = true;
+      if (isMissingQuoteRoute(error)) quoteRouteMissing = true;
       recordQuoteFallback('failed', error instanceof ApiError ? error.status : null);
       return null;
     })
@@ -93,7 +108,8 @@ export interface BookingQuoteState {
  *
  * The screen stays usable while it loads, as it was: until the quote for the CURRENT inputs is
  * here, `quote` is null and the screen shows its local figures. A quote for older inputs is never
- * shown. A 404 (an older server), any refusal or a network failure is null too: the fallback.
+ * shown. A server without the route (an older one), any refusal or a network failure is null too:
+ * the fallback.
  */
 export function useBookingQuote(request: BookingQuoteRequest | null): BookingQuoteState {
   const accessToken = useAccessToken();

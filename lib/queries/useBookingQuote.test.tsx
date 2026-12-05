@@ -23,7 +23,12 @@ jest.mock('@/lib/observability', () => ({
 
 import { ApiError } from '@/lib/api/client';
 import type { BookingQuoteRequest } from '@/lib/booking/booking-quote';
-import { BOOKING_QUOTE_DEBOUNCE_MS, resetBookingQuotesForTests, useBookingQuote } from '@/lib/queries/useBookingQuote';
+import {
+  BOOKING_QUOTE_DEBOUNCE_MS,
+  isMissingQuoteRoute,
+  resetBookingQuotesForTests,
+  useBookingQuote,
+} from '@/lib/queries/useBookingQuote';
 
 const request = (start = '10:00'): BookingQuoteRequest => ({
   date: '2026-12-15',
@@ -128,6 +133,41 @@ describe('useBookingQuote', () => {
     await settle();
     expect(second.result.current.quote).toBeNull();
     expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("an older server's HTML 404 page: null, and the route is not asked again", async () => {
+    mockApiFetch.mockRejectedValue(
+      new ApiError('Something went wrong', 502, undefined, 'Expected JSON from https://api.test/api/venue/bookings/quote (404) but received HTML.'),
+    );
+    await renderHook(() => useBookingQuote(request()));
+    await settle();
+    const second = await renderHook(() => useBookingQuote(request('12:00')));
+    await settle();
+    expect(second.result.current.quote).toBeNull();
+    expect(mockApiFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("the route's own 404 (Business not found): null this time, and the next inputs are still asked", async () => {
+    mockApiFetch.mockRejectedValueOnce(new ApiError('Business not found', 404, { error: 'Business not found' }));
+    const first = await renderHook(() => useBookingQuote(request()));
+    await settle();
+    expect(first.result.current).toEqual({ quote: null, isLoading: false });
+
+    mockApiFetch.mockResolvedValueOnce(answer('12:00'));
+    const second = await renderHook(() => useBookingQuote(request('12:00')));
+    await settle();
+    expect(second.result.current.quote?.items[0]!.start).toBe('12:00');
+    expect(mockApiFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('isMissingQuoteRoute tells a missing route from the route answering', () => {
+    expect(isMissingQuoteRoute(new ApiError('Not found', 404, null))).toBe(true);
+    expect(isMissingQuoteRoute(new ApiError('Not found', 404, { message: 'nope' }))).toBe(true);
+    expect(isMissingQuoteRoute(new ApiError('x', 502, undefined, 'Invalid JSON from /api/venue/bookings/quote (404). Response started with: 404'))).toBe(true);
+    expect(isMissingQuoteRoute(new ApiError('Business not found', 404, { error: 'Business not found' }))).toBe(false);
+    expect(isMissingQuoteRoute(new ApiError('x', 502, undefined, 'Expected JSON from /api/venue/bookings/quote (500) but received HTML.'))).toBe(false);
+    expect(isMissingQuoteRoute(new ApiError('x', 500, { error: 'x' }))).toBe(false);
+    expect(isMissingQuoteRoute(new Error('404'))).toBe(false);
   });
 
   it('any other failure, or an answer without quote_version: null (the local rules)', async () => {
