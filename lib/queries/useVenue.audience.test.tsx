@@ -12,7 +12,7 @@
  * the tabs render off this data.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import React, { type ReactNode } from 'react';
 
 import type { Role } from '@/lib/queries/useRole';
@@ -41,6 +41,9 @@ beforeEach(() => {
   state.role = 'staff';
 });
 
+// Tests that switch to fake timers switch back, whatever happens.
+afterEach(() => jest.useRealTimers());
+
 describe('who asks /api/venue', () => {
   it('a staff member does', async () => {
     // The control. Without it the two tests below would pass on a hook that
@@ -52,9 +55,13 @@ describe('who asks /api/venue', () => {
   });
 
   it('a confirmed CUSTOMER does not, at all', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     state.role = 'customer';
     await renderHook(() => useVenue(), { wrapper });
-    await new Promise((r) => setTimeout(r, 20));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(20);
+    });
     expect(mockApiFetch).not.toHaveBeenCalled();
   });
 

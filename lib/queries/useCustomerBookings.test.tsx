@@ -51,6 +51,9 @@ function lastOpts(): { method?: string; body?: string; accessToken?: string } {
   return (mockApiFetch.mock.calls.at(-1)?.[1] ?? {}) as never;
 }
 
+// Tests that switch to fake timers switch back, whatever happens.
+afterEach(() => jest.useRealTimers());
+
 describe('reading', () => {
   it('asks the versioned customer path for the list', async () => {
     await renderHook(() => useCustomerBookings(), { wrapper });
@@ -72,21 +75,25 @@ describe('reading', () => {
   });
 
   it('asks for nothing at all without a booking id', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     await renderHook(() => useCustomerBookingDetail(null), { wrapper });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await jest.advanceTimersByTimeAsync(20);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
   });
 
   it('does not ask whether a booking can be moved when told not to', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     /*
       The sheet is closed most of the time, and this question costs a round trip
       per booking opened. Gating it is why `enabled` exists on the hook.
     */
     await renderHook(() => useRescheduleOptions('bk-1', false), { wrapper });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await jest.advanceTimersByTimeAsync(20);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
   });

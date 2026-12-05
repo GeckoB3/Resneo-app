@@ -79,10 +79,10 @@ function inFlight(over: Partial<BookingPaymentRow> = {}): BookingPaymentRow {
   return { ...pendingCard, created_at: new Date().toISOString(), ...over };
 }
 
-/** Long enough for every remaining backoff step to have fired, if any were left. */
+/** Long enough for every remaining backoff step to have fired, if any were left (fake timers). */
 async function settle() {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await jest.advanceTimersByTimeAsync(200);
   });
 }
 
@@ -94,6 +94,8 @@ function detailFetches(): number {
 }
 
 beforeEach(() => {
+  // Fake timers: the backoff steps and the "nothing more happens" waits run instantly.
+  jest.useFakeTimers();
   mockApiFetch.mockReset();
   client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -105,6 +107,7 @@ afterEach(() => {
   // alive, and that "failed to exit gracefully" warning is exactly the signal
   // that would later mask a genuine settlement-watch timer leak.
   client.clear();
+  jest.useRealTimers();
 });
 
 describe('settlement watch', () => {

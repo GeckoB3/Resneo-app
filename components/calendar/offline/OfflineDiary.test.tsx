@@ -197,7 +197,16 @@ describe('CalendarOfflineGate', () => {
 
 describe('useOfflineDiarySaver', () => {
   beforeEach(() => setQueryAuthScope('user-1'));
-  afterEach(() => setQueryAuthScope(null));
+  afterEach(() => {
+    setQueryAuthScope(null);
+    jest.useRealTimers();
+  });
+
+  /** Let the save debounce (800 ms) run out on fake timers, rather than waiting for it. */
+  const pastTheDebounce = () =>
+    act(async () => {
+      jest.advanceTimersByTime(1200);
+    });
 
   const input = {
     enabled: true,
@@ -234,12 +243,13 @@ describe('useOfflineDiarySaver', () => {
     try {
       const { apiFetch } = jest.requireMock('@/lib/api/client') as { apiFetch: jest.Mock };
       apiFetch.mockClear();
+      jest.useFakeTimers();
       const client = newClient();
       await renderHook(() => useOfflineDiarySaver(input), { wrapper: withClient(client) });
       await act(async () => {
         client.setQueryData(queryKeys.calendar.grid('token', 'c1,c2', TODAY, TODAY), gridFor(TODAY));
       });
-      await new Promise((r) => setTimeout(r, 1000));
+      await pastTheDebounce();
       expect(apiFetch).not.toHaveBeenCalled();
       expect(mockSave).not.toHaveBeenCalled();
     } finally {
@@ -279,6 +289,7 @@ describe('useOfflineDiarySaver', () => {
   });
 
   it('ignores a grid for some calendars only, and days other than today and tomorrow', async () => {
+    jest.useFakeTimers();
     const client = newClient();
     await renderHook(() => useOfflineDiarySaver(input), { wrapper: withClient(client) });
     await act(async () => {
@@ -288,18 +299,31 @@ describe('useOfflineDiarySaver', () => {
         gridFor('2020-01-01'),
       );
     });
-    await new Promise((r) => setTimeout(r, 1200));
+    await pastTheDebounce();
     expect(mockSave).not.toHaveBeenCalled();
   });
 
+  it('saves once the 800 ms debounce has run out, and not before', async () => {
+    jest.useFakeTimers();
+    const client = newClient();
+    await renderHook(() => useOfflineDiarySaver(input), { wrapper: withClient(client) });
+    await act(async () => {
+      client.setQueryData(queryKeys.calendar.grid('token', 'c1,c2', TODAY, TODAY), gridFor(TODAY));
+    });
+    expect(mockSave).not.toHaveBeenCalled();
+    await pastTheDebounce();
+    expect(mockSave).toHaveBeenCalledTimes(1);
+  });
+
   it('saves nothing once the person has signed out', async () => {
+    jest.useFakeTimers();
     const client = newClient();
     await renderHook(() => useOfflineDiarySaver(input), { wrapper: withClient(client) });
     await act(async () => {
       client.setQueryData(queryKeys.calendar.grid('token', 'c1,c2', TODAY, TODAY), gridFor(TODAY));
       setQueryAuthScope(null);
     });
-    await new Promise((r) => setTimeout(r, 1200));
+    await pastTheDebounce();
     expect(mockSave).not.toHaveBeenCalled();
   });
 });

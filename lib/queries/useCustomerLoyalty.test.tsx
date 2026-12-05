@@ -36,6 +36,9 @@ beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
 });
 
+// Tests that switch to fake timers switch back, whatever happens.
+afterEach(() => jest.useRealTimers());
+
 describe('reading the loyalty cards', () => {
   it("asks the v1 alias with the caller's token, like the hub's other reads", async () => {
     await renderHook(() => useCustomerLoyalty(), { wrapper });
@@ -62,10 +65,12 @@ describe('reading the loyalty cards', () => {
   });
 
   it('asks for nothing without a session', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     mockToken = null;
     const { result } = await renderHook(() => useCustomerLoyalty(), { wrapper });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await jest.advanceTimersByTimeAsync(20);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
     expect(result.current.fetchStatus).toBe('idle');

@@ -49,6 +49,9 @@ async function run() {
   return outcome;
 }
 
+// Tests that switch to fake timers switch back, whatever happens.
+afterEach(() => jest.useRealTimers());
+
 describe('the export', () => {
   it('fetches the whole account from the versioned path', async () => {
     await run();
@@ -78,6 +81,8 @@ describe('the export', () => {
   });
 
   it('does NOT fetch until asked', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     /*
       A mutation rather than a query, deliberately. As a query it would re-run
       on focus and on reconnect, opening a share sheet nobody asked for and
@@ -85,7 +90,7 @@ describe('the export', () => {
     */
     await renderHook(() => useAccountExport(), { wrapper });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await jest.advanceTimersByTimeAsync(20);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
   });

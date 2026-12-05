@@ -112,6 +112,9 @@ beforeEach(() => {
   mockRole = 'admin';
 });
 
+// Tests that switch to fake timers switch back, whatever happens.
+afterEach(() => jest.useRealTimers());
+
 describe('the admin gate (no Checkout gate)', () => {
   it('asks nothing for a team member', async () => {
     mockRole = 'staff';
@@ -321,6 +324,8 @@ describe('businesses you work with', () => {
   });
 
   it('asks for the worked example once the terms settle, leaving products out until included', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     mockApiFetch.mockImplementation(async () => ({ owed_pence: 36000 }));
     const { wrapper } = setup();
     const base: SplitPreviewParams = {
@@ -335,7 +340,7 @@ describe('businesses you work with', () => {
       { wrapper, initialProps: { params: null as SplitPreviewParams | null } },
     );
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
+      await jest.advanceTimersByTimeAsync(10);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
     await rerender({ params: base });

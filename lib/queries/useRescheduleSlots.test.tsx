@@ -46,6 +46,9 @@ const ARGS = {
 
 beforeEach(() => mockApiFetch.mockReset());
 
+// Tests that switch to fake timers switch back, whatever happens.
+afterEach(() => jest.useRealTimers());
+
 describe('what it asks for', () => {
   it('asks the PUBLIC availability endpoint, with no access token', async () => {
     /*
@@ -64,17 +67,21 @@ describe('what it asks for', () => {
   });
 
   it('asks for nothing without a service, which the engine requires', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     await renderHook(() => useRescheduleSlots({ ...ARGS, serviceId: null }), { wrapper });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await jest.advanceTimersByTimeAsync(20);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
   });
 
   it('asks for nothing while the sheet is closed and no date is set', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     await renderHook(() => useRescheduleSlots({ ...ARGS, date: null }), { wrapper });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await jest.advanceTimersByTimeAsync(20);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
   });

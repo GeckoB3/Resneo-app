@@ -45,6 +45,9 @@ beforeEach(() => {
 
 const lastPath = () => String(mockApiFetch.mock.calls.at(-1)?.[0]);
 
+// Tests that switch to fake timers switch back, whatever happens.
+afterEach(() => jest.useRealTimers());
+
 describe('reading', () => {
   it('asks for all payments, or one booking’s', async () => {
     await renderHook(() => useCustomerPayments(), { wrapper });
@@ -58,6 +61,8 @@ describe('reading', () => {
   });
 
   it('asks for cards PER VENUE, and not at all without one', async () => {
+    // Fake timers: the wait below runs instantly rather than in real time.
+    jest.useFakeTimers();
     /*
       Cards live on each venue's own Stripe connected account, so there is no
       cross-venue list to ask for. The route refuses without a venue_id; asking
@@ -65,7 +70,7 @@ describe('reading', () => {
     */
     await renderHook(() => useSavedCards(null), { wrapper });
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 20));
+      await jest.advanceTimersByTimeAsync(20);
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
 
