@@ -178,9 +178,9 @@ const KINDS: Record<string, Partial<BookingDetail>> = {
 };
 
 const LINKS: Record<string, LinkedBookingContext> = {
-  view: { act: 'none', venueId: 'v_partner', venueName: 'Partner Studio' },
-  edit: { act: 'edit_existing', venueId: 'v_partner', venueName: 'Partner Studio' },
-  full: { act: 'create_edit_cancel', venueId: 'v_partner', venueName: 'Partner Studio' },
+  view: { act: 'none', venueId: 'v_partner', venueName: 'Partner Studio', pii: true },
+  edit: { act: 'edit_existing', venueId: 'v_partner', venueName: 'Partner Studio', pii: true },
+  full: { act: 'create_edit_cancel', venueId: 'v_partner', venueName: 'Partner Studio', pii: true },
 };
 
 function makeBooking(overrides: Partial<BookingDetail> = {}): BookingDetail {
