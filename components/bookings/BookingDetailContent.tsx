@@ -28,8 +28,6 @@ import { ClassSessionMoveSheet, type ClassMoveTarget } from '@/components/bookin
 import { ResourceMoveSheet, type ResourceMoveTarget } from '@/components/bookings/ResourceMoveSheet';
 import { DocumentsSection } from '@/components/clients/DocumentsSection';
 import { LinkedComplianceSection } from '@/components/linked/LinkedComplianceSection';
-import { PosCheckoutButton } from '@/components/pos/PosCheckoutButton';
-import { UseStockButton } from '@/components/retail/UseStockButton';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -42,22 +40,13 @@ import { depositSummaryPart, pendingCardPayments } from '@/lib/payments/payment-
 import { usePendingCardClock } from '@/lib/payments/usePendingCardClock';
 import { calendarDateInTimeZone } from '@/lib/dates/venue-dates';
 import { canMarkNoShowForSlot, clampNoShowGraceMinutes } from '@/lib/booking/no-show-grace';
-import { ACTION_COLORS, primaryActionColors } from '@/lib/booking/booking-action-colors';
 import { bookingSourceLabel } from '@/lib/booking/booking-source-label';
-import { cancelNoticeLine, laneCancellationPolicy } from '@/lib/booking/cancel-notice-line';
 import { useCommunicationPolicies } from '@/lib/queries/useCommunications';
 import { useAcceptUnpaidGuard } from '@/components/bookings/AcceptUnpaidSheet';
 import { resolveAppointmentVisit } from '@/lib/booking/appointment-visit';
-import {
-  CANCEL_ALL_WITH_US_LABEL,
-  CANCEL_THIS_SERVICE_LABEL,
-  cancelScopeQuestion,
-  type CancelledBy,
-  type CancelScope,
-} from '@/lib/booking/cancel-scope';
+import { type CancelledBy, type CancelScope } from '@/lib/booking/cancel-scope';
 import { VisitPartHiddenNote } from '@/components/bookings/VisitPartHiddenNote';
 import { formatTimelineEventTime } from '@/lib/booking/booking-timeline';
-import { isTableReservationBooking } from '@/lib/booking/infer-booking-row-model';
 import { formatPence, formatPositivePence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import {
@@ -85,14 +74,14 @@ import type { BookingDetail, BookingStatus } from '@/types/booking-detail';
 import { CONFIRM_ARM_MS } from '@/lib/ui/confirm-arm';
 import { useVisitPartnerLines } from '@/lib/queries/useVisitPartnerLines';
 import { useContactLinks } from '@/lib/phone/contact-links';
-import { serviceWithPersonAt } from '@/lib/venue/member-label';
 import { formatDeposit, formatShortDate, TERMINAL_STATUSES } from '@/lib/booking/booking-detail-format';
 import { DetailRow } from '@/components/bookings/detail/DetailRows';
 import { GuestHistoryBody, LinkedGuestHistoryBody } from '@/components/bookings/detail/GuestHistoryBodies';
-import { useCancelWithWhoQuestion, WhoCancelledChoice } from '@/components/bookings/detail/WhoCancelled';
+import { useCancelWithWhoQuestion } from '@/components/bookings/detail/WhoCancelled';
 import { ActionBarPortal } from '@/components/bookings/detail/ActionBarSlot';
 import { BookingActionBar } from '@/components/bookings/detail/BookingActionBar';
 import { BookingHeroCard } from '@/components/bookings/detail/BookingHeroCard';
+import { BookingStatusCard } from '@/components/bookings/detail/BookingStatusCard';
 import { bookingMoreActions } from '@/components/bookings/detail/bookingMoreActions';
 import { type NextAction } from '@/lib/booking/next-action';
 import { bookingDetailViewModel } from '@/lib/booking/booking-detail-view-model';
@@ -338,15 +327,12 @@ export function BookingDetailContent({
     rowDurationMinutes, guestHistory, diaryLocked, visitPartHidden, canChange, canReschedule,
     durationMinutes, practitionerName, serviceName, staffLocation, isClassBooking, isEventBooking,
     isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
-    treatmentRecordsShown, visitEdit, primaryAction, revertAction, revertIsInstant,
-    destructiveActions, canCancelBooking, timelineEvents, guestEmail, guestPhone, canResend,
-    hasDeposit, cardHoldState, money, paidInFull, depositLabel, cardGuestId, canAddCard,
+    treatmentRecordsShown, visitEdit, canCancelBooking, timelineEvents, guestEmail, guestPhone,
+    canResend, hasDeposit, cardHoldState, money, paidInFull, depositLabel, cardGuestId, canAddCard,
     cardHoldHasActions, canTakePayment, paymentStateLabel, hasPendingCard, pendingCardPence,
-    pendingCardStale, paymentHistory, isPaidInPerson, posCheckout, showInPersonRefund,
-    onlyRecordedToRemove, isCancelled, showDepositActions, showRefundBanner, showCashToSettle,
-    owedDepositLine, staffConfirmed, arrived, showAttendanceConfirmToggle, priceRows, hasNotes,
-    cancelNeedsChoice, next, cardArrived, cardPayment, showInlinePrimary, showToolbarRow,
-    showActionsCard,
+    pendingCardStale, paymentHistory, posCheckout, showInPersonRefund, onlyRecordedToRemove,
+    isCancelled, showDepositActions, showRefundBanner, showCashToSettle, owedDepositLine,
+    priceRows, hasNotes, cancelNeedsChoice, next, showActionsCard,
   } = view;
   // A partner's guest is not in our Contacts (web: no contacts link in a linked context).
   const openGuestContact =
@@ -598,189 +584,26 @@ export function BookingDetailContent({
       {/* Status & attendance — primary transition (inline contexts only), then
           arrived/confirm toggles, then a divided revert/destructive row. */}
       {showActionsCard ? (
-        <Card>
-          {showInlinePrimary && primaryAction ? (
-            <Button
-              label={primaryAction.label}
-              variant="primary"
-              customColors={primaryActionColors(primaryAction.target)}
-              size="md"
-              fullWidth
-              loading={actionLoading}
-              onPress={() => handleActionPress(primaryAction.target, primaryAction.label)}
-              style={styles.primaryAction}
-            />
-          ) : null}
-          {showToolbarRow ? (
-            <View style={styles.toolbarGrid}>
-              {posCheckout && cardPayment ? (
-                <View style={styles.toolbarCell}>
-                  <PosCheckoutButton bookingId={booking.id} onOpened={onOpenedSale} />
-                </View>
-              ) : null}
-              {posCheckout ? (
-                // POS app step 4b: products used in this treatment (Track stock on only).
-                <UseStockButton
-                  bookingId={booking.id}
-                  label={[booking.booking_time?.slice(0, 5), guestName].filter(Boolean).join(', ')}
-                  containerStyle={styles.toolbarCell}
-                />
-              ) : cardPayment ? (
-                <View style={styles.toolbarCell}>
-                  <Button
-                    label={isPaidInPerson ? 'Paid' : 'Take payment'}
-                    variant="secondary"
-                    customColors={
-                      isPaidInPerson ? ACTION_COLORS.complete : ACTION_COLORS.payment
-                    }
-                    size="sm"
-                    fullWidth
-                    onPress={openTakePayment}
-                  />
-                </View>
-              ) : null}
-              {cardArrived ? (
-                <View style={styles.toolbarCell}>
-                  <Button
-                    label={arrived ? 'Clear arrived' : 'Arrived'}
-                    variant="secondary"
-                    customColors={arrived ? undefined : ACTION_COLORS.arrived}
-                    size="sm"
-                    fullWidth
-                    loading={attendance.isPending}
-                    onPress={() => toggleAttendance('client_arrived', !arrived)}
-                  />
-                </View>
-              ) : null}
-              {showAttendanceConfirmToggle ? (
-                <View style={styles.toolbarCell}>
-                  <Button
-                    label={staffConfirmed ? 'Unconfirm' : 'Confirm'}
-                    variant="secondary"
-                    customColors={staffConfirmed ? undefined : ACTION_COLORS.confirm}
-                    size="sm"
-                    fullWidth
-                    loading={attendance.isPending}
-                    onPress={() => toggleAttendance('staff_attendance_confirmed', !staffConfirmed)}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          {revertAction || destructiveActions.length > 0 ? (
-            <>
-              {showInlinePrimary || showToolbarRow ? (
-                <View style={[styles.toolbarDivider, { backgroundColor: colors.border }]} />
-              ) : null}
-              <View style={styles.toolbarGrid}>
-                {revertAction ? (
-                  <View style={styles.toolbarCell}>
-                    <Button
-                      label={
-                        !revertIsInstant && pendingConfirm === revertAction.target
-                          ? 'Tap to confirm'
-                          : revertAction.label
-                      }
-                      variant="ghost"
-                      size="sm"
-                      fullWidth
-                      loading={actionLoading}
-                      onPress={() =>
-                        handleActionPress(revertAction.target, revertAction.label, !revertIsInstant)
-                      }
-                    />
-                  </View>
-                ) : null}
-                {destructiveActions.map((action) => {
-                  // No-show stays disabled until the venue's grace window lapses.
-                  const noShowGated = action.target === 'No-Show' && !noShowAllowed;
-                  return (
-                    <View key={`${action.target}-${action.label}`} style={styles.toolbarCell}>
-                      <Button
-                        label={pendingConfirm === action.target ? 'Tap to confirm' : action.label}
-                        variant="danger"
-                        size="sm"
-                        fullWidth
-                        disabled={noShowGated}
-                        loading={actionLoading}
-                        onPress={() =>
-                          handleActionPress(action.target, action.label, action.destructive)
-                        }
-                      />
-                    </View>
-                  );
-                })}
-              </View>
-              {otherPartLines.length > 0 &&
-              (pendingConfirm === 'Cancelled' || (cancelChoiceOpen && cancelNeedsChoice)) ? (
-                <Text variant="bodySmall" testID="cancel-keeps-other-parts" style={styles.cancelKeeps}>
-                  {`${guestName} keeps ${otherPartLines
-                    .map((l) => serviceWithPersonAt(l.service_name, l.person_name, l.venue_name))
-                    .join(', ')}. ${cancelNoticeLine({
-                    policy: linked
-                      ? null
-                      : laneCancellationPolicy(
-                          cancellationPolicies.data,
-                          isTableReservationBooking(booking) ? 'table' : 'appointments_other',
-                        ),
-                    guestEmail: booking.guest?.email ?? booking.guest_email ?? null,
-                    guestPhone: booking.guest?.phone ?? null,
-                    contactsHidden: booking.contacts_hidden === true,
-                  })}`}
-                </Text>
-              ) : null}
-              {cancelChoiceOpen &&
-              cancelNeedsChoice &&
-              destructiveActions.some((a) => a.target === 'Cancelled') ? (
-                <View style={styles.cancelChoice} testID="cancel-scope-choice">
-                  <Text variant="bodySmall">{cancelScopeQuestion(serviceName, guestName)}</Text>
-                  <View style={styles.toolbarGrid}>
-                    <View style={styles.toolbarCell}>
-                      <Button
-                        label={CANCEL_THIS_SERVICE_LABEL}
-                        variant="danger"
-                        size="sm"
-                        fullWidth
-                        loading={actionLoading}
-                        onPress={() => chooseCancel('service')}
-                      />
-                    </View>
-                    <View style={styles.toolbarCell}>
-                      <Button
-                        label={CANCEL_ALL_WITH_US_LABEL}
-                        variant="danger"
-                        size="sm"
-                        fullWidth
-                        loading={actionLoading}
-                        onPress={() => chooseCancel('part')}
-                      />
-                    </View>
-                  </View>
-                  <Button
-                    label="Keep the booking"
-                    variant="ghost"
-                    size="sm"
-                    fullWidth
-                    onPress={() => setCancelChoiceOpen(false)}
-                  />
-                </View>
-              ) : null}
-              {whoCancelled.asking ? (
-                <WhoCancelledChoice
-                  message={whoCancelled.message}
-                  loading={actionLoading}
-                  onChoose={whoCancelled.choose}
-                  onBack={whoCancelled.dismiss}
-                />
-              ) : null}
-              {destructiveActions.some((a) => a.target === 'No-Show') && !noShowAllowed ? (
-                <Text variant="caption" tone="muted" style={styles.noShowHint}>
-                  No-show can be marked {noShowGraceMinutes} minutes after the start time.
-                </Text>
-              ) : null}
-            </>
-          ) : null}
-        </Card>
+        <BookingStatusCard
+          booking={booking}
+          view={view}
+          actionLoading={actionLoading}
+          onOpenedSale={onOpenedSale}
+          attendance={attendance}
+          toggleAttendance={toggleAttendance}
+          handleActionPress={handleActionPress}
+          openTakePayment={openTakePayment}
+          pendingConfirm={pendingConfirm}
+          noShowAllowed={noShowAllowed}
+          noShowGraceMinutes={noShowGraceMinutes}
+          otherPartLines={otherPartLines}
+          cancelChoiceOpen={cancelChoiceOpen}
+          setCancelChoiceOpen={setCancelChoiceOpen}
+          chooseCancel={chooseCancel}
+          cancellationPolicies={cancellationPolicies}
+          linked={linked}
+          whoCancelled={whoCancelled}
+        />
       ) : null}
 
       {/* Group booking (several people): the others in the group. A one-client
@@ -1277,9 +1100,6 @@ export function BookingDetailContent({
 }
 
 const styles = StyleSheet.create({
-  cancelKeeps: {
-    marginTop: spacing.sm,
-  },
   container: {
     gap: spacing.base,
   },
@@ -1305,20 +1125,6 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingRight: spacing.sm,
   },
-  primaryAction: {
-    marginBottom: spacing.sm,
-  },
-  toolbarDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: spacing.sm,
-  },
-  noShowHint: {
-    marginTop: spacing.sm,
-  },
-  cancelChoice: {
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
   details: {
     gap: spacing.sm,
     marginTop: spacing.sm,
@@ -1336,15 +1142,6 @@ const styles = StyleSheet.create({
   detailValue: {
     flexShrink: 1,
     textAlign: 'right',
-  },
-  toolbarGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  toolbarCell: {
-    flexBasis: '47%',
-    flexGrow: 1,
   },
   timeline: {
     marginTop: spacing.sm,
