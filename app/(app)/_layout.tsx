@@ -14,6 +14,7 @@ import { NotificationPermissionAsk } from '@/components/push/NotificationPermiss
 import { PendingPushRouteHandler } from '@/components/push/PendingPushRouteHandler';
 import { SiteChoiceOffer } from '@/components/sites/SiteChoiceOffer';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { createRouteErrorBoundary } from '@/components/ui/RouteErrorBoundary';
 import { OfflineBanner } from '@/components/ui/OfflineBanner';
 import { WaitlistAvailabilityBanner } from '@/components/waitlist/WaitlistAvailabilityBanner';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -23,6 +24,12 @@ import { useVenue } from '@/lib/queries/useVenue';
 import { isRetiredRestaurantVenue } from '@/lib/venue/restaurant-retired';
 import { LiveViewerAccessProvider } from '@/providers/ViewerAccessProvider';
 import { darkColors, fonts, lightColors } from '@/theme/index';
+
+/**
+ * A crash in any signed-in screen without its own boundary: reported (with the screen's path) and
+ * shown as the friendly "Try again" screen. See components/ui/RouteErrorBoundary.
+ */
+export const ErrorBoundary = createRouteErrorBoundary('(app)');
 
 /**
  * Authenticated stack — tabs plus staff gate screens.

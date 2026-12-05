@@ -20,6 +20,7 @@ import 'react-native-reanimated';
 import { AppUpdatePrompt } from '@/components/app-update/AppUpdatePrompt';
 import { AuthNoticeBridge } from '@/components/AuthNoticeBridge';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { createRouteErrorBoundary } from '@/components/ui/RouteErrorBoundary';
 import { initAnalytics } from '@/lib/analytics';
 import {
   captureException,
@@ -35,10 +36,11 @@ import { AppProviders } from '@/providers/AppProviders';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/theme/useTheme';
 
-export {
-  // Catch any errors thrown by the Layout component.
-  ErrorBoundary,
-} from 'expo-router';
+/**
+ * Catch any error thrown by the root layout or a route below it that has no boundary of its own,
+ * and report it (expo-router's stock boundary told no one). See components/ui/RouteErrorBoundary.
+ */
+export const ErrorBoundary = createRouteErrorBoundary('root');
 
 SplashScreen.preventAutoHideAsync();
 // Single reporting choke point + global uncaught-error handler (see lib/observability).

@@ -8,6 +8,7 @@ import { checkResponse } from '@/lib/api/response-schemas';
 import { isAppUpdateRequired, showAppUpdateRequired } from '@/lib/app-update/update-required-alert';
 import { getApiUrl } from '@/lib/env';
 import { captureException } from '@/lib/observability';
+import { firstReportThisSession, markReported, routePathWithoutIds } from '@/lib/observability/api-failure-reporting';
 import { clientBuild } from '@/lib/pos/client-build';
 import {
   chosenSitePending,
@@ -176,6 +177,8 @@ export class ApiError extends Error {
      * actually said). Never shown: `message` is the sentence a person reads.
      */
     readonly detail?: string,
+    /** The request that failed (method and path, query included), for error reporting. */
+    readonly request?: { method: string; path: string },
   ) {
     super(message);
     this.name = 'ApiError';
@@ -410,14 +413,28 @@ function isAuthenticationLost(err: ApiError): boolean {
  * An answer the app could not read: the person sees the plain server sentence, and the detail
  * (which URL, what came back, what to check) goes to Sentry and, in development, the console.
  * Status 502 as before, so callers that branch on it are unchanged.
+ *
+ * Reported once per method, route and status in a session, and marked as reported so the query
+ * and mutation caches (`lib/observability/api-failure-reporting`) leave a breadcrumb instead.
  */
-function unreadableAnswer(detail: string, url: string, status: number): ApiError {
+function unreadableAnswer(detail: string, url: string, status: number, method: string): ApiError {
   const path = url.split('?')[0] ?? url;
-  captureException(new Error(`API answer was not JSON: ${detail}`), { scope: 'api.unreadable-answer', path, status });
-  return new ApiError(FRIENDLY_SERVER_ERROR, 502, undefined, detail);
+  const route = routePathWithoutIds(path);
+  if (firstReportThisSession({ kind: 'unreadable', method, route, status })) {
+    captureException(new Error(`API answer was not JSON: ${detail}`), {
+      scope: 'api.unreadable-answer',
+      path,
+      route,
+      method,
+      status,
+    });
+  }
+  const err = new ApiError(FRIENDLY_SERVER_ERROR, 502, undefined, detail, { method, path: url });
+  markReported(err);
+  return err;
 }
 
-function parseApiResponseBody(text: string, url: string, status: number): unknown {
+function parseApiResponseBody(text: string, url: string, status: number, method = 'GET'): unknown {
   if (!text) {
     return null;
   }
@@ -429,13 +446,19 @@ function parseApiResponseBody(text: string, url: string, status: number): unknow
       `Expected JSON from ${path} (${status}) but received HTML. Check EXPO_PUBLIC_API_URL, Vercel Deployment Protection (disable for staging), or a login redirect.`,
       url,
       status,
+      method,
     );
   }
 
   try {
     return JSON.parse(text) as unknown;
   } catch {
-    throw unreadableAnswer(`Invalid JSON from ${path} (${status}). Response started with: ${trimmed.slice(0, 80)}`, url, status);
+    throw unreadableAnswer(
+      `Invalid JSON from ${path} (${status}). Response started with: ${trimmed.slice(0, 80)}`,
+      url,
+      status,
+      method,
+    );
   }
 }
 
@@ -484,6 +507,7 @@ export async function apiFetch<T>(
     ...init
   } = options;
   const url = apiUrl(path);
+  const method = (init.method ?? 'GET').toUpperCase();
 
   // The chosen site is read from SecureStore at launch; a request that beats
   // that read waits for it, so it never goes out naming no site (the home site)
@@ -550,7 +574,7 @@ export async function apiFetch<T>(
       if (getSiteEpoch() !== startedEpoch) {
         throw siteSwitchedError();
       }
-      const data = parseApiResponseBody(text, url, response.status);
+      const data = parseApiResponseBody(text, url, response.status, method);
       warnOnResponseMismatch(init.method ?? 'GET', path, response.status, data);
 
       if (!response.ok) {
@@ -564,7 +588,8 @@ export async function apiFetch<T>(
           getApiErrorMessage(data, response.status),
           response.status,
           data,
-          `${(init.method ?? 'GET').toUpperCase()} ${path.split('?')[0]} ${response.status}: ${serverSaid ?? 'no message'}`,
+          `${method} ${path.split('?')[0]} ${response.status}: ${serverSaid ?? 'no message'}`,
+          { method, path },
         );
       }
 
@@ -574,9 +599,12 @@ export async function apiFetch<T>(
       if (err instanceof ApiError) {
         throw err;
       }
-      const where = `${(init.method ?? 'GET').toUpperCase()} ${path.split('?')[0]}`;
+      const where = `${method} ${path.split('?')[0]}`;
       if (timedOut) {
-        throw new ApiError(FRIENDLY_TIMEOUT_ERROR, 408, undefined, `${where}: no answer within ${timeoutMs} ms`);
+        throw new ApiError(FRIENDLY_TIMEOUT_ERROR, 408, undefined, `${where}: no answer within ${timeoutMs} ms`, {
+          method,
+          path,
+        });
       }
       // Genuine caller cancellation — re-throw so React Query treats it as a
       // cancellation rather than a failure.
@@ -588,6 +616,7 @@ export async function apiFetch<T>(
         0,
         undefined,
         `${where}: ${err instanceof Error ? err.message : String(err)}`,
+        { method, path },
       );
     } finally {
       clearTimeout(timeoutId);

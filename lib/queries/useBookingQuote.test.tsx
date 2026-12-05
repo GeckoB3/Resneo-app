@@ -13,6 +13,13 @@ jest.mock('@/lib/api/client', () => {
 });
 jest.mock('@/lib/env', () => ({ ...jest.requireActual('@/lib/env'), isBackendConfigured: () => true }));
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token' }));
+const mockCaptureMessage = jest.fn();
+const mockBreadcrumb = jest.fn();
+jest.mock('@/lib/observability', () => ({
+  captureException: jest.fn(),
+  addBreadcrumb: (...args: unknown[]) => mockBreadcrumb(...args),
+  captureMessage: (...args: unknown[]) => mockCaptureMessage(...args),
+}));
 
 import { ApiError } from '@/lib/api/client';
 import type { BookingQuoteRequest } from '@/lib/booking/booking-quote';
@@ -74,6 +81,8 @@ async function settle() {
 beforeEach(() => {
   jest.useFakeTimers();
   mockApiFetch.mockReset();
+  mockCaptureMessage.mockReset();
+  mockBreadcrumb.mockReset();
   resetBookingQuotesForTests();
 });
 afterEach(() => {
@@ -132,6 +141,33 @@ describe('useBookingQuote', () => {
     const unversioned = await renderHook(() => useBookingQuote(request('13:00')));
     await settle();
     expect(unversioned.result.current.quote).toBeNull();
+  });
+
+  it('records each fall-back as a breadcrumb, and warns once a run', async () => {
+    mockApiFetch.mockRejectedValue(new ApiError('Something went wrong', 500, { error: 'x' }));
+    for (const start of ['09:00', '09:30', '10:30']) {
+      await renderHook(() => useBookingQuote(request(start)));
+      await settle();
+    }
+    expect(mockBreadcrumb).toHaveBeenCalledTimes(3);
+    expect(mockBreadcrumb).toHaveBeenCalledWith('booking quote fell back to the local rules', 'booking.quote', {
+      reason: 'failed',
+      status: 500,
+    });
+    expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+    expect(mockCaptureMessage).toHaveBeenCalledWith('Booking quote fell back to the local rules', 'warning', {
+      scope: 'booking.quote',
+      reason: 'failed',
+      status: 500,
+    });
+  });
+
+  it('never warns for a dropped connection, only leaves the breadcrumb', async () => {
+    mockApiFetch.mockRejectedValue(new ApiError('You are offline', 0));
+    await renderHook(() => useBookingQuote(request()));
+    await settle();
+    expect(mockBreadcrumb).toHaveBeenCalledTimes(1);
+    expect(mockCaptureMessage).not.toHaveBeenCalled();
   });
 
   it('asks nothing without a request', async () => {

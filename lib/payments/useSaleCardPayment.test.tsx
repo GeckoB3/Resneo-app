@@ -18,6 +18,13 @@ const mockRetrieve = jest.fn();
 const mockCollect = jest.fn();
 const mockConfirm = jest.fn();
 const mockCancelCollect = jest.fn();
+const mockCaptureMessage = jest.fn();
+
+jest.mock('@/lib/observability', () => ({
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
+  captureMessage: (...args: unknown[]) => mockCaptureMessage(...args),
+}));
 
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => mockToken }));
 jest.mock('@/lib/queries/useVenue', () => ({
@@ -78,6 +85,7 @@ beforeEach(() => {
   mockCollect.mockReset();
   mockConfirm.mockReset();
   mockCancelCollect.mockReset();
+  mockCaptureMessage.mockReset();
   mockCancelCollect.mockResolvedValue({});
 });
 
@@ -182,6 +190,7 @@ describe('useSaleCardPayment', () => {
       await result.current.mutateAsync(INPUT).catch((e) => (caught = e));
     });
     expect((caught as SaleCardError).kind).toBe('declined');
+    expect(mockCaptureMessage).not.toHaveBeenCalled();
     expect(calls().map(([p]) => p)).toContain('/api/venue/pos/sales/sale-1/payments/pay-9/cancel');
   });
 
@@ -210,6 +219,35 @@ describe('useSaleCardPayment', () => {
     });
     expect((caught as SaleCardError).kind).toBe('unsure');
     expect(calls().some(([p]) => p.endsWith('/cancel'))).toBe(false);
+    // Recorded as a warning event, with ids and codes only.
+    expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+    expect(mockCaptureMessage).toHaveBeenCalledWith('Card payment outcome unsure', 'warning', {
+      scope: 'pos.card.unsure',
+      step: 'confirm_error',
+      paymentId: 'pay-9',
+      code: 'REQUEST_TIMED_OUT',
+      declineCode: null,
+      errorName: null,
+      status: null,
+    });
+  });
+
+  it('records an unexpected failure after the card was read as unsure', async () => {
+    mockApiFetch.mockResolvedValue(STARTED);
+    mockRetrieve.mockResolvedValue({ paymentIntent: { id: 'pi_1' } });
+    mockCollect.mockResolvedValue({ paymentIntent: { id: 'pi_1' } });
+    mockConfirm.mockRejectedValue(new TypeError('bridge went away'));
+    const { result } = await renderHook(() => useSaleCardPayment('sale-1'), { wrapper: wrapper() });
+    let caught: unknown;
+    await act(async () => {
+      await result.current.mutateAsync(INPUT).catch((e) => (caught = e));
+    });
+    expect((caught as SaleCardError).kind).toBe('unsure');
+    expect(mockCaptureMessage).toHaveBeenCalledWith(
+      'Card payment outcome unsure',
+      'warning',
+      expect.objectContaining({ step: 'unexpected_after_read', paymentId: 'pay-9', errorName: 'TypeError' }),
+    );
   });
 
   it('treats a cancel the server refuses because it went through as a payment', async () => {

@@ -32,7 +32,10 @@ type SentryNavigationIntegration = {
 type SentrySdk = {
   init: (options: Record<string, unknown>) => void;
   captureException: (error: unknown, context?: Record<string, unknown>) => void;
-  captureMessage: (message: string, level?: ObservabilityLevel) => void;
+  captureMessage: (
+    message: string,
+    captureContext?: ObservabilityLevel | { level?: ObservabilityLevel; extra?: Record<string, unknown> },
+  ) => void;
   addBreadcrumb: (breadcrumb: {
     message: string;
     category?: string;
@@ -105,7 +108,9 @@ export function captureMessage(
 ): void {
   if (sentry) {
     try {
-      sentry.captureMessage(message, level);
+      // The context rides as `extra`, as captureException's does; without it a warning event
+      // arrived with no detail.
+      sentry.captureMessage(message, context ? { level, extra: { userId: currentUserId, ...context } } : level);
       return;
     } catch {
       // fall through to console

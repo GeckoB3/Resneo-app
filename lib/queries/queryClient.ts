@@ -1,5 +1,7 @@
 import NetInfo from '@react-native-community/netinfo';
 import {
+  MutationCache,
+  QueryCache,
   QueryClient,
   focusManager,
   hashKey,
@@ -14,6 +16,7 @@ import {
 import { AppState, Platform } from 'react-native';
 
 import { ApiError, isSiteSwitchedError } from '@/lib/api/client';
+import { reportQueryFailure } from '@/lib/observability/api-failure-reporting';
 import { getChosenSiteId, getSiteEpoch } from '@/lib/sites/active-site';
 
 /**
@@ -155,7 +158,25 @@ export class SiteScopedQueryClient extends QueryClient {
   }
 }
 
+/**
+ * Every failed query and write, in one place: a server fault or an unreadable answer reaches Sentry
+ * (once per route and status in a session), anything else becomes a breadcrumb. Screens still show
+ * their own messages; this only reports. See lib/observability/api-failure-reporting.
+ */
+export function createReportingCaches(): { queryCache: QueryCache; mutationCache: MutationCache } {
+  return {
+    queryCache: new QueryCache({
+      onError: (error, query) => reportQueryFailure(error, { source: 'query', key: query.queryKey }),
+    }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _context, mutation) =>
+        reportQueryFailure(error, { source: 'mutation', key: mutation.options.mutationKey }),
+    }),
+  };
+}
+
 export const queryClient = new SiteScopedQueryClient({
+  ...createReportingCaches(),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

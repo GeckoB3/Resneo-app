@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { StripeError } from '@stripe/stripe-terminal-react-native';
 
 import { ApiError, apiErrorCode } from '@/lib/api/client';
+import { captureMessage } from '@/lib/observability';
 import { cardOutcomeOf, cardSummaryOf, type CardSummary } from '@/lib/payments/card-outcome';
 import {
   getTerminalSdk,
@@ -143,6 +144,27 @@ export async function cancelSaleCardPayment(args: {
   }
 }
 
+/**
+ * An "unsure" outcome (the card was read and confirming did not say for certain) leaves staff to
+ * check the sale by hand, and it is rare, so each one is recorded as a warning event. Only ids,
+ * codes and the step: never card details or client names.
+ */
+function recordUnsureOutcome(
+  step: 'confirm_error' | 'unexpected_after_read',
+  paymentId: string | null,
+  extra: { code?: string | null; declineCode?: string | null; errorName?: string | null; status?: number | null },
+): void {
+  captureMessage('Card payment outcome unsure', 'warning', {
+    scope: 'pos.card.unsure',
+    step,
+    paymentId,
+    code: extra.code ?? null,
+    declineCode: extra.declineCode ?? null,
+    errorName: extra.errorName ?? null,
+    status: extra.status ?? null,
+  });
+}
+
 function codesOf(error: StripeError | undefined): { code: string | null; declineCode: string | null } {
   const e = error as (StripeError & { apiError?: { declineCode?: string | null; code?: string | null } | null }) | undefined;
   return {
@@ -264,13 +286,21 @@ export async function collectStartedCardPayment(args: {
       if (isDefiniteCardFailure(confirmed.error)) {
         return await failDefinitely(confirmed.error, POS_COPY['app.card.notCompleted']);
       }
-      throw new SaleCardError(POS_COPY['app.card.unsure'], 'unsure', started.paymentId, codesOf(confirmed.error));
+      const codes = codesOf(confirmed.error);
+      recordUnsureOutcome('confirm_error', started.paymentId, codes);
+      throw new SaleCardError(POS_COPY['app.card.unsure'], 'unsure', started.paymentId, codes);
     }
     return result(false, cardSummaryOf(confirmed?.paymentIntent ?? collected.paymentIntent), cardSave);
   } catch (error) {
     if (error instanceof WentThrough) return result(true, null, cardSave);
     if (error instanceof SaleCardError) throw error;
     // Anything unexpected after the card may have been read is treated as "we can't be sure".
+    if (confirming) {
+      recordUnsureOutcome('unexpected_after_read', started.paymentId, {
+        errorName: error instanceof Error ? error.name : typeof error,
+        status: error instanceof ApiError ? error.status : null,
+      });
+    }
     throw new SaleCardError(
       error instanceof ApiError ? error.message : POS_COPY['app.card.unsure'],
       confirming ? 'unsure' : 'not_completed',

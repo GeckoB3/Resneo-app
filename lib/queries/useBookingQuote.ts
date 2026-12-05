@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, apiFetch } from '@/lib/api/client';
 import { bookingQuoteKey, parseBookingQuote, type BookingQuote, type BookingQuoteRequest } from '@/lib/booking/booking-quote';
 import { isBackendConfigured } from '@/lib/env';
+import { addBreadcrumb, captureMessage } from '@/lib/observability';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 
 /** How long the inputs must stay still before the quote is asked (a toggle tapped twice asks once). */
@@ -25,11 +26,29 @@ const inFlight = new Map<string, Promise<BookingQuote | null>>();
  */
 let quoteRouteMissing = false;
 
-/** For tests: forget every answer, and that the route was missing. */
+/** Set once this run has sent its one warning about falling back (see recordQuoteFallback). */
+let fallbackWarned = false;
+
+/** For tests: forget every answer, that the route was missing, and the warning sent. */
 export function resetBookingQuotesForTests(): void {
   answers.clear();
   inFlight.clear();
   quoteRouteMissing = false;
+  fallbackWarned = false;
+}
+
+/**
+ * The screen fell back to the app's own copy of the rules. Each time is a breadcrumb; the first in
+ * a run that is not just a dropped connection is also one warning event, so a server that stopped
+ * quoting shows up in Sentry without an event per booking.
+ */
+function recordQuoteFallback(reason: 'failed' | 'unreadable', status: number | null): void {
+  const context = { reason, status };
+  addBreadcrumb('booking quote fell back to the local rules', 'booking.quote', context);
+  const network = status === 0 || status === 408;
+  if (network || fallbackWarned) return;
+  fallbackWarned = true;
+  captureMessage('Booking quote fell back to the local rules', 'warning', { scope: 'booking.quote', ...context });
 }
 
 /** Ask the server, once per request at a time; every failure answers null (the fallback). */
@@ -38,9 +57,14 @@ export function fetchBookingQuote(key: string, accessToken: string, expectedItem
   const pending = inFlight.get(key);
   if (pending) return pending;
   const asked = apiFetch<unknown>('/api/venue/bookings/quote', { accessToken, method: 'POST', body: key })
-    .then((body) => parseBookingQuote(body, expectedItems))
+    .then((body) => {
+      const quote = parseBookingQuote(body, expectedItems);
+      if (!quote) recordQuoteFallback('unreadable', null);
+      return quote;
+    })
     .catch((error: unknown) => {
       if (error instanceof ApiError && error.status === 404) quoteRouteMissing = true;
+      recordQuoteFallback('failed', error instanceof ApiError ? error.status : null);
       return null;
     })
     .then((quote) => {
