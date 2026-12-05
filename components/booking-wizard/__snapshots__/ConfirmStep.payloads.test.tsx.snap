@@ -1,0 +1,361 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`ConfirmStep create bodies multi, across businesses 1`] = `
+{
+  "body": {
+    "booking_date": "2099-06-10",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "phone": "+447700900123",
+    "require_card_hold": false,
+    "require_card_hold_by_venue": {
+      "v-nails": true,
+      "v-studio": false,
+    },
+    "require_deposit": false,
+    "require_deposit_by_venue": {
+      "v-nails": false,
+      "v-studio": false,
+    },
+    "services": [
+      {
+        "practitioner_id": "p-steph",
+        "service_id": "svc-cut",
+        "start_time": "10:00",
+      },
+      {
+        "practitioner_id": "p-bea",
+        "service_id": "svc-gel",
+        "start_time": "10:40",
+      },
+    ],
+    "source": "phone",
+    "venue_id": "collective-1",
+  },
+  "route": "multi",
+}
+`;
+
+exports[`ConfirmStep create bodies multi, across businesses, one takes no cards 1`] = `
+{
+  "body": {
+    "booking_date": "2099-06-10",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "phone": "+447700900123",
+    "require_card_hold": false,
+    "require_card_hold_by_venue": {
+      "v-nails": false,
+      "v-studio": false,
+    },
+    "require_deposit": false,
+    "require_deposit_by_venue": {
+      "v-nails": false,
+      "v-studio": false,
+    },
+    "services": [
+      {
+        "practitioner_id": "p-steph",
+        "service_id": "svc-cut",
+        "start_time": "10:00",
+      },
+      {
+        "practitioner_id": "p-bea",
+        "service_id": "svc-gel",
+        "start_time": "10:40",
+      },
+    ],
+    "source": "phone",
+    "venue_id": "collective-1",
+  },
+  "route": "multi",
+}
+`;
+
+exports[`ConfirmStep create bodies multi, at-home address and picked client 1`] = `
+{
+  "body": {
+    "booking_date": "2099-06-10",
+    "client_address_city": "Belfast",
+    "client_address_line1": "1 High St",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "guest_id": "g-1",
+    "last_name": "Bloggs",
+    "phone": "+447700900123",
+    "require_deposit": false,
+    "services": [
+      {
+        "practitioner_id": "p-steph",
+        "service_id": "svc-cut",
+        "start_time": "10:00",
+      },
+      {
+        "practitioner_id": "p-bea",
+        "service_id": "svc-gel",
+        "start_time": "10:40",
+      },
+    ],
+    "source": "phone",
+    "venue_id": "venue-1",
+  },
+  "route": "multi",
+}
+`;
+
+exports[`ConfirmStep create bodies multi, deposit and hold required 1`] = `
+{
+  "body": {
+    "booking_date": "2099-06-10",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "phone": "+447700900123",
+    "require_card_hold": true,
+    "require_deposit": true,
+    "services": [
+      {
+        "practitioner_id": "p-steph",
+        "service_id": "svc-cut",
+        "start_time": "10:00",
+      },
+      {
+        "practitioner_id": "p-bea",
+        "service_id": "svc-gel",
+        "start_time": "10:40",
+      },
+    ],
+    "source": "phone",
+    "venue_id": "venue-1",
+  },
+  "route": "multi",
+}
+`;
+
+exports[`ConfirmStep create bodies multi, one business 1`] = `
+{
+  "body": {
+    "booking_date": "2099-06-10",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "phone": "+447700900123",
+    "require_deposit": false,
+    "services": [
+      {
+        "practitioner_id": "p-steph",
+        "service_id": "svc-cut",
+        "start_time": "10:00",
+      },
+      {
+        "practitioner_id": "p-bea",
+        "service_id": "svc-gel",
+        "start_time": "10:40",
+      },
+    ],
+    "source": "phone",
+    "venue_id": "venue-1",
+  },
+  "route": "multi",
+}
+`;
+
+exports[`ConfirmStep create bodies single, Any available 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-9",
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, at-home address 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "client_address_city": "Belfast",
+    "client_address_line1": "1 High St",
+    "client_address_postcode": "BT1 1AA",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, card hold 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "require_card_hold": true,
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, deposit at a business that takes no cards 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, deposit required 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "cancel_if_unpaid": true,
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "require_deposit": true,
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, deposit service not required 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, option, add-ons, own length and a comment 1`] = `
+{
+  "body": {
+    "addons": [
+      {
+        "addon_id": "add-1",
+      },
+    ],
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "dietary_notes": "Quiet please",
+    "duration_minutes": 50,
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "service_variant_id": "var-1",
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, picked returning client at a partner, over availability 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "guest_id": "g-1",
+    "last_name": "Bloggs",
+    "override_availability": true,
+    "owner_venue_id": "v-partner",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "returning_guest": true,
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, plain 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "source": "phone",
+  },
+  "route": "single",
+}
+`;
+
+exports[`ConfirmStep create bodies single, walk-in with a deposit service 1`] = `
+{
+  "body": {
+    "appointment_service_id": "svc-1",
+    "booking_date": "2099-06-10",
+    "booking_time": "10:00",
+    "email": "jo@example.com",
+    "first_name": "Jo",
+    "last_name": "Bloggs",
+    "party_size": 1,
+    "phone": "+447700900123",
+    "practitioner_id": "prac-1",
+    "source": "walk-in",
+  },
+  "route": "single",
+}
+`;
