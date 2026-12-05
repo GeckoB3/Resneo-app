@@ -33,7 +33,6 @@ import {
   VariantsEditor,
   buildVariantsPayload,
   makeVariantDraft,
-  variantDraftsFromService,
   type DraftVariant,
 } from '@/components/manage/VariantsEditor';
 import {
@@ -44,7 +43,6 @@ import {
 import {
   ServiceCustomAvailabilityEditor,
   isScheduleEmpty,
-  toScheduleV2,
   validateSchedule,
 } from '@/components/services/ServiceCustomAvailabilityEditor';
 import { BookingIntervalEditor } from '@/components/manage/BookingIntervalEditor';
@@ -55,7 +53,7 @@ import {
   StaffServiceOverrideSheet,
   type OverrideCalendarChoice,
 } from '@/components/manage/StaffServiceOverrideSheet';
-import { ServiceLocationSection, isValidMeetingUrl, normalizeMeetingUrl } from '@/components/services/ServiceLocationSection';
+import { ServiceLocationSection, isValidMeetingUrl } from '@/components/services/ServiceLocationSection';
 import { ServiceRemovalBookingsPanel } from '@/components/services/ServiceRemovalBookingsPanel';
 import { ServicesCreateActions } from '@/components/services/ServicesCreateActions';
 import { BillingLockSaveNote, useVenueBillingLock } from '@/components/billing/BillingLockNotice';
@@ -79,7 +77,6 @@ import { TodoStrip } from '@/components/collective-area/AreaPieces';
 import { AdoptionRequestsCard } from '@/components/linked/setup/AdoptionSheets';
 import {
   ProcessingTimeBlocksEditor,
-  processingBlocksToDrafts,
   refitProcessingDrafts,
   validateProcessingBlocks,
   type ProcessingBlockDraft,
@@ -108,7 +105,6 @@ import {
 import {
   STAFF_ONLY_LABEL,
   collectiveNameFromServices,
-  isStaffOnlyService,
   staffOnlyHelp,
 } from '@/lib/services/staff-only';
 import {
@@ -119,7 +115,6 @@ import {
   UNCATEGORISED_GROUP_LABEL,
 } from '@/lib/booking/service-categories';
 import {
-  cardHoldFeePercentOf,
   cardHoldPercentExampleLine,
   parseCardHoldPercentInput,
 } from '@/lib/booking/card-hold-fee';
@@ -132,7 +127,7 @@ import {
   sanitizeBookingStartTimes,
 } from '@/lib/appointments/booking-interval';
 import { webOrigin } from '@/lib/web/web-origin';
-import { currencySymbol, parsePoundsToPence, penceToPoundsInput } from '@/lib/format';
+import { currencySymbol, parsePoundsToPence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { queryKeys } from '@/lib/queries/keys';
 import { useAddonGroups } from '@/lib/queries/useAddonGroups';
@@ -219,6 +214,12 @@ import { ServiceBookingRulesSection } from '@/components/services/manage/Service
 import { advanceDaysProblem, noticeHoursProblem } from '@/lib/services/booking-window-limits';
 import { ServicePaymentSection } from '@/components/services/manage/ServicePaymentSection';
 import { ServiceStaffMaySection } from '@/components/services/manage/ServiceStaffMaySection';
+import {
+  blankForm,
+  formFromService,
+  serviceSaveBody,
+  type ServiceFormValues,
+} from '@/lib/services/service-form';
 
 type EditTarget = {
   id: string;
@@ -475,6 +476,48 @@ export default function ServicesScreen() {
   const [addonLinks, setAddonLinks] = useState<AddonLink[]>([]);
   /** The follow-on groups asked after this service; null until changed, so a save leaves them alone. */
   const [followOnIds, setFollowOnIds] = useState<string[] | null>(null);
+  /** Fill the whole form at once: a saved service's values, or a new one's (`lib/services/service-form`). */
+  const applyForm = useCallback((form: ServiceFormValues) => {
+    setName(form.name);
+    setDescription(form.description);
+    setRecordTemplate(form.recordTemplate);
+    setDuration(form.duration);
+    setBuffer(form.buffer);
+    setPrice(form.price);
+    setDeposit(form.deposit);
+    setPaymentReq(form.paymentReq);
+    setHoldFeeMode(form.holdFeeMode);
+    setHoldFeePercent(form.holdFeePercent);
+    setColour(form.colour);
+    setCategoryId(form.categoryId);
+    setAdvanceDays(form.advanceDays);
+    setNoticeHours(form.noticeHours);
+    setCancelHours(form.cancelHours);
+    setSameDay(form.sameDay);
+    setBookingInterval(form.bookingInterval);
+    setBookingMinuteMarks(form.bookingMinuteMarks);
+    setBookingStartTimes(form.bookingStartTimes);
+    setInitialBookingStartKey(form.initialBookingStartKey);
+    setPractitionerIds(form.practitionerIds);
+    setIsActive(form.isActive);
+    setStaffOnly(form.staffOnly);
+    setStaffMay(form.staffMay);
+    setLocationType(form.locationType);
+    setMeetingUrl(form.meetingUrl);
+    setMeetingInfo(form.meetingInfo);
+    setUrlError(form.urlError);
+    setProcessingDrafts(form.processingDrafts);
+    setInitialProcessingKey(form.initialProcessingKey);
+    setProcessingFitDuration(form.processingFitDuration);
+    setInitialDurationMinutes(form.initialDurationMinutes);
+    setCustomAvailEnabled(form.customAvailEnabled);
+    setCustomSchedule(form.customSchedule);
+    setInitialCustomKey(form.initialCustomKey);
+    setVariantDrafts(form.variantDrafts);
+    setExpandedVariantKey(form.expandedVariantKey);
+    setAddonLinks(form.addonLinks);
+    setFollowOnIds(form.followOnIds);
+  }, []);
 
   // Stripe-connected state for the deposit/full-payment warning (web parity).
   const setupStatus = useSetupStatus(isAdmin);
@@ -911,124 +954,18 @@ export default function ServicesScreen() {
 
   const openEdit = useCallback((service: ManagedService) => {
     const linked = linkedCalendarIds(service.id);
-    setName(service.name);
-    setDescription(service.description ?? '');
-    // An older server sends no template: leave it out of the save rather than clear it.
-    setRecordTemplate(service.treatment_record_template === undefined ? null : (service.treatment_record_template ?? ''));
-    setDuration(String(service.duration_minutes));
-    setBuffer(String(service.buffer_minutes ?? 0));
-    setPrice(penceToPoundsInput(service.price_pence));
-    setDeposit(penceToPoundsInput(service.deposit_pence));
-    setPaymentReq(service.payment_requirement ?? 'none');
-    const seededPercent = cardHoldFeePercentOf(service);
-    setHoldFeeMode(seededPercent != null ? 'percent' : 'fixed');
-    setHoldFeePercent(seededPercent != null ? String(seededPercent) : '');
-    setColour(service.colour ?? COLOUR_OPTIONS[0]!);
-    setCategoryId(service.category_id ?? null);
-    setAdvanceDays(String(service.max_advance_booking_days ?? 90));
-    setNoticeHours(String(service.min_booking_notice_hours ?? 1));
-    setCancelHours(String(service.cancellation_notice_hours ?? 48));
-    setSameDay(service.allow_same_day_booking !== false);
-    const seededInterval = normalizeBookingIntervalMinutes(
-      service.booking_interval_minutes ?? DEFAULT_BOOKING_INTERVAL_MINUTES,
-    );
-    const seededMarks = service.booking_minute_marks ?? null;
-    // Only a non-empty stored list means fixed-time mode; the API normalises an
-    // empty one to NULL, so anything else seeds the interval grid.
-    const seededTimes = sanitizeBookingStartTimes(service.booking_start_times);
-    const seededStartTimes = seededTimes.length > 0 ? seededTimes : null;
-    setBookingInterval(seededInterval);
-    setBookingMinuteMarks(seededMarks);
-    setBookingStartTimes(seededStartTimes);
-    setInitialBookingStartKey(
-      bookingStartFingerprint(seededInterval, seededMarks, seededStartTimes),
-    );
-    setPractitionerIds(linked);
-    setIsActive(service.is_active !== false);
-    setStaffOnly(isStaffOnlyService(service));
+    applyForm(formFromService(service, linked));
     setMemberValuesAllowed(service.collective?.member_values_locked !== true);
-    setStaffMay({
-      name: service.staff_may_customize_name ?? false,
-      description: service.staff_may_customize_description ?? false,
-      duration: service.staff_may_customize_duration ?? false,
-      buffer: service.staff_may_customize_buffer ?? false,
-      price: service.staff_may_customize_price ?? false,
-      deposit: service.staff_may_customize_deposit ?? false,
-      colour: service.staff_may_customize_colour ?? false,
-    });
-    setLocationType(service.location_type ?? 'business_venue');
-    setMeetingUrl(service.online_meeting_url ?? '');
-    setMeetingInfo(service.online_meeting_info ?? '');
-    setUrlError(null);
-    const seededProcessing = processingBlocksToDrafts(service.processing_time_blocks);
-    setProcessingDrafts(seededProcessing);
-    setInitialProcessingKey(processingFingerprint(seededProcessing));
-    setProcessingFitDuration(service.duration_minutes);
-    setInitialDurationMinutes(service.duration_minutes);
-    const seededSchedule = toScheduleV2(service.custom_working_hours);
-    const seededEnabled = service.custom_availability_enabled === true;
-    setCustomAvailEnabled(seededEnabled);
-    setCustomSchedule(seededSchedule);
-    setInitialCustomKey(seededEnabled ? JSON.stringify(seededSchedule.rules) : 'disabled');
-    // Seed inline options + add-on links from the service (replace-on-save fidelity).
-    setVariantDrafts(variantDraftsFromService(service.variants ?? []));
-    setExpandedVariantKey(null);
-    setAddonLinks(
-      [...(service.addon_groups ?? [])]
-        .sort((a, b) => (a.link_sort_order ?? 0) - (b.link_sort_order ?? 0))
-        .map((entry) => ({ id: entry.group.id, name: entry.group.name })),
-    );
-    setFollowOnIds(null);
     setCollectiveCalendarsDiff(EMPTY_CALENDARS_DIFF);
     setValuesStep(null);
     setError(null);
     setEditTarget({ id: service.id, practitionerIds: linked, updatedAt: service.updated_at ?? null });
-  }, [linkedCalendarIds]);
+  }, [linkedCalendarIds, applyForm]);
 
   const openCreate = () => {
-    setName('');
-    setDescription('');
-    setRecordTemplate('');
-    setDuration('30');
-    setProcessingFitDuration(30);
-    setInitialDurationMinutes(null);
-    setBuffer('0');
-    setPrice('');
-    setDeposit('');
-    setPaymentReq('none');
-    setHoldFeeMode('fixed');
-    setHoldFeePercent('');
-    setColour(COLOUR_OPTIONS[0]!);
-    setAdvanceDays('90');
-    setNoticeHours('1');
-    setCancelHours('48');
-    setSameDay(true);
-    setBookingInterval(DEFAULT_BOOKING_INTERVAL_MINUTES);
-    setBookingMinuteMarks(null);
-    setBookingStartTimes(null);
-    setInitialBookingStartKey(
-      bookingStartFingerprint(DEFAULT_BOOKING_INTERVAL_MINUTES, null, null),
-    );
-    // Default to every calendar the user can offer this on — the full roster for
-    // an admin, only the staff member's managed calendars otherwise (web parity).
-    setPractitionerIds(calendarsForServiceForm.map((p) => p.id));
-    setIsActive(true);
-    setStaffOnly(false);
-    setCategoryId(null);
-    setStaffMay(DEFAULT_STAFF_MAY);
-    setLocationType('business_venue');
-    setMeetingUrl('');
-    setMeetingInfo('');
-    setUrlError(null);
-    setProcessingDrafts([]);
-    setInitialProcessingKey('[]');
-    setCustomAvailEnabled(false);
-    setCustomSchedule({ version: 2, rules: [] });
-    setInitialCustomKey('disabled');
-    setVariantDrafts([]);
-    setExpandedVariantKey(null);
-    setAddonLinks([]);
-    setFollowOnIds(null);
+    // Every calendar the user can offer this on: the full roster for an admin, only the staff
+    // member's managed calendars otherwise (web parity).
+    applyForm(blankForm(calendarsForServiceForm.map((p) => p.id)));
     setCollectiveCalendarsDiff(EMPTY_CALENDARS_DIFF);
     setValuesStep(null);
     setError(null);
@@ -1340,108 +1277,43 @@ export default function ServicesScreen() {
       }
     }
 
-    // Web parity (appointment-service-form-to-payload.ts): only persist a deposit
-    // when "Custom deposit" or "Card hold" is the chosen payment mode (card holds
-    // store the no-show fee in the same deposit_pence column). Any other choice
-    // zeroes it so a value typed earlier can't linger on the service after
-    // switching mode (which would otherwise show a phantom deposit and confuse
-    // refund logic).
-    // A card hold set as a percentage stores no fixed fee (web contract: deposit_pence null).
-    const depositToSend = holdFeeIsPercent
-      ? null
-      : paymentReq === 'deposit' || paymentReq === 'card_hold'
-        ? (depositPence ?? 0)
-        : 0;
-
-    const shared = {
-      name: name.trim(),
-      description: description.trim() || null,
-      duration_minutes: durationMinutes,
-      buffer_minutes: bufferMinutes,
-      /**
-       * A blank price box means no price. Since web QA FC-3 (2026-09-23) the
-       * PATCH takes null to clear one, and before that a blank box silently kept
-       * the old price. Null is sent only when an edit empties a price the service
-       * had: an older server refuses null ("Invalid request"), so a service that
-       * was already unpriced keeps omitting it and its saves keep working.
-       */
-      price_pence:
-        pricePence ??
-        (editTarget && services.find((svc) => svc.id === editTarget.id)?.price_pence != null
-          ? null
-          : undefined),
-      deposit_pence: depositToSend,
-      // A whole percent with a card hold set as a percentage, else null: switching back to a
-      // fixed fee, or away from a card hold, clears it.
-      card_hold_fee_percent: holdPercent,
-      payment_requirement: paymentReq,
+    const { depositToSend, shared, adminExtras } = serviceSaveBody({
+      name,
+      description,
+      paymentReq,
       colour,
-      is_active: isActive,
-      max_advance_booking_days: advance,
-      min_booking_notice_hours: notice,
-      cancellation_notice_hours: cancel,
-      allow_same_day_booking: sameDay,
-      // Admin-only: staff permission flags (always sent when admin to allow clearing them)
-      ...(isAdmin ? {
-        // Category heading; null clears it. Sent with every admin save so
-        // "None" persists (the API treats an omitted key as untouched).
-        category_id: categoryId,
-        // Sent with every admin save, as the web does, so turning it off persists.
-        is_bookable_online: !staffOnly,
-        // A box the form has locked saves off, as the server stores it (CQ-05, CQ-12).
-        staff_may_customize_name: staffMaySends('name'),
-        staff_may_customize_description: staffMaySends('description'),
-        staff_may_customize_duration: staffMaySends('duration'),
-        staff_may_customize_buffer: staffMaySends('buffer'),
-        staff_may_customize_price: staffMaySends('price'),
-        staff_may_customize_deposit: staffMay.deposit,
-        staff_may_customize_colour: staffMay.colour,
-        // Location — always sent when admin so a switch back to venue/online clears
-        // the right fields server-side. The API ignores the meeting fields unless online.
-        location_type: locationType,
-        online_meeting_url: locationType === 'online' ? normalizeMeetingUrl(meetingUrl) || null : null,
-        online_meeting_info:
-          locationType === 'online' ? (meetingInfo.trim() || null) : null,
-        // Treatment record starter text (TR27): only while the feature is on and the form loaded it.
-        ...(treatmentRecordsOn && recordTemplate !== null
-          ? { treatment_record_template: recordTemplate.trim() || null }
-          : {}),
-      } : {}),
-    };
-
-    // Admin-only relations + replace-semantics sections. Variants + add-on links go
-    // out with every admin save (web parity) so the inline edits actually persist —
-    // the API replaces each array wholesale and the seeds carry existing ids.
-    const adminExtras = isAdmin
-      ? {
-          variants: builtVariants,
-          addon_group_links: addonLinks.map((g, index) => ({
-            addon_group_id: g.id,
-            sort_order: index,
-          })),
-          // Only once changed in the form (web parity): an untouched form never rewrites the links.
-          ...(followOnIds ? { follow_on_group_ids: followOnIds } : {}),
-          ...(processingToSend !== undefined ? { processing_time_blocks: processingToSend } : {}),
-          ...(customChanged
-            ? {
-                custom_availability_enabled: customAvailEnabled,
-                custom_working_hours: scheduleToSend,
-              }
-            : {}),
-          // Booking start — sent only when the editor changed it from the form
-          // default; the server normalizes + defaults to 15/unrestricted, so an
-          // untouched form correctly omits these. All three go together: the API
-          // resolves an omitted one from the stored row, so sending a partial set
-          // would silently keep a mode the user just switched away from.
-          ...(bookingStartChanged && bookingStart
-            ? {
-                booking_interval_minutes: bookingStart.booking_interval_minutes,
-                booking_minute_marks: bookingStart.booking_minute_marks,
-                booking_start_times: bookingStart.booking_start_times,
-              }
-            : {}),
-        }
-      : {};
+      isActive,
+      sameDay,
+      categoryId,
+      staffOnly,
+      staffMay,
+      locationType,
+      meetingUrl,
+      meetingInfo,
+      recordTemplate,
+      addonLinks,
+      followOnIds,
+      customAvailEnabled,
+      durationMinutes,
+      bufferMinutes,
+      pricePence,
+      depositPence,
+      holdPercent,
+      holdFeeIsPercent,
+      advance,
+      notice,
+      cancel,
+      builtVariants,
+      processingToSend,
+      customChanged,
+      scheduleToSend,
+      bookingStart,
+      bookingStartChanged,
+      isAdmin,
+      treatmentRecordsOn,
+      editingPricedService: Boolean(editTarget && services.find((svc) => svc.id === editTarget.id)?.price_pence != null),
+      staffMaySends,
+    });
 
     try {
       if (editTarget) {
