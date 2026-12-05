@@ -132,7 +132,6 @@ import { useTheme } from '@/theme/useTheme';
 import { LinkedBookingDetailSheet } from '@/components/linked/LinkedBookingDetailSheet';
 import { LinkedVenueCalendarGrid } from '@/components/linked/LinkedVenueCalendarGrid';
 import { LinkedVenueWeekGrid } from '@/components/linked/LinkedVenueWeekGrid';
-import { dedupeScheduleDTOs } from '@/lib/calendar/schedule-block-view';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { useMoveBookingToVenue } from '@/lib/queries/useMoveBookingToVenue';
 import {
@@ -166,6 +165,13 @@ import { useDiaryMoveNotice } from '@/lib/calendar/diary/useDiaryMoveNotice';
 import { useDiaryDragCommit } from '@/lib/calendar/diary/useDiaryDragCommit';
 import { useCrossVenueRebook } from '@/lib/calendar/diary/useCrossVenueRebook';
 import { useLinkedDiary } from '@/lib/calendar/diary/useLinkedDiary';
+import {
+  bookingCountsByDate,
+  buildMonthDayData,
+  diaryDayFor,
+  linkedBookingsOn,
+  perCalendarCountsOn,
+} from '@/lib/calendar/diary/diary-day-model';
 import { DiaryAddSheet, type AddSheetTarget } from '@/components/calendar/diary/DiaryAddSheet';
 import { DiaryMoveNoticeSheet } from '@/components/calendar/diary/DiaryMoveNoticeSheet';
 import { DiaryCrossVenueSheets, type CrossVenueMoveState } from '@/components/calendar/diary/DiaryCrossVenueSheets';
@@ -745,10 +751,10 @@ function LiveCalendarScreen() {
   // even though the single-select `showSwitcher` is (correctly) false there.
   const showChips = scope !== 'month' && (hasLinkedVenues || showSwitcher || isWideDay);
 
-  const day = useMemo(() => {
-    const calendar = gridQuery.data?.calendars.find((c) => c.calendarId === effectiveId);
-    return calendar?.dates.find((d) => d.date === anchor) ?? null;
-  }, [gridQuery.data, effectiveId, anchor]);
+  const day = useMemo(
+    () => diaryDayFor(gridQuery.data, effectiveId, anchor),
+    [gridQuery.data, effectiveId, anchor],
+  );
 
   /**
    * Build the day's non-bookable overlays for a calendar+date. One-off blocks
@@ -830,114 +836,31 @@ function LiveCalendarScreen() {
     [practitioners, leavePeriods],
   );
 
-  /**
-   * date → total bookings across all calendars (for week strip + month grid).
-   * Excludes No-Show so the per-day badge matches the web's
-   * buildMonthDayScheduleCounts (which drops Cancelled + No-Show). Cancelled is
-   * already absent from the calendar-grid payload, so No-Show is the only filter
-   * needed here.
-   */
-  const counts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const calendar of gridQuery.data?.calendars ?? []) {
-      for (const d of calendar.dates) {
-        const visible = d.bookings.filter((b) => b.status !== 'No-Show').length;
-        map[d.date] = (map[d.date] ?? 0) + visible;
-      }
-    }
-    return map;
-  }, [gridQuery.data]);
+  /** date → total bookings across all calendars, No-Show excluded (week strip + month grid). */
+  const counts = useMemo(() => bookingCountsByDate(gridQuery.data), [gridQuery.data]);
 
-  /**
-   * date → rich month-grid datum (per-type counts + linked count + open/closed
-   * status) for the displayed month. Appointments come from the grid (No-Show
-   * excluded), classes/events/resources from the deduped schedule feed, linked
-   * from the linked-calendar feed, and the open/closed status from the venue's
-   * weekly hours. Drives the MonthGrid dots / heatmap / Open-Closed label / "+N".
-   */
-  const monthDayData = useMemo<Record<string, MonthDayDatum>>(() => {
-    const map: Record<string, MonthDayDatum> = {};
-    const ensure = (date: string): MonthDayDatum => {
-      let d = map[date];
-      if (!d) {
-        const hours = venueDayHours(openingHours, date, venueWideBlocks).kind;
-        d = {
-          appointments: 0,
-          classes: 0,
-          events: 0,
-          resources: 0,
-          linked: 0,
-          status: hours === 'closed' ? 'closed' : hours === 'open' ? 'open' : 'unknown',
-        };
-        map[date] = d;
-      }
-      return d;
-    };
-
-    // Seed EVERY in-month date so empty days still carry their Open/Closed status
-    // (the label only shows on empty in-month days). The grid fetches the full
-    // month range in month scope, so this covers exactly the displayed month.
-    {
-      const monthRange = getMonthRangeFromDate(anchor);
-      let cursor = monthRange.from;
-      // Guard against an unbounded loop on malformed bounds (max 31 days).
-      for (let i = 0; i < 31 && cursor <= monthRange.to; i += 1) {
-        ensure(cursor);
-        cursor = addDaysToDateStr(cursor, 1);
-      }
-    }
-
-    // Appointments (calendar-grid), No-Show excluded.
-    for (const calendar of gridQuery.data?.calendars ?? []) {
-      for (const day of calendar.dates) {
-        const n = day.bookings.filter((b) => b.status !== 'No-Show').length;
-        if (n > 0) ensure(day.date).appointments += n;
-      }
-    }
-
-    // Classes / events / resources (schedule feed) — dedupe class instances so a
-    // busy class counts once (mirrors the grid overlay dedupe).
-    for (const dto of dedupeScheduleDTOs(scheduleQuery.data ?? [])) {
-      const d = ensure(dto.date);
-      if (dto.kind === 'class_session') d.classes += 1;
-      else if (dto.kind === 'event_ticket') d.events += 1;
-      else if (dto.kind === 'resource_booking') d.resources += 1;
-    }
-
-    // Linked-venue bookings per date → the "+N" chip. Counted across all linked
-    // venues for the date (month scope is own-venue for the grids, but the count
-    // hint is cheap and useful here).
-    for (const v of linkedVenues) {
-      for (const b of v.bookings) {
-        if (b.bookingDate) ensure(b.bookingDate).linked += 1;
-      }
-    }
-
-    return map;
-  }, [gridQuery.data, scheduleQuery.data, linkedVenues, openingHours, anchor, venueWideBlocks]);
+  /** date → rich month-grid datum for the displayed month (see `buildMonthDayData`). */
+  const monthDayData = useMemo<Record<string, MonthDayDatum>>(
+    () =>
+      buildMonthDayData({
+        grid: gridQuery.data,
+        schedule: scheduleQuery.data,
+        linkedVenues,
+        openingHours,
+        anchor,
+        venueWideBlocks,
+      }),
+    [gridQuery.data, scheduleQuery.data, linkedVenues, openingHours, anchor, venueWideBlocks],
+  );
 
   /** practitionerId → bookings on the anchor date (badges on the switcher chips). */
-  const perPractitionerCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    // Drawn calendars only: the grid also holds paused calendars with nothing
-    // live on the day, which have no chip and no column to count for.
-    const drawn = new Set(calendarIds);
-    for (const calendar of gridQuery.data?.calendars ?? []) {
-      if (!drawn.has(calendar.calendarId)) continue;
-      const dateData = calendar.dates.find((d) => d.date === anchor);
-      map[calendar.calendarId] = dateData?.bookings.length ?? 0;
-    }
-    return map;
-  }, [gridQuery.data, anchor, calendarIds]);
+  const perPractitionerCounts = useMemo(
+    () => perCalendarCountsOn(gridQuery.data, anchor, calendarIds),
+    [gridQuery.data, anchor, calendarIds],
+  );
 
   /** Linked-venue bookings on the anchor date, across every linked venue. */
-  const linkedDayCount = useMemo(() => {
-    let n = 0;
-    for (const v of linkedVenues) {
-      for (const b of v.bookings) if (b.bookingDate === anchor) n += 1;
-    }
-    return n;
-  }, [linkedVenues, anchor]);
+  const linkedDayCount = useMemo(() => linkedBookingsOn(linkedVenues, anchor), [linkedVenues, anchor]);
 
   /**
    * All-calendars total for the anchor date (badge on the "All" chip).

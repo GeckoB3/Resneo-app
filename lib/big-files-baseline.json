@@ -1,6 +1,6 @@
 {
   "app/(app)/manage/services.tsx": 3602,
-  "app/(app)/(tabs)/index.tsx": 2534,
+  "app/(app)/(tabs)/index.tsx": 2457,
   "components/bookings/ModifyBookingSheet.tsx": 2743,
   "components/booking-wizard/ServiceBookingFlow.tsx": 2502,
   "components/services-setup/ServicesSetupSheet.tsx": 1851,
