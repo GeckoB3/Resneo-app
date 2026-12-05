@@ -4,7 +4,10 @@
  *
  * Every non-test source file over 1,500 lines is listed in
  * `big-files-baseline.json` with its length. This test fails when:
- *  - a listed file grows by more than 50 lines over its recorded length;
+ *  - a listed file grows at all past its recorded length (no allowance since
+ *    5 Dec 2026, codebase health review item 5.1: the old 50-line allowance
+ *    let every big file creep, and the numbers were reset to the files' sizes
+ *    that day, each within its old ceiling);
  *  - a file not on the list goes over 1,500 lines;
  *  - a listed file is gone or now under 1,500 lines (take it off the list).
  *
@@ -30,7 +33,8 @@ const { join, relative, sep } = require('path') as {
 };
 
 const LIMIT = 1500;
-const ALLOWED_GROWTH = 50;
+/** Big files may only shrink. Keep at 0: split the file instead of raising this. */
+const ALLOWED_GROWTH = 0;
 const ROOT = join(__dirname, '..');
 const DIRS = ['app', 'components', 'lib', 'providers', 'modules', 'theme', 'types'];
 const BASELINE_PATH = join(__dirname, 'big-files-baseline.json');

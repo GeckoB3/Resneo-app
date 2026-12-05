@@ -1,14 +1,14 @@
 {
   "app/(app)/manage/services.tsx": 3602,
-  "app/(app)/(tabs)/index.tsx": 3160,
-  "components/bookings/ModifyBookingSheet.tsx": 2707,
+  "app/(app)/(tabs)/index.tsx": 3180,
+  "components/bookings/ModifyBookingSheet.tsx": 2743,
   "components/bookings/BookingDetailContent.tsx": 2106,
-  "components/booking-wizard/ServiceBookingFlow.tsx": 2472,
+  "components/booking-wizard/ServiceBookingFlow.tsx": 2502,
   "components/services-setup/ServicesSetupSheet.tsx": 1851,
-  "app/(app)/(tabs)/bookings.tsx": 1827,
-  "lib/pos/copy.ts": 1766,
-  "app/(app)/availability.tsx": 1682,
-  "components/calendar/AllCalendarsDayGrid.tsx": 1679,
-  "app/(app)/reports.tsx": 1519,
-  "components/bookings/TakePaymentSheet.tsx": 1563
+  "app/(app)/(tabs)/bookings.tsx": 1877,
+  "lib/pos/copy.ts": 1770,
+  "app/(app)/availability.tsx": 1710,
+  "components/calendar/AllCalendarsDayGrid.tsx": 1683,
+  "app/(app)/reports.tsx": 1530,
+  "components/bookings/TakePaymentSheet.tsx": 1570
 }
