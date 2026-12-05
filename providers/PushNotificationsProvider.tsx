@@ -6,6 +6,7 @@ import { offerCollectPrompt } from '@/lib/push/collect-prompt';
 import { isClientFacing } from '@/lib/ui/client-facing';
 import { Notifications } from '@/lib/push/notificationsModule';
 import { extractPushRoute } from '@/lib/push/extract-push-route';
+import { actionOpensBooking, BOOKING_CATEGORY_ACTIONS, BOOKING_CATEGORY_ID } from '@/lib/push/notification-actions';
 import { setPendingPushRoute } from '@/lib/push/pendingNotificationRoute';
 import { isExpoGoClient } from '@/lib/push/runtime';
 import { registerCurrentDeviceForPush } from '@/lib/push/registerDevice';
@@ -16,14 +17,13 @@ type PushNotificationsProviderProps = {
   children: ReactNode;
 };
 
-/**
- * Notification category id used for actionable buttons (View / Confirm).
- * The SERVER must set this same id on the push payload so the OS renders the
- * action buttons:
+/*
+ * Notification category id used for the actionable "View" button lives in
+ * lib/push/notification-actions. The SERVER must set this same id on the push
+ * payload so the OS renders the action button:
  *   - Expo push: `{ "categoryIdentifier": "booking" }` (also `_category` legacy).
  *   - iOS APNs:  aps.category = "booking"; Android: channel + category metadata.
  */
-const BOOKING_CATEGORY_ID = 'booking';
 
 // Android notification channels. Android 8+ requires every notification to land
 // on a channel; importance/sound/vibration are fixed per-channel at creation
@@ -156,18 +156,22 @@ async function configureAndroidChannels(notifications: NonNullable<typeof Notifi
 }
 
 /**
- * Register the actionable "booking" category. Both buttons open the app (no
- * destructive actions) so the tap routes to the booking detail screen. Defensive:
- * swallow failures so an unsupported platform never breaks setup.
+ * Register the actionable "booking" category: a single "View" button that opens
+ * the app and routes to the booking detail screen. There is deliberately no
+ * "Confirm": the web sends this category on every staff push, cancellations
+ * included, and a button that only opened the booking made staff think a request
+ * was confirmed (see lib/push/notification-actions). Registering again replaces
+ * the old two-button set on phones that had it. Defensive: swallow failures so
+ * an unsupported platform never breaks setup.
  */
 async function configureNotificationCategories(
   notifications: NonNullable<typeof Notifications>,
 ): Promise<void> {
   try {
-    await notifications.setNotificationCategoryAsync(BOOKING_CATEGORY_ID, [
-      { identifier: 'VIEW', buttonTitle: 'View', options: { opensAppToForeground: true } },
-      { identifier: 'CONFIRM', buttonTitle: 'Confirm', options: { opensAppToForeground: true } },
-    ]);
+    await notifications.setNotificationCategoryAsync(
+      BOOKING_CATEGORY_ID,
+      BOOKING_CATEGORY_ACTIONS.map((action) => ({ ...action, options: { ...action.options } })),
+    );
   } catch (error) {
     console.warn('[push] notification category setup failed:', error);
   }
@@ -278,24 +282,18 @@ export function PushNotificationsProvider({ children }: PushNotificationsProvide
     let subscription: { remove: () => void } | null = null;
     let cancelled = false;
 
-    // A notification was opened (tap or action button) — route to the booking
-    // and clear the app-icon badge now that the user has seen it. CONFIRM is
-    // treated as a routing-only action for now.
-    // TODO: wire CONFIRM to a real booking-status mutation once this provider
-    // has access to the booking-status hook + auth context (out of scope here).
+    // A notification was opened (tap or the View button) — route to the booking
+    // and clear the app-icon badge now that the user has seen it. A tap on the
+    // retired CONFIRM button (phones that registered it under an older build)
+    // only opens the booking too; nothing here ever changes a booking's status.
     const handleResponse = (notifications: NonNullable<typeof Notifications>, response: unknown) => {
       const typed = response as {
         actionIdentifier?: string;
         notification: { request: { content: { data?: Record<string, unknown> | null } } };
       };
       const action = typed.actionIdentifier;
-      // The default tap, plus our VIEW / CONFIRM buttons, all route to the booking.
-      const routes =
-        action === notifications.DEFAULT_ACTION_IDENTIFIER ||
-        action === 'VIEW' ||
-        action === 'CONFIRM' ||
-        action === undefined;
-      if (!routes) return;
+      // The default tap and the View button (and the retired CONFIRM) route to the booking.
+      if (!actionOpensBooking(action, notifications.DEFAULT_ACTION_IDENTIFIER)) return;
       const route = extractPushRoute(typed.notification.request.content.data);
       if (route) {
         setPendingPushRoute(route);

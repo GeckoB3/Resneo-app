@@ -86,3 +86,16 @@ describe('the notification handler and the in-app collect prompt', () => {
     expect(mockOffer).not.toHaveBeenCalled();
   });
 });
+
+describe('the booking notification buttons', () => {
+  it('registers the booking category with View only, never a Confirm that confirms nothing', async () => {
+    await handler();
+    const { Notifications } = require('@/lib/push/notificationsModule') as {
+      Notifications: { setNotificationCategoryAsync: jest.Mock };
+    };
+    await waitFor(() => expect(Notifications.setNotificationCategoryAsync).toHaveBeenCalled());
+    const [category, actions] = Notifications.setNotificationCategoryAsync.mock.calls.at(-1)!;
+    expect(category).toBe('booking');
+    expect(actions).toEqual([{ identifier: 'VIEW', buttonTitle: 'View', options: { opensAppToForeground: true } }]);
+  });
+});
