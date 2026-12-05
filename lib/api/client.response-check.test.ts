@@ -200,6 +200,22 @@ describe('apiFetch: contract reports in a store build', () => {
     });
   });
 
+  it("checks the calendar grid now that it has a schema: a money block of the wrong shape is reported", async () => {
+    const grid = {
+      calendars: [{ dates: [{ bookings: [{ id: BOOKING, card_state: null, money_display: { v: 1, currency: 'USD' } }] }] }],
+    };
+    fetchMock.mockResolvedValue(jsonResponse(200, grid));
+    const data = await apiFetch('/api/venue/calendar-grid?date=2026-12-15', { accessToken: 't' });
+    expect(data).toEqual(grid);
+    await flush();
+    expect(captureMessageMock).toHaveBeenCalledTimes(1);
+    const [message, , extra] = captureMessageMock.mock.calls[0]!;
+    expect(message).toBe('[api-contract] GET /api/venue/calendar-grid 200');
+    expect(extra.issues).toContain('calendars.0.dates.0.bookings.0.money_display.currency');
+    // Values never leave the device.
+    expect(JSON.stringify(extra)).not.toContain('USD');
+  });
+
   it('takes the ids out of the route, and counts a refusal apart from an answer', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { nothing: true }));
     await apiFetch(`/api/venue/bookings/${BOOKING}`, { accessToken: 't' });

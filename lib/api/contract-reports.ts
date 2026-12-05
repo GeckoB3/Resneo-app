@@ -26,7 +26,6 @@ import { routePathWithoutIds } from '@/lib/observability/api-failure-reporting';
  * Each must have a schema there (a test holds this to it).
  *
  * Asked for but with no schema yet, so not checked (add one on the web, copy it, then list it):
- * - GET  /api/venue/calendar-grid
  * - POST /api/venue/bookings/card-requests, POST /api/venue/bookings/confirm-without-card
  * - POS: POST /api/venue/pos/sales, PATCH /api/venue/pos/sales/[id], POST /api/venue/pos/sales/[id]/
  *   (payments, complete, void, refund, tips, discounts, loyalty-reward, pay-links), the sale
@@ -39,6 +38,7 @@ import { routePathWithoutIds } from '@/lib/observability/api-failure-reporting';
 export const CONTRACT_REPORT_ROUTES: readonly string[] = [
   'GET /api/venue/bookings/[id]',
   'GET /api/venue/bookings/list',
+  'GET /api/venue/calendar-grid',
   'POST /api/venue/bookings/quote',
   'POST /api/venue/bookings/[id]/deposit',
   'POST /api/venue/bookings/[id]/charge',
