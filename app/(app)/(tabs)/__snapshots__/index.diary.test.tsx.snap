@@ -1,0 +1,38 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`diary screen: drag commits one service of a visit moves alone, through the visit schedule 1`] = `
+{
+  "acknowledge_visit_overlap": true,
+  "allow_during_breaks": true,
+  "allow_manual_overlap": true,
+  "allow_outside_hours": true,
+  "defer_modification_guest_notification": true,
+  "groupBookingId": "g_1",
+  "services": [
+    {
+      "booking_date": "2030-01-07",
+      "booking_id": "v_2",
+      "booking_time": "13:00:00",
+    },
+  ],
+}
+`;
+
+exports[`diary screen: drag commits one service of a visit resizes alone, through the visit schedule 1`] = `
+{
+  "acknowledge_visit_overlap": true,
+  "allow_during_breaks": true,
+  "allow_manual_overlap": true,
+  "allow_outside_hours": true,
+  "groupBookingId": "g_1",
+  "services": [
+    {
+      "booking_date": "2030-01-07",
+      "booking_id": "v_1",
+      "booking_time": "12:00:00",
+      "duration_minutes": 45,
+    },
+  ],
+  "skip_booking_modification_guest_notification": true,
+}
+`;
