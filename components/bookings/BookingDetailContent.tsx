@@ -17,11 +17,8 @@ import {
   type TakePaymentTarget,
 } from '@/components/bookings/TakePaymentSheet';
 import { GroupVisitCards } from '@/components/bookings/GroupVisitCards';
-import { VisitSummary } from '@/components/bookings/VisitSummary';
 import { MessageGuestSection } from '@/components/bookings/MessageGuestSection';
 import { TreatmentRecordCard } from '@/components/bookings/TreatmentRecordCard';
-import { HiddenContactValue } from '@/components/roles/HiddenContact';
-import { ClientAlertsStrip } from '@/components/treatment-records/ClientAlertsStrip';
 import {
   ModifyBookingSheet,
   type ModifyBookingTarget,
@@ -33,12 +30,10 @@ import { DocumentsSection } from '@/components/clients/DocumentsSection';
 import { LinkedComplianceSection } from '@/components/linked/LinkedComplianceSection';
 import { PosCheckoutButton } from '@/components/pos/PosCheckoutButton';
 import { UseStockButton } from '@/components/retail/UseStockButton';
-import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { CollapsibleCard } from '@/components/ui/CollapsibleCard';
-import { MetaChip } from '@/components/ui/MetaChip';
 import { Text } from '@/components/ui/Text';
 import { areaCopy } from '@/lib/collective-area/copy';
 import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
@@ -61,12 +56,10 @@ import {
   type CancelScope,
 } from '@/lib/booking/cancel-scope';
 import { VisitPartHiddenNote } from '@/components/bookings/VisitPartHiddenNote';
-import { visitHistoryCountLabel } from '@/lib/booking/guest-visit-history';
 import { formatTimelineEventTime } from '@/lib/booking/booking-timeline';
 import { isTableReservationBooking } from '@/lib/booking/infer-booking-row-model';
 import { formatPence, formatPositivePence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
-import { formatPhoneForDisplay } from '@/lib/phone/e164';
 import {
   useDeleteBooking,
   useResendConfirmation,
@@ -75,7 +68,6 @@ import {
 import { useGroupVisitBookings } from '@/lib/queries/useGroupVisit';
 import { useManagedServices } from '@/lib/queries/useServicesManage';
 import {
-  canChangeVisitServiceStatus,
   linkedContextFromBooking,
   linkedDetailPolicy,
   type LinkedBookingContext,
@@ -83,7 +75,6 @@ import {
 import { moneyHeaderLabel } from '@/lib/booking/money-display-view';
 import { serverKeepFrom } from '@/lib/booking/server-deposit-fields';
 import { staffBookingLocationPillLabel } from '@/lib/booking/staff-booking-location';
-import { BookingLocationCallout } from '@/components/bookings/BookingLocationCallout';
 import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { useClientContactHidden, useDiaryScope } from '@/providers/ViewerAccessProvider';
@@ -96,11 +87,12 @@ import { useVisitPartnerLines } from '@/lib/queries/useVisitPartnerLines';
 import { useContactLinks } from '@/lib/phone/contact-links';
 import { serviceWithPersonAt } from '@/lib/venue/member-label';
 import { formatDeposit, formatShortDate, TERMINAL_STATUSES } from '@/lib/booking/booking-detail-format';
-import { ContactRow, DetailRow } from '@/components/bookings/detail/DetailRows';
+import { DetailRow } from '@/components/bookings/detail/DetailRows';
 import { GuestHistoryBody, LinkedGuestHistoryBody } from '@/components/bookings/detail/GuestHistoryBodies';
 import { useCancelWithWhoQuestion, WhoCancelledChoice } from '@/components/bookings/detail/WhoCancelled';
 import { ActionBarPortal } from '@/components/bookings/detail/ActionBarSlot';
 import { BookingActionBar } from '@/components/bookings/detail/BookingActionBar';
+import { BookingHeroCard } from '@/components/bookings/detail/BookingHeroCard';
 import { bookingMoreActions } from '@/components/bookings/detail/bookingMoreActions';
 import { type NextAction } from '@/lib/booking/next-action';
 import { bookingDetailViewModel } from '@/lib/booking/booking-detail-view-model';
@@ -336,26 +328,26 @@ export function BookingDetailContent({
     () => resolveAppointmentVisit(groupVisitQuery.data ?? []),
     [groupVisitQuery.data],
   );
-  const {
-    guestName, guestProfileId, isTable, shownDepositStatus, tableNames, modelLabel, partyLabel,
-    rowDurationMinutes, visitPending, headerStatus, guestHistory, diaryLocked, visitPartHidden,
-    canChange, canReschedule, durationMinutes, practitionerName, dateLabel,
-    timeRangeLabel, serviceName, staffLocation, statusVisual, isClassBooking, isEventBooking,
-    isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
-    treatmentRecordsShown, visitEdit, primaryAction, revertAction, revertIsInstant,
-    destructiveActions, canCancelBooking, timelineEvents, guestEmail, guestPhone,
-    showHiddenContact, canResend, hasDeposit, cardHoldState, money, paidInFull, depositLabel,
-    cardGuestId, canAddCard, cardHoldHasActions, canTakePayment, paymentStateLabel, hasPendingCard,
-    pendingCardPence, pendingCardStale, paymentHistory, isPaidInPerson, posCheckout,
-    showInPersonRefund, onlyRecordedToRemove, isCancelled, showDepositActions, showRefundBanner,
-    showCashToSettle, owedDepositLine, guestConfirmed, staffConfirmed, arrived, attendanceRelevant,
-    showAttendanceConfirmToggle, priceRows, summaryBadges, hasNotes, cancelNeedsChoice, next,
-    cardArrived, cardPayment, showInlinePrimary, showToolbarRow, showActionsCard,
-  } = bookingDetailViewModel({
+  const view = bookingDetailViewModel({
     booking, isAppointmentVenue, isAdmin, showPrimaryAction, fallbackServiceName, fallbackPractitionerName,
     detailPending, linked, policy, diary, groupVisitQuery, visit, managedServices, venue, featureFlags,
     contactHidden, pendingCardNowMs, cashDecidedLater, venueTimeZone,
   });
+  const {
+    guestName, guestProfileId, isTable, shownDepositStatus, tableNames, modelLabel, partyLabel,
+    rowDurationMinutes, guestHistory, diaryLocked, visitPartHidden, canChange, canReschedule,
+    durationMinutes, practitionerName, serviceName, staffLocation, isClassBooking, isEventBooking,
+    isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
+    treatmentRecordsShown, visitEdit, primaryAction, revertAction, revertIsInstant,
+    destructiveActions, canCancelBooking, timelineEvents, guestEmail, guestPhone, canResend,
+    hasDeposit, cardHoldState, money, paidInFull, depositLabel, cardGuestId, canAddCard,
+    cardHoldHasActions, canTakePayment, paymentStateLabel, hasPendingCard, pendingCardPence,
+    pendingCardStale, paymentHistory, isPaidInPerson, posCheckout, showInPersonRefund,
+    onlyRecordedToRemove, isCancelled, showDepositActions, showRefundBanner, showCashToSettle,
+    owedDepositLine, staffConfirmed, arrived, showAttendanceConfirmToggle, priceRows, hasNotes,
+    cancelNeedsChoice, next, cardArrived, cardPayment, showInlinePrimary, showToolbarRow,
+    showActionsCard,
+  } = view;
   // A partner's guest is not in our Contacts (web: no contacts link in a linked context).
   const openGuestContact =
     guestProfileId && policy.showContactsLink
@@ -522,15 +514,6 @@ export function BookingDetailContent({
     else if (n.kind === 'take_payment') openTakePayment();
   };
 
-  const attendanceBadges =
-    attendanceRelevant && (guestConfirmed || staffConfirmed || arrived) ? (
-      <View style={styles.heroBadges}>
-        {guestConfirmed ? <Badge label="Client confirmed" tone="success" /> : null}
-        {staffConfirmed ? <Badge label="Staff confirmed" tone="success" /> : null}
-        {arrived ? <Badge label="Arrived" tone="accent" /> : null}
-      </View>
-    ) : null;
-
   return (
     <View style={styles.container}>
       {/* A partner's booking says so first, with what the link lets us do (the
@@ -584,141 +567,17 @@ export function BookingDetailContent({
       ) : null}
 
       {/* Hero — identity, then the appointment at a glance, then contact + quick actions */}
-      <Card padded={false} style={styles.hero}>
-        <View style={[styles.heroAccent, { backgroundColor: statusVisual.backgroundColor }]} />
-        <View style={styles.heroInner}>
-          <View style={styles.headerRow}>
-            <Avatar name={guestName} size={52} />
-            <View style={styles.headerText}>
-              <View style={styles.guestNameRow}>
-                <Text variant="heading" numberOfLines={1} style={styles.guestNameText}>
-                  {guestName}
-                </Text>
-                {openGuestContact ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Open ${guestName} in Clients`}
-                    hitSlop={8}
-                    onPress={openGuestContact}
-                    style={({ pressed }) => [styles.openContact, { opacity: pressed ? 0.55 : 1 }]}>
-                    <SymbolView
-                      name={{
-                        ios: 'person.crop.circle',
-                        android: 'account_circle',
-                        web: 'account_circle',
-                      }}
-                      tintColor={colors.brand}
-                      size={20}
-                    />
-                  </Pressable>
-                ) : null}
-              </View>
-              <Text variant="caption" tone="muted">
-                {visitHistoryCountLabel(guestHistory)}
-              </Text>
-            </View>
-          </View>
-
-          {/* The client's alerts (web plan TR24), for someone who reaches treatment records. */}
-          {treatmentRecordsShown && treatmentGuestId ? (
-            <View style={styles.heroAlerts}>
-              <ClientAlertsStrip guestId={treatmentGuestId} />
-            </View>
-          ) : null}
-
-          {/* The visit at a glance (web #190): when and how long, each service with
-              its time, length, status and price, the total, and what is owed. */}
-          <View style={[styles.heroBlock, { borderTopColor: colors.border }]}>
-            <VisitSummary
-              booking={booking}
-              visit={visit}
-              visitRows={groupVisitQuery.data ?? []}
-              visitLoading={visitPending}
-              headerStatus={headerStatus}
-              isTable={isTable}
-              dateLabel={dateLabel}
-              timeLabel={timeRangeLabel}
-              durationMinutes={durationMinutes}
-              serviceName={serviceName}
-              practitionerName={practitionerName}
-              guestHistory={guestHistory}
-              badges={summaryBadges}
-              // Start and Complete are per service (web #187), under the same edit
-              // grant as the header's actions — for a partner's visit too, as its
-              // bars on the diary already allow (see `canChangeVisitServiceStatus`).
-              canChangeServiceStatus={canChangeVisitServiceStatus(policy, isTable)}
-              // View only and Hidden: each service's Start and Complete follow its own calendar.
-              canChangeRow={diary.restricted ? diary.allows : undefined}
-              detailHydrating={detailPending}
-            />
-
-            {/* Party and model chips only where they say something: a table,
-                class, event or resource. An appointment's length and services are
-                in the summary. */}
-            {!isAppointmentBooking || isTable ? (
-              <View style={styles.metaRow}>
-                <MetaChip
-                  icon={{ ios: 'person.2.fill', android: 'group', web: 'group' }}
-                  label={partyLabel}
-                />
-                {modelLabel ? (
-                  <MetaChip icon={{ ios: 'tag', android: 'sell', web: 'sell' }} label={modelLabel} />
-                ) : null}
-              </View>
-            ) : null}
-
-            {/* Above the badges on purpose: for an off-site or online booking, where
-                to be outranks the deposit state for whoever is about to travel. */}
-            {staffLocation ? (
-              <View style={styles.locationCallout}>
-                <BookingLocationCallout view={staffLocation} />
-              </View>
-            ) : null}
-
-            {/* Occasion and attendance: facts the summary does not carry. The
-                deposit / card-hold badges sit beside the status in the summary. */}
-            {(isTable && booking.occasion?.trim()) || attendanceBadges ? (
-              <View style={styles.heroBadges}>
-                {isTable && booking.occasion?.trim() ? (
-                  <Badge label={booking.occasion} tone="accent" />
-                ) : null}
-                {guestConfirmed ? <Badge label="Client confirmed" tone="success" /> : null}
-                {staffConfirmed ? <Badge label="Staff confirmed" tone="success" /> : null}
-                {arrived ? <Badge label="Arrived" tone="accent" /> : null}
-              </View>
-            ) : null}
-          </View>
-
-          {/* Contact (Call, Email and the other quick actions are in the bar's More menu, DD-16) */}
-          {guestPhone || guestEmail || showHiddenContact ? (
-            <View style={[styles.heroBlock, { borderTopColor: colors.border }]}>
-              {/* Roles plan §5.6: "Hidden" with the tip, and no call or email
-                  actions, for someone whose business hides client contacts. */}
-              {showHiddenContact ? (
-                <View style={styles.contactLine}>
-                  <HiddenContactValue variant="bodySmall" label="Phone and email" showTip />
-                </View>
-              ) : null}
-              {guestPhone ? (
-                <ContactRow
-                  icon={{ ios: 'phone.fill', android: 'call', web: 'call' }}
-                  value={formatPhoneForDisplay(guestPhone)}
-                  accessibilityLabel={`Call ${guestName}`}
-                  onPress={() => contactLinks.call(guestPhone)}
-                />
-              ) : null}
-              {guestEmail ? (
-                <ContactRow
-                  icon={{ ios: 'envelope.fill', android: 'mail', web: 'mail' }}
-                  value={guestEmail}
-                  accessibilityLabel={`Email ${guestName}`}
-                  onPress={() => contactLinks.email(guestEmail)}
-                />
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      </Card>
+      <BookingHeroCard
+        booking={booking}
+        view={view}
+        visit={visit}
+        groupVisitQuery={groupVisitQuery}
+        policy={policy}
+        diary={diary}
+        detailPending={detailPending}
+        openGuestContact={openGuestContact}
+        contactLinks={contactLinks}
+      />
 
       <ActionBarPortal>
         <BookingActionBar
@@ -1436,71 +1295,8 @@ const styles = StyleSheet.create({
   linkedNoteText: {
     flex: 1,
   },
-  hero: {
-    overflow: 'hidden',
-    flexDirection: 'row',
-  },
-  heroAccent: {
-    width: 4,
-  },
-  heroInner: {
-    flex: 1,
-    padding: spacing.base,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  guestNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  guestNameText: {
-    flexShrink: 1,
-  },
-  openContact: {
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-  },
-  heroAlerts: {
-    marginTop: spacing.md,
-  },
-  heroBlock: {
-    marginTop: spacing.base,
-    paddingTop: spacing.base,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: spacing.xs,
-  },
   heroTime: {
     marginTop: 2,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  heroBadges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  locationCallout: {
-    marginTop: spacing.md,
-  },
-  contactLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
   },
   quickActions: {
     flexDirection: 'row',
