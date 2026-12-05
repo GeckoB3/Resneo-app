@@ -44,11 +44,7 @@ import { useVenueToday } from '@/lib/dates/use-venue-today';
 import { WeekGrid } from '@/components/calendar/WeekGrid';
 import { WeekMatrixGrid } from '@/components/calendar/WeekMatrixGrid';
 import { LinkedSlotSheet, type LinkedSlotTarget } from '@/components/linked/LinkedSlotSheet';
-import {
-  collectiveBookingParams,
-  collectiveBookingTargetFor,
-} from '@/lib/linked/collective-booking-target';
-import { useStaffCollective } from '@/lib/queries/useStaffCollective';
+import { collectiveBookingTargetFor } from '@/lib/linked/collective-booking-target';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ADD_CALENDAR_ROUTE, noCalendarsCopy } from '@/lib/calendar/no-calendars-copy';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
@@ -78,7 +74,7 @@ import {
   takeCrossVenueRebookIfCreated,
   type PendingCrossVenueRebook,
 } from '@/lib/calendar/cross-venue-rebook';
-import { linkedVenuesForDiary, ROLES_COPY } from '@/lib/roles/roles';
+import { ROLES_COPY } from '@/lib/roles/roles';
 import { diarySlotAnswer } from '@/lib/calendar/diary-view-only';
 import { newBookingActionLabel } from '@/lib/booking/terminology';
 import { isAppointmentFromVenue } from '@/lib/venue/venue-experience';
@@ -147,17 +143,10 @@ import {
   linkedColumnUsesNativeGrid,
   linkedCreateNotGrantedMessage,
   linkedGridBooking,
-  linkedSharedCalendars,
   linkedSwitcherEntries,
-  narrowLinkedVenueToCalendar,
 } from '@/lib/linked/linked-calendar-view';
 import type { LinkedBookingContext } from '@/lib/linked/linked-detail-policy';
-import {
-  pingLinkedBookingView,
-  useLinkedCalendar,
-  useUpdateLinkedBooking,
-} from '@/lib/queries/useLinkedCalendar';
-import { useLinkedVenueContext } from '@/providers/LinkedVenueProvider';
+import { pingLinkedBookingView, useUpdateLinkedBooking } from '@/lib/queries/useLinkedCalendar';
 import type { CalendarGridBooking, CalendarGridDay } from '@/types/calendar-grid';
 import type { Practitioner } from '@/types/practitioner';
 import type { CalendarTimeBlock } from '@/components/calendar/CalendarDayGrid';
@@ -176,6 +165,7 @@ import { useNowMinutes } from '@/lib/calendar/use-now-minutes';
 import { useDiaryMoveNotice } from '@/lib/calendar/diary/useDiaryMoveNotice';
 import { useDiaryDragCommit } from '@/lib/calendar/diary/useDiaryDragCommit';
 import { useCrossVenueRebook } from '@/lib/calendar/diary/useCrossVenueRebook';
+import { useLinkedDiary } from '@/lib/calendar/diary/useLinkedDiary';
 import { DiaryAddSheet, type AddSheetTarget } from '@/components/calendar/diary/DiaryAddSheet';
 import { DiaryMoveNoticeSheet } from '@/components/calendar/diary/DiaryMoveNoticeSheet';
 import { DiaryCrossVenueSheets, type CrossVenueMoveState } from '@/components/calendar/diary/DiaryCrossVenueSheets';
@@ -455,121 +445,22 @@ function LiveCalendarScreen() {
     } satisfies Partial<CalendarPrefs>);
   }, [persistPrefs, scope, selectedId, visibleIds, windowOverride, compactDay, workingHoursOnly]);
 
-  // ---- Linked venues (cross-venue calendars) ----
-  // Any accepted link that shares calendar visibility surfaces as a chip in the
-  // switcher row; picking one sets ownerVenueId and renders that venue's day via
-  // LinkedVenueCalendarGrid (grant-gated). ownerVenueId persists across launches.
-  const { ownerVenueId, ownerPractitionerId, setOwnerVenueId, clearOwnerVenue, reconcileOwnerVenue } =
-    useLinkedVenueContext();
-  // Linked calendars need the range the visible scope actually draws: the week in
-  // week scope, the whole month in month scope — the month grid's "+N linked"
-  // chip counts from this feed, and fetching only the anchor day left it reading
-  // zero on every other date (device test, 2026-09-12) — else the anchor day.
-  const linkedRange = useMemo<DateRange>(
-    () =>
-      scope === 'week'
-        ? { from: week.from, to: week.to }
-        : scope === 'month'
-          ? getMonthRangeFromDate(anchor)
-          : { from: anchor, to: anchor },
-    [scope, anchor, week],
-  );
-  const linkedQuery = useLinkedCalendar(linkedRange);
-  // View only (§5.11): every link reads as a view-only link; untouched for everyone else.
-  const linkedVenues = useMemo<LinkedVenueCalendar[]>(
-    () => linkedVenuesForDiary(linkedQuery.data?.venues ?? [], diary),
-    [linkedQuery.data?.venues, diary],
-  );
-  // The live venue collective this venue books for as one business (web
-  // 2026-09-04): New, Walk-in and a slot on any of its calendars open the
-  // booking form over the collective. Only a venue with linked calendars can
-  // be a member, so the lookup waits for the linked feed to name one.
-  const staffCollectiveQuery = useStaffCollective({ enabled: linkedVenues.length > 0 });
-  const staffCollective =
-    linkedVenues.length > 0 ? (staffCollectiveQuery.data?.collective ?? null) : null;
-  // False until the collective lookup has answered either way (web parity). A
-  // partner's own "New booking" button waits for it: shown and then taken away
-  // is worse than shown a moment late.
-  const staffCollectiveResolved =
-    linkedVenues.length === 0 || staffCollectiveQuery.isSuccess || staffCollectiveQuery.isError;
-  /**
-   * Route params that send a new booking on one of OUR columns to the
-   * collective: the own venue as the column's venue, and the tapped calendar
-   * when there is one. Empty when the venue books for itself, so the wizard's
-   * own-venue path is untouched.
-   */
-  const collectiveParamsFor = useCallback(
-    (calendarId: string | null) =>
-      collectiveBookingParams(collectiveBookingTargetFor(staffCollective, venue?.id, calendarId)),
-    [staffCollective, venue?.id],
-  );
-  const isLinkedActive = !!ownerVenueId;
-  const activeLinkedVenue = useMemo(
-    () => (ownerVenueId ? linkedVenues.find((v) => v.venueId === ownerVenueId) ?? null : null),
-    [ownerVenueId, linkedVenues],
-  );
-  /**
-   * The partner's calendar the switcher picked (web parity: one chip per
-   * linked calendar, as for our own), or null for the whole venue: a partner
-   * that lists no calendars, or a pick the feed no longer names, which the
-   * reconcile effect below re-points.
-   */
-  const activeLinkedCalendarId = useMemo(
-    () =>
-      ownerPractitionerId &&
-      activeLinkedVenue?.practitioners.some((p) => p.id === ownerPractitionerId)
-        ? ownerPractitionerId
-        : null,
-    [ownerPractitionerId, activeLinkedVenue],
-  );
-  /** The feed the linked grids draw: the picked calendar alone, or the whole venue. */
-  const activeLinkedView = useMemo(
-    () =>
-      activeLinkedVenue && activeLinkedCalendarId
-        ? narrowLinkedVenueToCalendar(activeLinkedVenue, activeLinkedCalendarId)
-        : activeLinkedVenue,
-    [activeLinkedVenue, activeLinkedCalendarId],
-  );
-  /**
-   * The live collective the active linked venue books through with us, or null
-   * when it books for itself. A partner inside the collective is one business
-   * with us on the diary: its grid loses its own "New booking" header button
-   * and the tab's Plus button (New and Walk-in over the collective) takes its
-   * place, as the web's toolbar does for a partner column inside the
-   * collective. A partner outside it keeps its button and the per-venue form.
-   */
-  const activeLinkedCollective = useMemo(
-    () => collectiveBookingTargetFor(staffCollective, activeLinkedVenue?.venueId),
-    [staffCollective, activeLinkedVenue?.venueId],
-  );
-  // The partner's header button: only once the lookup has answered, and only
-  // for a partner that books for itself.
-  const linkedCreateButton = staffCollectiveResolved && !activeLinkedCollective;
-
-  // Validate a persisted linked selection against the live feed: if a link was
-  // revoked/suspended/deleted while the app was closed, the venue drops out of
-  // the linked-calendar response and we clear the stale context (falling back to
-  // the primary venue) rather than querying a venue we can no longer see. The
-  // feed lists every accessible linked venue regardless of bookings, so a quiet
-  // day is not mistaken for a lost link. `reconcileOwnerVenue` re-keys on
-  // `ownerVenueId`, so this also runs once hydration restores the saved id.
-  useEffect(() => {
-    if (!linkedQuery.isSuccess) return;
-    reconcileOwnerVenue(linkedVenues.map((v) => v.venueId));
-  }, [linkedQuery.isSuccess, linkedVenues, reconcileOwnerVenue]);
-  // The picked calendar, likewise: a partner that shares calendars is viewed
-  // one at a time (its first when none is picked, or the pick is gone), a
-  // partner that lists none as a whole.
-  useEffect(() => {
-    if (!linkedQuery.isSuccess || !activeLinkedVenue) return;
-    const shared = linkedSharedCalendars(activeLinkedVenue);
-    const valid = shared.some((p) => p.id === ownerPractitionerId);
-    if (shared.length > 0 && !valid) {
-      setOwnerVenueId(activeLinkedVenue.venueId, activeLinkedVenue.venueName, shared[0]?.id ?? null);
-    } else if (shared.length === 0 && ownerPractitionerId) {
-      setOwnerVenueId(activeLinkedVenue.venueId, activeLinkedVenue.venueName, null);
-    }
-  }, [linkedQuery.isSuccess, activeLinkedVenue, ownerPractitionerId, setOwnerVenueId]);
+  // ---- Linked venues (cross-venue calendars): lib/calendar/diary/useLinkedDiary ----
+  const {
+    ownerVenueId,
+    setOwnerVenueId,
+    clearOwnerVenue,
+    linkedQuery,
+    linkedVenues,
+    staffCollective,
+    collectiveParamsFor,
+    isLinkedActive,
+    activeLinkedVenue,
+    activeLinkedCalendarId,
+    activeLinkedView,
+    activeLinkedCollective,
+    linkedCreateButton,
+  } = useLinkedDiary({ scope, anchor, week, diary, venue });
 
   const [linkedSheet, setLinkedSheet] = useState<LinkedSheet>(null);
   // The linked-column slot menu (New booking / Walk-in). Separate from
