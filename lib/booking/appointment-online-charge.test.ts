@@ -261,3 +261,21 @@ describe('resolveVisitCardHoldTotal', () => {
     ).toBe(0);
   });
 });
+
+describe("the web's charge rules (lib/shared-rules/appointment-charge.ts, codebase health plan §2.5)", () => {
+  it('charges the add-ons of a full payment service with no price of its own, as the server does', () => {
+    expect(multiServiceSegmentCharge({ price_pence: 0, payment_requirement: 'full_payment' }, 1500)).toEqual({
+      chargePence: 1500,
+      chargeLabel: 'full_payment',
+    });
+  });
+
+  it('takes no card hold under the minimum percentage fee, and says nothing about it', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(
+      multiServiceSegmentCharge({ price_pence: 80, payment_requirement: 'card_hold', card_hold_fee_percent: 50 }, 0),
+    ).toEqual({ chargePence: null, chargeLabel: null });
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});

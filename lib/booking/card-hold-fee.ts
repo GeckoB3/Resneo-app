@@ -1,48 +1,32 @@
 /**
  * A card hold service's no-show fee: a fixed amount (`deposit_pence`, at least £1) or a percentage
  * of the price (`card_hold_fee_percent`, a whole number 1 to 100). Web plan
- * `Docs/card-hold-percentage-fee-plan.md` (2026-11-25), and a mirror of the web's `cardHoldFeeFor`
- * in `src/lib/appointments/appointment-service-payment.ts`.
+ * `Docs/card-hold-percentage-fee-plan.md` (2026-11-25).
  *
  * A percentage is of what the client books: the option's price (or the person's own price, which
  * the catalogue has already merged into `price_pence`), plus every add-on chosen (PF2). It is
  * rounded to the penny (cent), and a result under {@link CARD_HOLD_PERCENT_MIN_FEE_PENCE} takes no
  * hold, as a fixed fee of 0 does (PF4). In percentage mode no fixed fee is used: not the
  * service's, not an option's, not a person's own (PF5).
+ *
+ * The fee itself is the web's: `lib/shared-rules/appointment-charge.ts`, copied from the web by its
+ * `npm run copy:shared` (web codebase health plan §2.5). This file adds the editor's words.
  */
 import { formatPence } from '@/lib/format';
+import {
+  CARD_HOLD_PERCENT_MIN_FEE_MINOR,
+  cardHoldFeeFor,
+  cardHoldFeePercentOf,
+  type AppointmentChargeFields,
+} from '@/lib/shared-rules/appointment-charge';
+
+export { cardHoldFeeFor, cardHoldFeePercentOf };
 
 /** The smallest percentage fee worth holding a card for, in minor units (web `CARD_HOLD_PERCENT_MIN_FEE_MINOR`). */
-export const CARD_HOLD_PERCENT_MIN_FEE_PENCE = 50;
+export const CARD_HOLD_PERCENT_MIN_FEE_PENCE = CARD_HOLD_PERCENT_MIN_FEE_MINOR;
 
 /** The fields the fee is worked out from (a catalogue offer, a service row, an option merge). */
-export interface CardHoldFeeFields {
-  price_pence?: number | null;
-  /** The fixed no-show fee; not used when a percentage is set. */
-  deposit_pence?: number | null;
-  /** Whole percent, 1 to 100; null or absent means a fixed fee. Absent on older servers. */
-  card_hold_fee_percent?: number | null;
-}
-
-/** A usable percentage (1 to 100), or null for a fixed fee. */
-export function cardHoldFeePercentOf(
-  svc: { card_hold_fee_percent?: number | null } | null | undefined,
-): number | null {
-  const p = svc?.card_hold_fee_percent;
-  return typeof p === 'number' && Number.isFinite(p) && p >= 1 && p <= 100 ? Math.round(p) : null;
-}
-
-/**
- * The no-show fee for one booking, in minor units, or 0 when there is none. Pass the add-ons the
- * client chose: a percentage includes them, a fixed fee leaves them out.
- */
-export function cardHoldFeeFor(svc: CardHoldFeeFields, addonsTotalPence = 0): number {
-  const percent = cardHoldFeePercentOf(svc);
-  if (percent == null) return Math.max(0, svc.deposit_pence ?? 0);
-  const base = Math.max(0, svc.price_pence ?? 0) + Math.max(0, addonsTotalPence);
-  const fee = Math.round((base * percent) / 100);
-  return fee >= CARD_HOLD_PERCENT_MIN_FEE_PENCE ? fee : 0;
-}
+export type CardHoldFeeFields = Pick<AppointmentChargeFields, 'price_pence' | 'deposit_pence' | 'card_hold_fee_percent'>;
 
 /** The service editor's line under the percent box. */
 export const CARD_HOLD_PERCENT_HELPER =

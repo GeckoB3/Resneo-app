@@ -1,39 +1,31 @@
 /**
  * What a service asks for online at booking time.
  *
- * A direct mirror of the web's `resolveAppointmentServiceOnlineCharge`
- * (`src/lib/appointments/appointment-service-payment.ts`). The app previously
- * had no equivalent and read `deposit_pence` directly wherever it needed to
- * know whether money was owed, which quietly excluded `full_payment` services:
- * they carry their amount in `price_pence`, so `deposit_pence > 0` is false for
- * them and the staff "Require deposit" control never appeared. Staff had no way
- * to take a pay-in-full service without charging for it.
+ * The rules are the web's own: `lib/shared-rules/appointment-charge.ts` is copied from the web by
+ * its `npm run copy:shared` (web codebase health plan §2.5), so this fallback for an older server
+ * (the quote answers first, `booking-quote.ts`) works the charge out exactly as the server does.
+ * The app previously had no equivalent and read `deposit_pence` directly wherever it needed to
+ * know whether money was owed, which quietly excluded `full_payment` services: they carry their
+ * amount in `price_pence`, so `deposit_pence > 0` is false for them and the staff "Require
+ * deposit" control never appeared.
  *
  * `chargeLabel: 'card_hold'` means NO money is due at booking: `amountPence` is
  * the no-show fee to authorise later. Callers must branch on the label rather
  * than treating every non-null result as a charge.
  */
 
-import { cardHoldFeeFor } from '@/lib/booking/card-hold-fee';
+import {
+  cardHoldFeeFor,
+  resolveAppointmentPaymentRequirement,
+  resolveAppointmentServiceOnlineCharge as resolveServiceCharge,
+  resolveAppointmentServiceOnlineChargeWithAddons,
+  type AppointmentChargeFields,
+  type AppointmentOnlineCharge,
+  type AppointmentPaymentRequirement,
+} from '@/lib/shared-rules/appointment-charge';
 
-export type AppointmentPaymentRequirement = 'none' | 'deposit' | 'full_payment' | 'card_hold';
-
-export type AppointmentOnlineCharge =
-  | { amountPence: number; chargeLabel: 'deposit' | 'full_payment' | 'card_hold' }
-  | null;
-
-/** Fields sufficient to resolve the charge (a catalog service, option row, or variant merge). */
-export interface AppointmentChargeFields {
-  price_pence?: number | null;
-  /** The deposit, or the fixed no-show fee when the requirement is 'card_hold'. */
-  deposit_pence?: number | null;
-  payment_requirement?: string | null;
-  /**
-   * A card hold's fee as a whole percent (1 to 100) of the price plus add-ons, in place of the
-   * fixed fee (web card hold percentage plan, 2026-11-25). Null or absent: the fixed fee.
-   */
-  card_hold_fee_percent?: number | null;
-}
+export { resolveAppointmentPaymentRequirement };
+export type { AppointmentChargeFields, AppointmentOnlineCharge, AppointmentPaymentRequirement };
 
 /** One segment's resolved charge, as stamped on a `MultiServiceSegment`. */
 export interface SegmentCharge {
@@ -42,76 +34,40 @@ export interface SegmentCharge {
 }
 
 /**
- * Effective payment mode, handling pre-migration rows that only had a deposit.
- *
- * `'card_hold'` is honoured only when set explicitly (design doc 6.3): the
- * legacy `deposit_pence > 0` inference always yields `'deposit'`, so an old row
- * can never resolve to a card hold the venue did not configure.
- */
-export function resolveAppointmentPaymentRequirement(
-  svc: Pick<AppointmentChargeFields, 'payment_requirement' | 'deposit_pence'>,
-): AppointmentPaymentRequirement {
-  const raw = svc.payment_requirement;
-  if (raw === 'deposit' || raw === 'full_payment' || raw === 'none' || raw === 'card_hold') {
-    return raw;
-  }
-  if (svc.deposit_pence != null && svc.deposit_pence > 0) return 'deposit';
-  return 'none';
-}
-
-/**
- * Amount to collect online at booking for this service. `addonsTotalPence` counts only towards a
- * card hold set as a percentage (of the price plus add-ons); a deposit and a fixed fee leave
- * add-ons out, and this function never adds them to a full payment (see
- * {@link multiServiceSegmentCharge}).
+ * Amount to collect online at booking for this service (the web's
+ * `resolveAppointmentServiceOnlineCharge`). `addonsTotalPence` counts only towards a card hold set
+ * as a percentage (of the price plus add-ons); a deposit and a fixed fee leave add-ons out, and this
+ * function never adds them to a full payment (see {@link multiServiceSegmentCharge}).
  */
 export function resolveAppointmentServiceOnlineCharge(
   svc: AppointmentChargeFields,
   addonsTotalPence = 0,
 ): AppointmentOnlineCharge {
-  const req = resolveAppointmentPaymentRequirement(svc);
-  if (req === 'none') return null;
-
-  if (req === 'full_payment') {
-    const price = svc.price_pence ?? 0;
-    return price > 0 ? { amountPence: price, chargeLabel: 'full_payment' } : null;
-  }
-
-  if (req === 'card_hold') {
-    // Zero-fee safety (6.3): a hold with fee 0 would violate the hold table's
-    // CHECK at booking time, so it degrades to no charge at all. A percentage
-    // under 50p is 0 too (PF4).
+  if (resolveAppointmentPaymentRequirement(svc) === 'card_hold') {
+    // The web's card hold rule without its log line: a percentage under the minimum, or a fixed
+    // fee of 0, is no charge at all (a hold with fee 0 would break the hold table's CHECK).
     const holdFee = cardHoldFeeFor(svc, addonsTotalPence);
     return holdFee > 0 ? { amountPence: holdFee, chargeLabel: 'card_hold' } : null;
   }
-
-  const fee = svc.deposit_pence ?? 0;
-
-  return fee > 0 ? { amountPence: fee, chargeLabel: 'deposit' } : null;
+  return resolveServiceCharge(svc);
 }
 
 /**
- * The charge fields to stamp on a `MultiServiceSegment`.
- *
- * Add-on policy, matching the server's
- * `resolveAppointmentServiceOnlineChargeWithAddons`: add-on price rolls into a
- * `full_payment` charge, but a deposit stays at the service+variant amount
- * (add-ons are paid at the venue). A fixed card-hold fee leaves add-ons out too;
- * a card hold set as a percentage is of the price plus add-ons (web plan PF2).
- * Pass the base+variant service, and the add-on total separately.
+ * The charge fields to stamp on a `MultiServiceSegment`: the server's
+ * `resolveAppointmentServiceOnlineChargeWithAddons`. Add-on price rolls into a `full_payment`
+ * charge, but a deposit stays at the service+variant amount (add-ons are paid at the venue). A
+ * fixed card-hold fee leaves add-ons out too; a card hold set as a percentage is of the price plus
+ * add-ons (web plan PF2). Pass the base+variant service, and the add-on total separately.
  */
 export function multiServiceSegmentCharge(
   svc: AppointmentChargeFields,
   addonsTotalPricePence: number,
 ): { chargePence: number | null; chargeLabel: 'deposit' | 'full_payment' | 'card_hold' | null } {
-  const charge = resolveAppointmentServiceOnlineCharge(svc, addonsTotalPricePence);
+  const charge =
+    resolveAppointmentPaymentRequirement(svc) === 'card_hold'
+      ? resolveAppointmentServiceOnlineCharge(svc, addonsTotalPricePence)
+      : resolveAppointmentServiceOnlineChargeWithAddons({ svc, addons_total_price_pence: addonsTotalPricePence });
   if (!charge) return { chargePence: null, chargeLabel: null };
-  if (charge.chargeLabel === 'full_payment') {
-    return {
-      chargePence: charge.amountPence + Math.max(0, addonsTotalPricePence),
-      chargeLabel: 'full_payment',
-    };
-  }
   return { chargePence: charge.amountPence, chargeLabel: charge.chargeLabel };
 }
 

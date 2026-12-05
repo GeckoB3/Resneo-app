@@ -1,0 +1,879 @@
+{
+  "deadline": [
+    {
+      "name": "no start",
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": "2026-12-02T12:00:00.000Z"
+    },
+    {
+      "name": "start in 1h",
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": null
+    },
+    {
+      "name": "start in 2h",
+      "nowMs": 1796126400000,
+      "startMs": 1796133600000,
+      "expected": null
+    },
+    {
+      "name": "start in 2.5h",
+      "nowMs": 1796126400000,
+      "startMs": 1796135400000,
+      "expected": "2026-12-01T12:30:00.000Z"
+    },
+    {
+      "name": "start in 6h",
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": "2026-12-01T16:00:00.000Z"
+    },
+    {
+      "name": "start in 25h",
+      "nowMs": 1796126400000,
+      "startMs": 1796216400000,
+      "expected": "2026-12-02T11:00:00.000Z"
+    },
+    {
+      "name": "start in 26h",
+      "nowMs": 1796126400000,
+      "startMs": 1796220000000,
+      "expected": "2026-12-02T12:00:00.000Z"
+    },
+    {
+      "name": "start in 72h",
+      "nowMs": 1796126400000,
+      "startMs": 1796385600000,
+      "expected": "2026-12-02T12:00:00.000Z"
+    },
+    {
+      "name": "start in -3h",
+      "nowMs": 1796126400000,
+      "startMs": 1796115600000,
+      "expected": null
+    }
+  ],
+  "reachable": [
+    {
+      "email": "a@b.co",
+      "phone": null,
+      "expected": true
+    },
+    {
+      "email": null,
+      "phone": "+447700900123",
+      "expected": true
+    },
+    {
+      "email": "  ",
+      "phone": " ",
+      "expected": false
+    },
+    {
+      "email": null,
+      "phone": null,
+      "expected": false
+    },
+    {
+      "email": "",
+      "phone": "07700 900123",
+      "expected": true
+    }
+  ],
+  "hold": [
+    {
+      "cancelIfUnpaid": true,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-01T16:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-01T16:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": true,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": false,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-01T16:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "a@b.co",
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-01T16:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": "+447700900123",
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Pending",
+        "depositCancelAt": "2026-12-02T12:00:00.000Z"
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": "  ",
+      "phone": " ",
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": null,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796130000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796148000000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    },
+    {
+      "cancelIfUnpaid": null,
+      "email": null,
+      "phone": null,
+      "nowMs": 1796126400000,
+      "startMs": 1796234400000,
+      "expected": {
+        "status": "Booked",
+        "depositCancelAt": null
+      }
+    }
+  ],
+  "format": [
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "short",
+      "expected": "Wed 2 Dec, 12:00"
+    },
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "long",
+      "expected": "Wednesday 2 December at 12:00"
+    },
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "short",
+      "expected": "Wed 2 Dec, 12:00"
+    },
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "long",
+      "expected": "Wednesday 2 December at 12:00"
+    },
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "short",
+      "expected": "Wed 2 Dec, 13:00"
+    },
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "long",
+      "expected": "Wednesday 2 December at 13:00"
+    },
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": null,
+      "style": "short",
+      "expected": "Wed 2 Dec, 12:00"
+    },
+    {
+      "iso": "2026-12-02T12:00:00.000Z",
+      "timeZone": null,
+      "style": "long",
+      "expected": "Wednesday 2 December at 12:00"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "short",
+      "expected": "Wed 15 Jul, 09:05"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "long",
+      "expected": "Wednesday 15 July at 09:05"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "short",
+      "expected": "Wed 15 Jul, 09:05"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "long",
+      "expected": "Wednesday 15 July at 09:05"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "short",
+      "expected": "Wed 15 Jul, 10:05"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "long",
+      "expected": "Wednesday 15 July at 10:05"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": null,
+      "style": "short",
+      "expected": "Wed 15 Jul, 09:05"
+    },
+    {
+      "iso": "2026-07-15T08:05:00.000Z",
+      "timeZone": null,
+      "style": "long",
+      "expected": "Wednesday 15 July at 09:05"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "short",
+      "expected": "Sun 29 Mar, 00:30"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "long",
+      "expected": "Sunday 29 March at 00:30"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "short",
+      "expected": "Sun 29 Mar, 00:30"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "long",
+      "expected": "Sunday 29 March at 00:30"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "short",
+      "expected": "Sun 29 Mar, 01:30"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "long",
+      "expected": "Sunday 29 March at 01:30"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": null,
+      "style": "short",
+      "expected": "Sun 29 Mar, 00:30"
+    },
+    {
+      "iso": "2026-03-29T00:30:00.000Z",
+      "timeZone": null,
+      "style": "long",
+      "expected": "Sunday 29 March at 00:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "short",
+      "expected": "Sun 25 Oct, 01:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": "Europe/London",
+      "style": "long",
+      "expected": "Sunday 25 October at 01:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "short",
+      "expected": "Sun 25 Oct, 01:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": "Europe/Dublin",
+      "style": "long",
+      "expected": "Sunday 25 October at 01:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "short",
+      "expected": "Sun 25 Oct, 02:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": "Europe/Paris",
+      "style": "long",
+      "expected": "Sunday 25 October at 02:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": null,
+      "style": "short",
+      "expected": "Sun 25 Oct, 01:30"
+    },
+    {
+      "iso": "2026-10-25T01:30:00.000Z",
+      "timeZone": null,
+      "style": "long",
+      "expected": "Sunday 25 October at 01:30"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": "Europe/London",
+      "style": "short",
+      "expected": "not a date"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": "Europe/London",
+      "style": "long",
+      "expected": "not a date"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": "Europe/Dublin",
+      "style": "short",
+      "expected": "not a date"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": "Europe/Dublin",
+      "style": "long",
+      "expected": "not a date"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": "Europe/Paris",
+      "style": "short",
+      "expected": "not a date"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": "Europe/Paris",
+      "style": "long",
+      "expected": "not a date"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": null,
+      "style": "short",
+      "expected": "not a date"
+    },
+    {
+      "iso": "not a date",
+      "timeZone": null,
+      "style": "long",
+      "expected": "not a date"
+    }
+  ],
+  "words": [
+    {
+      "word": "deposit",
+      "kept": "The booking is confirmed, with the deposit still due. It stays booked if the deposit is not paid."
+    },
+    {
+      "word": "payment",
+      "kept": "The booking is confirmed, with the payment still due. It stays booked if the payment is not paid."
+    }
+  ],
+  "lines": [
+    {
+      "text": "Wed 2 Dec, 12:00",
+      "label": "Cancel if not paid by Wed 2 Dec, 12:00",
+      "cancelOn": "If it is not paid by Wed 2 Dec, 12:00, the booking is cancelled."
+    },
+    {
+      "text": "Sat 4 Jul, 09:30",
+      "label": "Cancel if not paid by Sat 4 Jul, 09:30",
+      "cancelOn": "If it is not paid by Sat 4 Jul, 09:30, the booking is cancelled."
+    }
+  ]
+}

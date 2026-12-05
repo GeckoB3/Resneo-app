@@ -1,0 +1,477 @@
+{
+  "chain": [
+    {
+      "name": "one service",
+      "firstStart": "09:00",
+      "segments": [
+        {
+          "durationMinutes": 45,
+          "bufferMinutes": 0
+        }
+      ],
+      "expectedStarts": [
+        "09:00"
+      ],
+      "expectedGaps": [
+        0
+      ],
+      "expectedSpan": 45
+    },
+    {
+      "name": "three with buffers",
+      "firstStart": "10:15",
+      "segments": [
+        {
+          "durationMinutes": 30,
+          "bufferMinutes": 10
+        },
+        {
+          "durationMinutes": 60,
+          "bufferMinutes": 5
+        },
+        {
+          "durationMinutes": 15,
+          "bufferMinutes": 15
+        }
+      ],
+      "expectedStarts": [
+        "10:15",
+        "10:55",
+        "12:00"
+      ],
+      "expectedGaps": [
+        10,
+        5,
+        15
+      ],
+      "expectedSpan": 120
+    },
+    {
+      "name": "processing tail then buffer",
+      "firstStart": "13:00",
+      "segments": [
+        {
+          "durationMinutes": 45,
+          "bufferMinutes": 10,
+          "processingTailMinutes": 30
+        },
+        {
+          "durationMinutes": 30,
+          "bufferMinutes": 0
+        }
+      ],
+      "expectedStarts": [
+        "13:00",
+        "14:25"
+      ],
+      "expectedGaps": [
+        40,
+        0
+      ],
+      "expectedSpan": 115
+    },
+    {
+      "name": "empty",
+      "firstStart": "09:00",
+      "segments": [],
+      "expectedStarts": [],
+      "expectedGaps": [],
+      "expectedSpan": 0
+    }
+  ],
+  "gaps": [
+    {
+      "bufferMinutes": 10,
+      "expected": 10
+    },
+    {
+      "bufferMinutes": 10,
+      "processingTailMinutes": 30,
+      "expected": 40
+    },
+    {
+      "bufferMinutes": -5,
+      "processingTailMinutes": -10,
+      "expected": 0
+    },
+    {
+      "bufferMinutes": 0,
+      "processingTailMinutes": 0,
+      "expected": 0
+    }
+  ],
+  "processing": [
+    {
+      "name": "no processing",
+      "service": {
+        "durationMinutes": 60,
+        "blocks": []
+      },
+      "variant": null,
+      "segmentDurationMinutes": 60,
+      "expected": {
+        "processingTimeBlocks": [],
+        "processingTailMinutes": 0
+      }
+    },
+    {
+      "name": "no processing",
+      "service": {
+        "durationMinutes": 60,
+        "blocks": []
+      },
+      "variant": null,
+      "segmentDurationMinutes": 75,
+      "expected": {
+        "processingTimeBlocks": [],
+        "processingTailMinutes": 0
+      }
+    },
+    {
+      "name": "tail after the end",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": null,
+      "segmentDurationMinutes": 45,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ],
+        "processingTailMinutes": 30
+      }
+    },
+    {
+      "name": "tail after the end",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": null,
+      "segmentDurationMinutes": 60,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 60,
+            "duration_minutes": 30
+          }
+        ],
+        "processingTailMinutes": 30
+      }
+    },
+    {
+      "name": "tail after the end",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": null,
+      "segmentDurationMinutes": 30,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 30,
+            "duration_minutes": 30
+          }
+        ],
+        "processingTailMinutes": 30
+      }
+    },
+    {
+      "name": "middle gap",
+      "service": {
+        "durationMinutes": 60,
+        "blocks": [
+          {
+            "start_minute": 20,
+            "duration_minutes": 15
+          }
+        ]
+      },
+      "variant": null,
+      "segmentDurationMinutes": 60,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 20,
+            "duration_minutes": 15
+          }
+        ],
+        "processingTailMinutes": 0
+      }
+    },
+    {
+      "name": "middle gap",
+      "service": {
+        "durationMinutes": 60,
+        "blocks": [
+          {
+            "start_minute": 20,
+            "duration_minutes": 15
+          }
+        ]
+      },
+      "variant": null,
+      "segmentDurationMinutes": 90,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 20,
+            "duration_minutes": 15
+          }
+        ],
+        "processingTailMinutes": 0
+      }
+    },
+    {
+      "name": "middle gap",
+      "service": {
+        "durationMinutes": 60,
+        "blocks": [
+          {
+            "start_minute": 20,
+            "duration_minutes": 15
+          }
+        ]
+      },
+      "variant": null,
+      "segmentDurationMinutes": 40,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 20,
+            "duration_minutes": 15
+          }
+        ],
+        "processingTailMinutes": 0
+      }
+    },
+    {
+      "name": "option with its own pattern",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": {
+        "durationMinutes": 60,
+        "blocks": [
+          {
+            "start_minute": 60,
+            "duration_minutes": 20
+          }
+        ]
+      },
+      "segmentDurationMinutes": 60,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 60,
+            "duration_minutes": 20
+          }
+        ],
+        "processingTailMinutes": 20
+      }
+    },
+    {
+      "name": "option with its own pattern",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": {
+        "durationMinutes": 60,
+        "blocks": [
+          {
+            "start_minute": 60,
+            "duration_minutes": 20
+          }
+        ]
+      },
+      "segmentDurationMinutes": 75,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 75,
+            "duration_minutes": 20
+          }
+        ],
+        "processingTailMinutes": 20
+      }
+    },
+    {
+      "name": "option using the parent's pattern",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": {
+        "durationMinutes": 90,
+        "blocks": null
+      },
+      "segmentDurationMinutes": 90,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 90,
+            "duration_minutes": 30
+          }
+        ],
+        "processingTailMinutes": 30
+      }
+    },
+    {
+      "name": "option using the parent's pattern",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": {
+        "durationMinutes": 90,
+        "blocks": null
+      },
+      "segmentDurationMinutes": 105,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 105,
+            "duration_minutes": 30
+          }
+        ],
+        "processingTailMinutes": 30
+      }
+    },
+    {
+      "name": "option using the parent's pattern",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 45,
+            "duration_minutes": 30
+          }
+        ]
+      },
+      "variant": {
+        "durationMinutes": 90,
+        "blocks": null
+      },
+      "segmentDurationMinutes": 60,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 60,
+            "duration_minutes": 30
+          }
+        ],
+        "processingTailMinutes": 30
+      }
+    },
+    {
+      "name": "option the same length as the parent",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 10,
+            "duration_minutes": 10
+          },
+          {
+            "start_minute": 45,
+            "duration_minutes": 20
+          }
+        ]
+      },
+      "variant": {
+        "durationMinutes": 45,
+        "blocks": []
+      },
+      "segmentDurationMinutes": 45,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 10,
+            "duration_minutes": 10
+          },
+          {
+            "start_minute": 45,
+            "duration_minutes": 20
+          }
+        ],
+        "processingTailMinutes": 20
+      }
+    },
+    {
+      "name": "option the same length as the parent",
+      "service": {
+        "durationMinutes": 45,
+        "blocks": [
+          {
+            "start_minute": 10,
+            "duration_minutes": 10
+          },
+          {
+            "start_minute": 45,
+            "duration_minutes": 20
+          }
+        ]
+      },
+      "variant": {
+        "durationMinutes": 45,
+        "blocks": []
+      },
+      "segmentDurationMinutes": 55,
+      "expected": {
+        "processingTimeBlocks": [
+          {
+            "start_minute": 10,
+            "duration_minutes": 10
+          },
+          {
+            "start_minute": 55,
+            "duration_minutes": 20
+          }
+        ],
+        "processingTailMinutes": 20
+      }
+    }
+  ]
+}
