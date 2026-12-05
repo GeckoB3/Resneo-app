@@ -48,6 +48,14 @@ describe('formatPence', () => {
   it('returns null for null/undefined so callers can hide the row', () => {
     expect(formatPence(null)).toBeNull();
     expect(formatPence(undefined)).toBeNull();
+    expect(formatPence(Number.NaN)).toBeNull();
+  });
+
+  it("prints what the web's formatMoney prints", () => {
+    expect(formatPence(-340, 'GBP')).toBe('-£3.40');
+    expect(formatPence(-0, 'GBP')).toBe('£0.00');
+    expect(formatPence(125000, 'EUR')).toBe('€1,250.00');
+    expect(formatPence(1249.6, 'GBP')).toBe('£12.50');
   });
 });
 

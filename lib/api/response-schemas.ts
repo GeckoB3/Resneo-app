@@ -1,6 +1,6 @@
-// GENERATED from the web's src/lib/api/response-schemas.ts by `npm run copy:response-schemas`
-// in the web repo. Do not edit by hand: change the web file and run the script, which also updates
-// response-schemas.sha256 here, which response-schemas.sync.test.ts checks.
+// GENERATED from the web's src/lib/api/response-schemas.ts by `npm run copy:shared` in the web repo.
+// Do not edit by hand: change the web file and run the script, which also updates response-schemas.sha256
+// here, which response-schemas.sync.test.ts checks.
 // ---- copied from the web below this line ----
 /**
  * Response schemas: what the web's routes answer and the ResNeo app reads (codebase standards plan

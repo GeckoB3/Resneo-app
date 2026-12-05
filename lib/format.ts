@@ -9,6 +9,7 @@
  */
 
 import { getActiveFormatConfig } from '@/lib/i18n';
+import { formatMoneyOrNull } from '@/lib/money/format-money';
 
 /** The two currencies a business can trade in (chosen at sign-up, owner 2026-11-05). */
 export type VenueCurrencyCode = 'GBP' | 'EUR';
@@ -46,24 +47,19 @@ export function currencySymbol(currency?: string | null): string {
 }
 
 /**
- * "£12.50" (or "€12.50") from pence; null/undefined → null so callers can hide the row.
- * `currency`: the business the money belongs to (`GBP`/`EUR`, any case). Without one, the signed-in
- * business's currency, else the locale's.
+ * "£12.50" (or "€12.50") from pence; null/undefined (or a value that is not a number) gives null so
+ * callers can hide the row. `currency`: the business the money belongs to (`GBP`/`EUR`, any case).
+ * Without one, the signed-in business's currency, else the locale's.
+ *
+ * The text itself is the web's {@link formatMoney} (`lib/money/format-money.ts`, copied from the web
+ * by `npm run copy:shared`), so an amount reads the same on the web and in the app: "£1,250.00",
+ * "-£3.40".
  */
 export function formatPence(
   pence: number | null | undefined,
   currency?: string | null,
 ): string | null {
-  if (pence == null) return null;
-  const { formatLocale } = getActiveFormatConfig();
-  const code = resolveCurrency(currency);
-  try {
-    return new Intl.NumberFormat(formatLocale, { style: 'currency', currency: code }).format(
-      pence / 100,
-    );
-  } catch {
-    return `${code === 'EUR' ? '€' : '£'}${(pence / 100).toFixed(2)}`;
-  }
+  return formatMoneyOrNull(pence, resolveCurrency(currency));
 }
 
 /** Like {@link formatPence} but treats 0/negative as "no amount". */
