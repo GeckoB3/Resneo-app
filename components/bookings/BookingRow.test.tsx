@@ -170,3 +170,94 @@ describe('BookingRow deposit pill on a cancelled booking (release checklist, 27 
     expect(screen.queryByText('Deposit due')).toBeNull();
   });
 });
+
+describe("BookingRow money from the server's money_display block (codebase health plan §2.5)", () => {
+  const block = (over: Partial<NonNullable<BookingListRow['money_display']>> = {}) => ({
+    v: 1 as const,
+    currency: 'EUR' as const,
+    word: 'deposit' as const,
+    paid_in_full: false,
+    owes_capture: false,
+    deposit_failed: false,
+    owes_nothing: false,
+    card_state: null,
+    badge: null,
+    ...over,
+  });
+
+  it("shows the server's words in the row's currency, never the raw status in pounds", async () => {
+    await render(
+      <BookingRow
+        booking={bk({
+          id: 's1',
+          deposit_status: 'Paid',
+          deposit_amount_pence: 2000,
+          money_display: block({ badge: { text: '{amount} paid', pence: 2000, tone: 'success' } }),
+        })}
+        isAppointment
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.getByText('€20.00 paid')).toBeTruthy();
+    expect(screen.queryByText(/· Paid/)).toBeNull();
+  });
+
+  it('shows a due badge with its amount as the warning pill', async () => {
+    await render(
+      <BookingRow
+        booking={bk({
+          id: 's2',
+          deposit_status: 'Pending',
+          deposit_amount_pence: 1500,
+          money_display: block({ badge: { text: 'Payment due {amount}', pence: 1500, tone: 'warning' } }),
+        })}
+        isAppointment
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText('Payment due €15.00')).toBeTruthy();
+  });
+
+  it('shows nothing when the server has no badge, whatever the stale columns say', async () => {
+    await render(
+      <BookingRow
+        booking={bk({ id: 's3', status: 'Cancelled', deposit_status: 'Pending', deposit_amount_pence: 1500, money_display: block() })}
+        isAppointment
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.queryByText(/due|Pending/)).toBeNull();
+  });
+
+  it("shows the card pill from the block's card state, and no money badge beside it", async () => {
+    await render(
+      <BookingRow
+        booking={bk({
+          id: 's4',
+          deposit_status: 'Pending',
+          money_display: block({ card_state: 'waiting', badge: { text: 'Deposit failed', pence: null, tone: 'danger' } }),
+        })}
+        isAppointment
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.getByText('Waiting for card')).toBeTruthy();
+    expect(screen.queryByText('Deposit failed')).toBeNull();
+  });
+
+  it('a block whose card state is null means no card hold, even on a Card Held row', async () => {
+    await render(
+      <BookingRow
+        booking={bk({
+          id: 's5',
+          deposit_status: 'Card Held',
+          money_display: block({ badge: { text: 'Card held', pence: null, tone: 'info' } }),
+        })}
+        isAppointment
+        onPress={() => {}}
+      />,
+    );
+    expect(screen.getByText('Card held')).toBeTruthy();
+    expect(screen.queryByText('Protected')).toBeNull();
+  });
+});

@@ -8,19 +8,13 @@ import { Dot } from '@/components/ui/Dot';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Text } from '@/components/ui/Text';
 import { hapticSelect } from '@/lib/haptics';
-import { formatPence } from '@/lib/format';
 import {
   bookingDisplayVisualKey,
   bookingStatusVisualForKey,
 } from '@/lib/booking/booking-status-visual';
-import {
-  depositPillAppliesToStatus,
-  depositPillWord,
-  showAttendanceConfirmedSupplementPill,
-  showDepositFailedPill,
-  showDepositPendingPill,
-} from '@/lib/booking/booking-staff-indicators';
+import { showAttendanceConfirmedSupplementPill } from '@/lib/booking/booking-staff-indicators';
 import { rowCardPill } from '@/lib/booking/card-list';
+import { cardRowFrom, moneyBadgeLabel, rowMoney } from '@/lib/booking/money-display-view';
 import { bookingStatusDisplayLabel } from '@/lib/booking/infer-booking-row-model';
 import type { ComplianceBookingFlag } from '@/lib/queries/useCompliance';
 import { fonts, minTouchTarget, radius, spacing } from '@/theme/index';
@@ -47,10 +41,6 @@ type BookingRowProps = {
 /** Confirmed visual (navy) — reused for the attendance supplement pill. */
 const CONFIRMED_VISUAL = bookingStatusVisualForKey('Confirmed');
 
-/** Deposit values that aren't worth surfacing in a list row. */
-const HIDDEN_DEPOSIT = new Set(['N/A', 'Not Required', 'None', '']);
-/** No deposit is owed on these, whatever the stale deposit columns say. */
-const OFF_BOOKING_STATUSES = new Set(['Cancelled', 'No-Show']);
 
 function formatTime(time: string | null): string {
   if (!time) {
@@ -103,24 +93,14 @@ function BookingRowBase({
     .join(' · ');
   // A card-hold booking says its card state in words (card-on-file plan §6.1) instead of the raw
   // deposit status ("Pending", "Card Held", "Waived" meant nothing about the card).
-  const cardPill = rowCardPill(booking);
-  // A cancelled or no-show booking keeps stale "Pending"/"Failed" deposit columns: no pill says
-  // money is owed on it (release checklist, 27 Nov 2026: "Deposit due" on cancelled rows).
-  const offBooking = OFF_BOOKING_STATUSES.has(booking.status ?? '');
-  const owingStateOnDeadRow =
-    (booking.deposit_status === 'Pending' || booking.deposit_status === 'Failed') && offBooking;
-  const showDeposit =
-    !cardPill &&
-    booking.deposit_status &&
-    !HIDDEN_DEPOSIT.has(booking.deposit_status) &&
-    !owingStateOnDeadRow;
-  // Web parity: show the amount alongside the status on the pill when known
-  // ("£20.00 · Paid"), falling back to the bare status when there's no figure.
-  const depositAmount = formatPence(booking.deposit_amount_pence);
-  const depositText =
-    depositAmount && booking.deposit_status
-      ? `${depositAmount} · ${booking.deposit_status}`
-      : booking.deposit_status;
+  const cardPill = rowCardPill(cardRowFrom(booking));
+  // The money pill: the server's words in the row's currency ("Deposit due £20.00", "Paid in full",
+  // web codebase health plan §2.5), else today's ("£20.00 · Paid", "Deposit due"). Nothing beside a
+  // card pill, and no owed money on a cancelled or no-show booking. A failed collection is red and
+  // louder than "Deposit due": an attempt failed, the money is not merely outstanding.
+  const money = rowMoney(booking);
+  const moneyLabel = cardPill ? null : moneyBadgeLabel(money);
+  const moneyTone = money.badge?.tone ?? null;
   const attendanceConfirmed =
     !!booking.guest_attendance_confirmed_at || !!booking.staff_attendance_confirmed_at;
   const arrived = !!booking.client_arrived_at;
@@ -128,13 +108,6 @@ function BookingRowBase({
   const stripeColor = bookingStatusVisualForKey(bookingDisplayVisualKey(booking)).listStripeColor;
   // Supplement "Confirmed" pill when attendance is confirmed but lifecycle status isn't (web parity).
   const showConfirmedSupplement = showAttendanceConfirmedSupplementPill(booking);
-  const showDepositPending = !cardPill && showDepositPendingPill(booking) && !offBooking;
-  // A failed deposit was invisible in the app: a booking whose payment bounced
-  // looked identical to one with no deposit at all. Red, and louder than
-  // "Deposit due" — the money is not merely outstanding, an attempt failed.
-  const showDepositFailed =
-    !cardPill && showDepositFailedPill(booking) && depositPillAppliesToStatus(booking.status);
-  const depositWord = depositPillWord(booking);
 
   return (
     <PressableScale
@@ -228,25 +201,25 @@ function BookingRowBase({
         </View>
         {cardPill ? (
           <CardStatePill row={booking} />
-        ) : showDepositFailed ? (
+        ) : moneyLabel && moneyTone === 'danger' ? (
           <View
             style={[styles.depositPill, { backgroundColor: colors.dangerSurface }]}
-            accessibilityLabel={`${depositWord} failed`}>
+            accessibilityLabel={moneyLabel}>
             <Text variant="caption" color={colors.danger} style={styles.supplementText}>
-              {`${depositWord} failed`}
+              {moneyLabel}
             </Text>
           </View>
-        ) : showDepositPending ? (
+        ) : moneyLabel && moneyTone === 'warning' ? (
           <View
             style={[styles.depositPill, { backgroundColor: colors.warningSurface }]}
-            accessibilityLabel={`${depositWord} due`}>
+            accessibilityLabel={moneyLabel}>
             <Text variant="caption" color={colors.warning} style={styles.supplementText}>
-              {`${depositWord} due`}
+              {moneyLabel}
             </Text>
           </View>
-        ) : showDeposit ? (
+        ) : moneyLabel ? (
           <Text variant="caption" tone="muted" numberOfLines={1}>
-            {depositText}
+            {moneyLabel}
           </Text>
         ) : null}
       </View>
