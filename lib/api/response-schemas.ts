@@ -194,6 +194,47 @@ export const bookingQuoteSchema = obj({
 const timelineEvent = obj({ id: str, event_type: str, created_at: str });
 const communication = obj({ id: str, message_type: str, channel: str, status: str, created_at: str });
 
+/**
+ * `money_display` (codebase health plan §2.2): the booking's money worked out once on the server.
+ * The row block rides on list, calendar grid and day sheet rows; the full block on the booking GET
+ * and its summary. Absent from older servers, so the block itself is optional; inside it every field
+ * is sent. `text` may hold "{amount}", filled with `pence` in `currency`.
+ */
+const cardStateWord = z.enum(['protected', 'waiting', 'not_needed', 'charged']);
+const moneyText = obj({ text: str, pence: numN });
+const moneyDisplayRowShape = {
+  v: z.literal(1),
+  currency: z.enum(['GBP', 'EUR']),
+  word: z.enum(['deposit', 'payment']).nullable(),
+  paid_in_full: bool,
+  owes_capture: bool,
+  deposit_failed: bool,
+  owes_nothing: bool,
+  card_state: cardStateWord.nullable(),
+  badge: obj({ text: str, pence: numN, tone: z.enum(['warning', 'success', 'info', 'neutral', 'danger']) }).nullable(),
+};
+const moneyDisplayRowSchema = obj(moneyDisplayRowShape);
+const moneyDisplaySchema = obj({
+  ...moneyDisplayRowShape,
+  total_pence: numN,
+  visit_total_pence: numN,
+  paid_pence: num,
+  online_paid_pence: numN,
+  balance_due_pence: numN,
+  header: moneyText,
+  lines: z.array(
+    obj({
+      key: str,
+      kind: z.enum(['service', 'addon', 'visit_line', 'booking_total', 'visit_total', 'paid_online', 'paid_so_far', 'outstanding']),
+      label: str,
+      pence: numN,
+      note: strN,
+      emphasis: bool,
+      indent: bool,
+    }),
+  ),
+});
+
 /** GET /api/venue/bookings/[id]: the app's `BookingDetail`. */
 export const bookingDetailSchema = obj({
   id: str,
@@ -233,6 +274,7 @@ export const bookingDetailSchema = obj({
   cancel_asks_who: bool.optional(),
   /** The question's body when `cancel_asks_who` (card, deposit or both; R1125-F4). */
   cancel_question_message: str.nullable().optional(),
+  money_display: opt(moneyDisplaySchema),
 });
 
 /** One row of GET /api/venue/bookings/list: the app's `BookingListRow`. */
@@ -253,9 +295,11 @@ const bookingListRow = obj({
   booking_addon_labels: z.array(str).optional(),
   visit_service_names: z.array(str).optional(),
   // A word, not an object: protected, waiting, not_needed or charged (BookingCardState); null otherwise.
-  card_state: opt(z.enum(['protected', 'waiting', 'not_needed', 'charged'])),
+  card_state: opt(cardStateWord),
   // "payment" when the money asked for is the whole price, else "deposit"; null with no deposit.
+  // Kept for older app builds; `money_display.word` says the same.
   deposit_word: opt(z.enum(['payment', 'deposit'])),
+  money_display: opt(moneyDisplayRowSchema),
 });
 
 /** A range longer than its `limit` says so (PERF-2): `truncated` with the rows it was allowed. */
@@ -263,6 +307,19 @@ export const bookingsListSchema = obj({
   bookings: z.array(bookingListRow),
   truncated: bool.optional(),
   max_rows: num.optional(),
+});
+
+/** GET /api/venue/calendar-grid: each calendar's days and bookings, each with its card state and money. */
+export const calendarGridSchema = obj({
+  calendars: z.array(
+    obj({
+      dates: z.array(
+        obj({
+          bookings: z.array(obj({ id: str, card_state: opt(cardStateWord), money_display: opt(moneyDisplayRowSchema) })),
+        }),
+      ),
+    }),
+  ),
 });
 
 /** POST /api/venue/bookings/[id]/charge: cash or external (`success`), or a card attempt (the intent). */
@@ -992,6 +1049,7 @@ export const RESPONSE_CONTRACTS: readonly ResponseContract[] = [
   contract('PATCH', '/api/venue/classes', classPatchSchema),
   contract('PUT', '/api/venue/calendar-amended-hours', amendedHoursWriteSchema),
   contract('GET', '/api/venue/bookings/[id]/summary', bookingDetailSchema),
+  contract('GET', '/api/venue/calendar-grid', calendarGridSchema),
   contract('POST', '/api/venue/bookings/[id]/message', bookingMessageSchema, z.union([bookingMessageSchema, apiErrorSchema])),
   contract('GET', '/api/venue/bookings/[id]/compliance', bookingComplianceSchema),
   contract('POST', '/api/account/password', passwordSetSchema),
