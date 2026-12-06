@@ -16,6 +16,7 @@ import {
 import { GroupVisitCards } from '@/components/bookings/GroupVisitCards';
 import { MessageGuestSection } from '@/components/bookings/MessageGuestSection';
 import { TreatmentRecordCard } from '@/components/bookings/TreatmentRecordCard';
+import { TreatmentRecordsOfferCard } from '@/components/treatment-records/TreatmentRecordsOfferCard';
 import {
   ModifyBookingSheet,
   type ModifyBookingTarget,
@@ -322,7 +323,7 @@ export function BookingDetailContent({
     rowDurationMinutes, guestHistory, diaryLocked, visitPartHidden, canChange, canReschedule,
     durationMinutes, practitionerName, serviceName, staffLocation, isClassBooking, isEventBooking,
     isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
-    treatmentRecordsShown, visitEdit, canCancelBooking, timelineEvents, guestEmail, guestPhone,
+    treatmentRecordsShown, treatmentRecordsOffer, visitEdit, canCancelBooking, timelineEvents, guestEmail, guestPhone,
     cardHoldState, money, paidInFull, depositLabel, cardGuestId, isCancelled, showRefundBanner,
     showCashToSettle, hasNotes, cancelNeedsChoice, next, showActionsCard,
   } = view;
@@ -751,6 +752,8 @@ export function BookingDetailContent({
           linked={Boolean(linked)}
           onNavigate={onOpenedRecord}
         />
+      ) : treatmentRecordsOffer ? (
+        <TreatmentRecordsOfferCard offer={treatmentRecordsOffer} />
       ) : null}
 
       {/* Payments & confirmation — deposit state, actions, resend (web parity) */}

@@ -274,6 +274,16 @@ export function bookingDetailViewModel({
     Boolean(treatmentGuestId) &&
     !!(booking.appointment_service_id || booking.service_item_id) &&
     (linked ? policy.linked : treatmentRecordsHere);
+  // Switched off at our own venue (web plan Appendix G): the card shows marked Off, offering an
+  // admin the switch or a team member a note to ask one. Never on a linked venue's booking.
+  const treatmentRecordsOffer =
+    !linked &&
+    !treatmentRecordsHere &&
+    Boolean(treatmentGuestId) &&
+    !!(booking.appointment_service_id || booking.service_item_id) &&
+    (venue?.treatment_records_offer === 'switch_on' || venue?.treatment_records_offer === 'ask_admin')
+      ? venue.treatment_records_offer
+      : null;
 
   /**
    * What a visit hands the editing sheets, or null for an ordinary booking.
@@ -597,7 +607,7 @@ export function bookingDetailViewModel({
     canChange, canReschedule, actions, durationMinutes, practitionerName, dateLabel,
     timeRangeLabel, serviceName, staffLocation, statusVisual, isClassBooking, isEventBooking,
     isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
-    treatmentRecordsShown, visitEdit, primaryAction, revertAction, revertIsInstant,
+    treatmentRecordsShown, treatmentRecordsOffer, visitEdit, primaryAction, revertAction, revertIsInstant,
     destructiveActions, canCancelBooking, timelineEvents, guestEmail, guestPhone,
     showHiddenContact, canResend, hasDeposit, cardHoldState, money, paidInFull, depositLabel,
     cardGuestId, canAddCard, cardHoldHasActions, canTakePayment, paymentStateLabel, hasPendingCard,

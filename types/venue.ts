@@ -251,4 +251,10 @@ export interface VenueBootstrap {
    * an older deploy, which reads as no.
    */
   treatment_records_access?: boolean;
+  /**
+   * While treatment records are switched off (web plan Appendix G): `switch_on` for an admin, who
+   * can switch them on from the booking or client, and `ask_admin` for a team member with a
+   * calendar. Null or absent shows nothing (feature on, Front desk, hidden, or an older deploy).
+   */
+  treatment_records_offer?: 'switch_on' | 'ask_admin' | null;
 }

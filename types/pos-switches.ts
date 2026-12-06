@@ -222,6 +222,9 @@ export interface VenueFeatureOffers {
   pos_door: boolean;
 }
 
-/** Server-side dismissals kept on the staff row (`staff.dismissed_prompt_keys`). */
-export const DISMISSIBLE_PROMPT_KEYS = ['pos_offer', 'pos_setup'] as const;
+/**
+ * Server-side dismissals kept on the staff row (`staff.dismissed_prompt_keys`). `treatment_records_offer`
+ * is the Treatment records card shown switched off (web treatment-records-plan Appendix G).
+ */
+export const DISMISSIBLE_PROMPT_KEYS = ['pos_offer', 'pos_setup', 'treatment_records_offer'] as const;
 export type DismissiblePromptKey = (typeof DISMISSIBLE_PROMPT_KEYS)[number];

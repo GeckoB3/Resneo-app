@@ -23,6 +23,7 @@ import { ClientErasureRequestStrip } from '@/components/clients/ClientErasureReq
 import { GuestEditSheet, type GuestEditTarget } from '@/components/clients/GuestEditSheet';
 import { GuestTagEditor } from '@/components/clients/GuestTagEditor';
 import { TreatmentRecordsSection } from '@/components/clients/TreatmentRecordsSection';
+import { TreatmentRecordsOfferCard } from '@/components/treatment-records/TreatmentRecordsOfferCard';
 import { AcrossTheCollectiveCard, SharedClientLine } from '@/components/clients/SharedClientSection';
 import { ClientAlertsStrip } from '@/components/treatment-records/ClientAlertsStrip';
 import { HouseholdSection } from '@/components/clients/HouseholdSection';
@@ -270,6 +271,11 @@ export function ClientDetailView({ guestId, embedded = false, onLeave, onOpenCli
   // Treatment records (web plan §9): the feature on and this person reaching records here.
   const treatmentRecordsEnabled =
     featureFlags?.resolved?.treatment_records_enabled === true && venue?.treatment_records_access === true;
+  // Switched off (web plan Appendix G): the section shows marked Off, with the switch for an admin.
+  const treatmentRecordsOffer =
+    !treatmentRecordsEnabled && (venue?.treatment_records_offer === 'switch_on' || venue?.treatment_records_offer === 'ask_admin')
+      ? venue.treatment_records_offer
+      : null;
 
   const updateGuest = useUpdateGuest(guestId ?? '');
   const sendMessage = useSendGuestMessage(guestId ?? '');
@@ -744,7 +750,11 @@ export function ClientDetailView({ guestId, embedded = false, onLeave, onOpenCli
       {complianceEnabled ? <ComplianceSection guestId={guestId} /> : null}
 
       {/* Treatment records (web plan §9): the list, Add record and Print all records. */}
-      {treatmentRecordsEnabled ? <TreatmentRecordsSection guestId={guestId} /> : null}
+      {treatmentRecordsEnabled ? (
+        <TreatmentRecordsSection guestId={guestId} />
+      ) : treatmentRecordsOffer ? (
+        <TreatmentRecordsOfferCard offer={treatmentRecordsOffer} />
+      ) : null}
 
       {/* Message history — default-opens when there is history (web parity) */}
       <CommunicationsSection communications={communications} contactsHidden={contactHidden} collapsible />

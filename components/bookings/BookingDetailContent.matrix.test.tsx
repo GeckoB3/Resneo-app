@@ -127,6 +127,12 @@ jest.mock('@/components/bookings/TreatmentRecordCard', () => {
     ),
   };
 });
+jest.mock('@/components/treatment-records/TreatmentRecordsOfferCard', () => {
+  const { Text: RNText } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    TreatmentRecordsOfferCard: (p: { offer: string }) => <RNText>{`TreatmentRecordsOfferCard ${p.offer}`}</RNText>,
+  };
+});
 jest.mock('@/components/bookings/BookingPaymentHistory', () => ({ BookingPaymentHistory: () => null }));
 jest.mock('@/components/bookings/ComplianceCard', () => {
   const { Text: RNText } = require('react-native');
@@ -371,6 +377,17 @@ describe('booking detail matrix: money states', () => {
     mockFeatureFlags = { resolved: { compliance_records_enabled: true, treatment_records_enabled: true } };
     mockVenue = { ...mockVenue, treatment_records_access: true };
     expect(await shot(makeBooking())).toMatchSnapshot();
+  });
+  it('treatment records off: the card offers the switch at our own venue only (web plan Appendix G)', async () => {
+    mockFeatureFlags = { resolved: { treatment_records_enabled: false } };
+    mockVenue = { ...mockVenue, treatment_records_offer: 'switch_on' };
+    expect(await shot(makeBooking())).toContain('TreatmentRecordsOfferCard switch_on');
+  });
+  it('treatment records off: no offer on a linked venue’s booking', async () => {
+    mockFeatureFlags = { resolved: { treatment_records_enabled: false } };
+    mockVenue = { ...mockVenue, treatment_records_offer: 'switch_on' };
+    const linkedShot = await shot(makeBooking({ calendar_id: 'cal_theirs' }), { linked: LINKS.full });
+    expect(linkedShot.some((line) => line.includes('TreatmentRecordsOfferCard'))).toBe(false);
   });
   it('Checkout business with money owed', async () => {
     mockVenue = { ...mockVenue, feature_flags: { resolved: { pos_enabled: true } } };

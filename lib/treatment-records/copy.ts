@@ -24,6 +24,13 @@ export const TR_COPY = {
   switchOffMessage: 'Your team won’t see or add treatment records. Nothing is deleted: switch them back on at any time to see every record again.',
   switchOffButton: 'Switch off',
   sectionTitle: 'Treatment records',
+  // The card while the feature is switched off (web plan Appendix G).
+  offerHint: 'Off',
+  offerIntro: 'Keep a record of each treatment, such as a colour formula, the products and batch numbers you used, and before and after photos.',
+  offerAdmin: 'Treatment records are switched off for your business. Switch them on here, or later in More, Booking settings.',
+  offerStaff: 'Treatment records are switched off for your business. Ask an admin to switch them on in Booking settings.',
+  offerSwitchOn: 'Switch on treatment records',
+  offerHide: 'Don’t show this again',
   summaryNone: 'No record for this visit yet',
   summaryOne: (name: string, date: string, time: string) => `Record by ${name}, ${date} at ${time}`,
   summaryEdited: (name: string, editor: string) => `Record by ${name}, edited by ${editor}`,

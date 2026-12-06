@@ -23,7 +23,10 @@ const mockRouter = { push: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
-jest.mock('@/providers/VenueProvider', () => ({ useVenueContext: () => ({ venue: { timezone: 'Europe/London' } }) }));
+const mockRefetch = jest.fn();
+jest.mock('@/providers/VenueProvider', () => ({ useVenueContext: () => ({ venue: { timezone: 'Europe/London' }, refetch: mockRefetch }) }));
+const mockDismiss = jest.fn();
+jest.mock('@/lib/pos/switches/api', () => ({ postDismissPrompt: (...args: unknown[]) => mockDismiss(...args) }));
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'tok' }));
 
 let mockList: { data: { records: TreatmentRecordSummary[]; linked: boolean } | null | undefined; isLoading?: boolean; isError?: boolean };
@@ -45,6 +48,7 @@ jest.mock('@/lib/queries/useTreatmentRecords', () => ({
 import { TreatmentRecordCard } from '@/components/bookings/TreatmentRecordCard';
 import { TreatmentRecordsSection } from '@/components/clients/TreatmentRecordsSection';
 import { ClientAlertsStrip } from '@/components/treatment-records/ClientAlertsStrip';
+import { TreatmentRecordsOfferCard } from '@/components/treatment-records/TreatmentRecordsOfferCard';
 import { TreatmentRecordsSwitchCard } from '@/components/treatment-records/TreatmentRecordsSwitchCard';
 import { ApiError } from '@/lib/api/client';
 import { FULL_VIEWER_ACCESS, type ViewerAccess } from '@/lib/roles/roles';
@@ -310,5 +314,57 @@ describe('TreatmentRecordsSwitchCard', () => {
       fireEvent.press(screen.getByText('Switch off'));
     });
     expect(mockSwitch).toHaveBeenCalledWith(false, expect.anything());
+  });
+});
+
+describe('TreatmentRecordsOfferCard (web plan Appendix G)', () => {
+  beforeEach(() => {
+    mockSwitch.mockReset();
+    mockRefetch.mockReset();
+    mockDismiss.mockReset();
+  });
+
+  it('offers an admin the switch, through the same sheet and tick as Booking settings', async () => {
+    mockSwitch.mockImplementation((_on: boolean, opts: { onSuccess: () => void }) => opts.onSuccess());
+    await render(<TreatmentRecordsOfferCard offer="switch_on" />);
+    expect(screen.getByText('Off')).toBeTruthy();
+    await expand();
+    expect(screen.getByText(/colour formula/)).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('Switch on treatment records'));
+    });
+    expect(screen.getByText('Switch on treatment records?')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Switch on'));
+    });
+    expect(mockSwitch).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.press(screen.getByText('I understand that my business is responsible for the health information it keeps in ResNeo.'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText('Switch on'));
+    });
+    expect(mockSwitch).toHaveBeenCalledWith(true, expect.anything());
+    expect(mockRefetch).toHaveBeenCalled();
+  });
+
+  it('tells a team member to ask an admin, with no switch', async () => {
+    await render(<TreatmentRecordsOfferCard offer="ask_admin" />);
+    await expand();
+    expect(screen.getByText(/Ask an admin to switch them on/)).toBeTruthy();
+    expect(screen.queryByText('Switch on treatment records')).toBeNull();
+  });
+
+  it('hides for this person with Don’t show this again', async () => {
+    mockDismiss.mockResolvedValue({ ok: true });
+    await render(<TreatmentRecordsOfferCard offer="ask_admin" />);
+    await expand();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Don’t show this again'));
+    });
+    expect(mockDismiss).toHaveBeenCalledWith('tok', 'treatment_records_offer');
+    expect(screen.queryByText('Treatment records')).toBeNull();
+    expect(mockRefetch).toHaveBeenCalled();
   });
 });
