@@ -15,6 +15,14 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
+## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-06: treatment records shown when switched off
+
+Published by the owner after the web merge of 2026-12-06 (`71a6eae6`, PR #272; production migration `20270501136300` applied first): update group `b7e3e1d8-c9bd-4a9d-93ce-3a7925aaf958` (iOS `01a24c15-e18b-79bf-bd88-339b7f9a3c31`, Android `01a24c15-e18b-7728-9665-b502725d4fd8`), runtime 1.3.1, from `fda0009`. JS only. Sentry source maps uploaded with `npm run sentry:upload-ota`. App CI green on `fda0009` (run 47663414463).
+
+- **Treatment records, switched off:** booking detail and the client screen show a Treatment records card marked Off instead of nothing. Admins get **Switch on treatment records**, which opens the same sheet and tick box as Booking settings; team members with their own calendar are told to ask an admin. Front desk never sees it, and neither does a linked business's booking. **Don't show this again** hides it for that person on every device. Needs the web's `treatment_records_offer` (live in #272); an older server shows nothing.
+
+---
+
 ## OTA on iOS 1.3.0 / Android 1.3.0, 2026-11-02 (second): cancelled bookings show as cancelled for clients
 
 Published by the owner after the web merge of 2026-11-02 (`32cd03cc`, PR #246): iOS group `8ddee463-2604-4b81-ad40-414014e43eb1` and Android group `6467d301-4b26-4d8d-9cc4-0937bc80fe2a`, from `7a30435` (the code is `bed7c6f`). JS only. Checks in the second 2026-11-02 run in `Docs/GO_LIVE_CHECK.md`.
