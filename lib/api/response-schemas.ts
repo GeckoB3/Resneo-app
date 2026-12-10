@@ -272,7 +272,9 @@ export const bookingDetailSchema = obj({
   amount_paid_pence: opt(num),
   balance_due_pence: opt(num),
   payment_state: opt(str),
-  visit_payment: opt(obj({ booking_ids: z.array(str), total_pence: num, balance_due_pence: num })),
+  // Both null when any service of the visit has no price the server can work out (§5.7); the app
+  // reads them as `number | null` (Sentry, 9 Dec 2026).
+  visit_payment: opt(obj({ booking_ids: z.array(str), total_pence: numN, balance_due_pence: numN })),
   visit_pay_link: opt(obj({ checkout_id: str })),
   viewer_link: opt(obj({ venue_id: str, act: str, pii: bool })),
   payments: z.array(obj({})).optional(),
@@ -363,6 +365,27 @@ export const noShowChargeResultSchema = obj({
   charges: z.array(obj({ key: str, kind: str })),
   skipped: z.array(obj({ booking_id: str, refusal: str, message: str })).optional(),
 });
+
+/**
+ * The same POST with an `action` answers its own shape. Each names the one field the route always
+ * sends for that action, so the union below cannot pass an answer that fits none of them. The app
+ * reported the waive and payment-link answers as broken (Sentry, 7 Dec 2026) when only the charge
+ * shape was listed.
+ */
+/** `{ action: 'release' }` (waive the fee). The app falls back to `[]`. */
+export const noShowReleaseResultSchema = obj({ released_booking_ids: z.array(str) });
+/** `{ action: 'refund' }`. */
+export const noShowRefundResultSchema = obj({ refunded_pence: num });
+/** `{ action: 'payment_link' }`. The app falls back for `message` and the link's `url`. */
+export const noShowPayLinkResultSchema = obj({ payment_link: obj({ url: opt(str) }), message: opt(str) });
+
+/** Every 200 answer of POST charge-no-show, whichever action was asked. */
+export const noShowPostResultSchema = z.union([
+  noShowChargeResultSchema,
+  noShowReleaseResultSchema,
+  noShowRefundResultSchema,
+  noShowPayLinkResultSchema,
+]);
 
 // ---------------------------------------------------------------------------------------------
 // Venue, services and calendars
@@ -1012,7 +1035,7 @@ export const RESPONSE_CONTRACTS: readonly ResponseContract[] = [
   contract(
     'POST',
     '/api/venue/visits/[groupBookingId]/charge-no-show',
-    noShowChargeResultSchema,
+    noShowPostResultSchema,
     z.union([noShowChargeResultSchema, apiErrorSchema]),
   ),
   contract('GET', '/api/venue/classes', classesSchema),
