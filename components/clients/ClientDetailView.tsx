@@ -24,7 +24,12 @@ import { GuestEditSheet, type GuestEditTarget } from '@/components/clients/Guest
 import { GuestTagEditor } from '@/components/clients/GuestTagEditor';
 import { TreatmentRecordsSection } from '@/components/clients/TreatmentRecordsSection';
 import { TreatmentRecordsOfferCard } from '@/components/treatment-records/TreatmentRecordsOfferCard';
-import { AcrossTheCollectiveCard, SharedClientLine } from '@/components/clients/SharedClientSection';
+import {
+  AcrossTheCollectiveCard,
+  nextVisitAcross,
+  SharedClientLine,
+  SharedUpcomingCard,
+} from '@/components/clients/SharedClientSection';
 import { ClientAlertsStrip } from '@/components/treatment-records/ClientAlertsStrip';
 import { HouseholdSection } from '@/components/clients/HouseholdSection';
 import { MarketingPreferencesCard } from '@/components/clients/MarketingPreferencesCard';
@@ -57,7 +62,6 @@ import { calendarDateInTimeZone } from '@/lib/dates/venue-dates';
 import {
   bookingsOnFileLabel,
   formatCalendarDayShort,
-  formatNextBookingSummary,
   formatRelativeVisitDate,
   visitCountLabel,
 } from '@/lib/guests/contact-formatting';
@@ -66,6 +70,7 @@ import { marketingSummaryHint } from '@/lib/guests/marketing-permission';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useContactLinks } from '@/lib/phone/contact-links';
 import { formatPhoneForDisplay } from '@/lib/phone/e164';
+import { useSharedGuest } from '@/lib/queries/useClientSharing';
 import { useGuestDetail } from '@/lib/queries/useGuestDetail';
 import { useGuestTimeline, useSendGuestMessage, useUpdateGuest } from '@/lib/queries/useGuestMutations';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
@@ -224,9 +229,11 @@ function HistoryRow({
  */
 const NEXT_VISIT_STATUSES: string[] = ['Pending', 'Booked', 'Confirmed', 'Seated'];
 
-function statTiles(stats: GuestDetailStats): { label: string; value: string }[] {
+function statTiles(stats: GuestDetailStats, shared = false): { label: string; value: string }[] {
   return [
-    { label: 'Bookings', value: String(stats.total_bookings) },
+    // A client shared with the collective: this business's own bookings (web collective visits
+    // plan V3).
+    { label: shared ? 'Bookings here' : 'Bookings', value: String(stats.total_bookings) },
     { label: 'No-shows', value: String(stats.no_shows) },
     { label: 'Cancelled', value: String(stats.cancellations) },
     {
@@ -342,9 +349,13 @@ export function ClientDetailView({ guestId, embedded = false, onLeave, onOpenCli
     router.push({ pathname: '/booking/new', params: { guestId } } as never);
   }, [guestId, router]);
 
+  // Shared clients: the person's upcoming visits at the other businesses (web plan §4.1, V3).
+  const shared = useSharedGuest(guestId ?? null);
+  const isSharedClient = (shared.data?.alsoAt.length ?? 0) > 0;
+
   const tiles = useMemo(
-    () => (detailQuery.data ? statTiles(detailQuery.data.stats) : []),
-    [detailQuery.data],
+    () => (detailQuery.data ? statTiles(detailQuery.data.stats, isSharedClient) : []),
+    [detailQuery.data, isSharedClient],
   );
 
   if (!guestId) {
@@ -400,7 +411,8 @@ export function ClientDetailView({ guestId, embedded = false, onLeave, onOpenCli
   // Profile header figures — web ContactDetailPanel (~250-270): the visit-count
   // pill beside the name and the bookings-on-file line under it.
   const visitPill = visitCountLabel(guest.visit_count);
-  const bookingsOnFile = bookingsOnFileLabel(stats.total_bookings, terminology.booking);
+  const bookingsOnFileText = bookingsOnFileLabel(stats.total_bookings, terminology.booking);
+  const bookingsOnFile = isSharedClient ? bookingsOnFileText.replace(/ on file$/, ' here') : bookingsOnFileText;
 
   // Last / Next visit tiles (web ~505-535). The next visit is the soonest
   // still-live booking in the history the route returned. The last visit is the
@@ -416,9 +428,11 @@ export function ClientDetailView({ guestId, embedded = false, onLeave, onOpenCli
   const nextVisit = historySections.upcoming.find((row) =>
     NEXT_VISIT_STATUSES.includes(row.status),
   );
-  const nextVisitLabel = nextVisit
-    ? formatNextBookingSummary(nextVisit.booking_date, nextVisit.booking_time, todayCalendar)
-    : null;
+  const nextVisitLabel = nextVisitAcross(
+    { date: nextVisit?.booking_date ?? null, time: nextVisit?.booking_time ?? null },
+    shared.data?.upcoming,
+    todayCalendar,
+  );
 
   const openEdit = () =>
     setEditTarget({
@@ -678,6 +692,9 @@ export function ClientDetailView({ guestId, embedded = false, onLeave, onOpenCli
           />
         ) : null}
       </CollapsibleCard>
+
+      {/* Upcoming at other businesses (web collective visits plan §4.1): opens where the link allows. */}
+      <SharedUpcomingCard guestId={guestId} today={todayCalendar} onOpen={(u) => setBookingDetailId(u.bookingId)} />
 
       {/* Across the collective (web 2026-11-15): the other venues' visits, read live. */}
       <AcrossTheCollectiveCard guestId={guestId} />

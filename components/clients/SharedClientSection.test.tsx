@@ -33,7 +33,16 @@ jest.mock('@/lib/api/client', () => ({
 }));
 
 import { clientSharingCopy } from '@/lib/collective-area/client-sharing-copy';
-import { AcrossTheCollectiveCard, SharedClientLine, sharedClientLine } from './SharedClientSection';
+import { formatNextBookingSummary } from '@/lib/guests/contact-formatting';
+import {
+  AcrossTheCollectiveCard,
+  importedHistoryText,
+  nextVisitAcross,
+  SharedClientLine,
+  sharedClientLine,
+  SharedUpcomingCard,
+  upcomingDetail,
+} from './SharedClientSection';
 
 async function renderBoth() {
   const client = new QueryClient({
@@ -121,5 +130,81 @@ describe('a shared client on the app', () => {
         canSeparate: false,
       }),
     ).toBe('Also a client of Light 16');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Collective visits plan (web Docs/collective-visits-and-upcoming-plan.md §3.5, §4.1)
+// ---------------------------------------------------------------------------------------------
+
+const mockSteph = {
+  bookingId: 'b-feb',
+  groupBookingId: null,
+  venueId: 'steph',
+  venueName: 'Beauty By Steph',
+  date: '2027-02-17',
+  time: '16:00',
+  endTime: '17:00',
+  services: ['Gel Polish - Pedicure'],
+  calendarName: 'Steph',
+  status: 'Booked',
+  cardState: 'waiting' as const,
+  canOpen: true,
+  linkAct: 'create_edit_cancel' as const,
+};
+
+async function renderUpcoming(onOpen: jest.Mock) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await act(async () => {
+    render(
+      <QueryClientProvider client={client}>
+        <SharedUpcomingCard guestId="g1" today="2026-12-10" onOpen={onOpen} />
+      </QueryClientProvider>,
+    );
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+describe('upcoming at other businesses, and imported history', () => {
+  it('lists the visit with its business, who with and card state, and opens it', async () => {
+    mockShared = { ...mockShared, upcoming: [mockSteph], upcomingMore: 2 };
+    const onOpen = jest.fn();
+    await renderUpcoming(onOpen);
+    expect(screen.getByText(clientSharingCopy('cs.contact.upcoming'))).toBeTruthy();
+    expect(screen.getByText('Beauty By Steph · with Steph · Waiting for card')).toBeTruthy();
+    expect(screen.getByText('And 2 more at other businesses')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByText(/Gel Polish - Pedicure/));
+    });
+    expect(onOpen).toHaveBeenCalledWith(mockSteph);
+  });
+
+  it('draws nothing from an older server', async () => {
+    await renderUpcoming(jest.fn());
+    expect(screen.queryByTestId('shared-upcoming')).toBeNull();
+  });
+
+  it('adds imported history once to Across the collective', async () => {
+    mockShared = { ...mockShared, importedHistory: { visits: 2, sources: 1 } };
+    await renderBoth();
+    await act(async () => {
+      fireEvent.press(screen.getByText(clientSharingCopy('cs.contact.across')));
+    });
+    expect(screen.getByTestId('shared-imported-history')).toHaveTextContent('Before ResNeo: 2 visits, imported');
+    expect(importedHistoryText({ visits: 5, sources: 2 })).toBe('Before ResNeo: 5 visits, from 2 imported lists');
+  });
+
+  it('reads Next visit across the collective, naming the business', () => {
+    const when = formatNextBookingSummary('2027-02-17', '16:00', '2026-12-10');
+    expect(nextVisitAcross({ date: '2027-03-01', time: '10:00:00' }, [mockSteph], '2026-12-10')).toBe(
+      `${when} at Beauty By Steph`,
+    );
+    expect(nextVisitAcross({ date: '2027-02-01', time: '09:00:00' }, [mockSteph], '2026-12-10')).toBe(
+      formatNextBookingSummary('2027-02-01', '09:00:00', '2026-12-10'),
+    );
+    expect(nextVisitAcross({ date: null, time: null }, undefined, '2026-12-10')).toBeNull();
+    expect(upcomingDetail({ ...mockSteph, calendarName: null, cardState: null })).toBe('Beauty By Steph');
   });
 });

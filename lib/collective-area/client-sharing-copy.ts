@@ -108,6 +108,20 @@ export const CLIENT_SHARING_COPY = {
   'cs.contact.acrossServices': 'Had: {services}',
   'cs.contact.acrossNoShows': '{count} no-shows',
   'cs.contact.acrossNoShowOne': '1 no-show',
+  // Imported history, counted once however many businesses imported the same list (collective
+  // visits plan §3.5), and the person's upcoming visits at the other businesses (§4).
+  'cs.contact.importedVisits': 'Before ResNeo: {count} visits, imported',
+  'cs.contact.importedVisitOne': 'Before ResNeo: 1 visit, imported',
+  'cs.contact.importedVisitsFrom': 'Before ResNeo: {count} visits, from {sources} imported lists',
+  'cs.contact.upcoming': 'Upcoming at other businesses',
+  'cs.contact.upcomingWith': 'with {name}',
+  'cs.contact.upcomingMore': 'And {count} more at other businesses',
+  'cs.contact.upcomingMoreOne': 'And 1 more at another business',
+  'cs.contact.nextAt': '{when} at {venue}',
+  'cs.contact.cardWaiting': 'Waiting for card',
+  'cs.contact.cardProtected': 'Protected',
+  'cs.contact.cardNotNeeded': 'Card not needed',
+  'cs.contact.cardCharged': 'Fee charged',
   'cs.contact.alertFrom': 'Added at {venue}',
   'cs.contact.different': 'Unlink',
   'cs.contact.differentHelp':

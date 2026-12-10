@@ -1121,3 +1121,46 @@ export function checkResponse(method: string, pathOrUrl: string, status: number,
   const issues = parsed.error.issues.map((i) => `${i.path.length ? i.path.map(String).join('.') : '(body)'}: ${i.message}`);
   return { contract: found, issues };
 }
+
+/**
+ * GET /api/venue/guests/[guestId]/shared: a shared client's other businesses, their figures, the
+ * person's upcoming bookings there and their imported history counted once
+ * (Docs/collective-visits-and-upcoming-plan.md §3.5, §4). `upcoming`, `upcomingMore` and
+ * `importedHistory` are new on 10 Dec 2026, so the app reads them with a fallback.
+ */
+export const sharedGuestSchema = obj({
+  alsoAt: z.array(obj({ venueId: str, name: str })),
+  across: z.array(
+    obj({
+      venueId: str,
+      name: str,
+      visits: num,
+      lastVisit: strN,
+      noShows: num,
+      services: z.array(str),
+    }),
+  ),
+  sharedUntil: obj({ collectiveName: str, date: str }).nullable(),
+  canSeparate: bool,
+  upcoming: z
+    .array(
+      obj({
+        bookingId: str,
+        groupBookingId: strN,
+        venueId: str,
+        venueName: str,
+        date: str,
+        time: strN,
+        endTime: strN,
+        services: z.array(str),
+        calendarName: strN,
+        status: str,
+        cardState: z.enum(['protected', 'waiting', 'not_needed', 'charged']).nullable(),
+        canOpen: bool,
+        linkAct: z.enum(['none', 'edit_existing', 'create_edit_cancel']).nullable().optional(),
+      }),
+    )
+    .optional(),
+  upcomingMore: num.optional(),
+  importedHistory: opt(obj({ visits: num, sources: num })),
+});

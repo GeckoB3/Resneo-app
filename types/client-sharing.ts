@@ -148,6 +148,39 @@ export interface SharedGuestResponse {
   sharedUntil: { collectiveName: string; date: string } | null;
   /** Owners and admins may separate this record from the others. */
   canSeparate: boolean;
+  /**
+   * The person's upcoming visits at the other businesses, soonest first (web collective visits
+   * plan §4). Absent from an older server.
+   */
+  upcoming?: SharedUpcomingBooking[];
+  /** Further visits not listed ("And 3 more at other businesses"). */
+  upcomingMore?: number;
+  /**
+   * Visits brought in by imports, each imported list once (plan §3.5): "Before ResNeo: 2 visits,
+   * imported". `across[].visits` counts only visits that happened at that business in ResNeo.
+   */
+  importedHistory?: { visits: number; sources: number } | null;
+}
+
+/** One upcoming visit at another business sharing the client (web plan §4.1). */
+export interface SharedUpcomingBooking {
+  /** The visit's first booking, the one to open. */
+  bookingId: string;
+  groupBookingId: string | null;
+  venueId: string;
+  venueName: string;
+  /** yyyy-mm-dd */
+  date: string;
+  /** HH:mm */
+  time: string | null;
+  endTime: string | null;
+  services: string[];
+  calendarName: string | null;
+  status: string;
+  cardState: 'protected' | 'waiting' | 'not_needed' | 'charged' | null;
+  /** The link lets this person open it, as on the diary. */
+  canOpen: boolean;
+  linkAct?: 'none' | 'edit_existing' | 'create_edit_cancel' | null;
 }
 
 /** GET /api/venue/client-sharing: what the Clients list needs (nudge and banner). */
