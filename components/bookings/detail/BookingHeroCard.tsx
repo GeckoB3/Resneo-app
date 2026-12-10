@@ -55,7 +55,7 @@ export function BookingHeroCard({
   const { colors } = useTheme();
   const {
     guestName, isTable, modelLabel, partyLabel, visitPending, headerStatus, guestHistory,
-    durationMinutes, practitionerName, dateLabel, timeRangeLabel, serviceName, staffLocation,
+    guestHistoryBusiness, durationMinutes, practitionerName, dateLabel, timeRangeLabel, serviceName, staffLocation,
     statusVisual, isAppointmentBooking, treatmentGuestId, treatmentRecordsShown, guestEmail,
     guestPhone, showHiddenContact, guestConfirmed, staffConfirmed, arrived, attendanceRelevant,
     summaryBadges,
@@ -100,7 +100,7 @@ export function BookingHeroCard({
               ) : null}
             </View>
             <Text variant="caption" tone="muted">
-              {visitHistoryCountLabel(guestHistory)}
+              {visitHistoryCountLabel(guestHistory, guestHistoryBusiness)}
             </Text>
           </View>
         </View>

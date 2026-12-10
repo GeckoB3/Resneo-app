@@ -61,6 +61,9 @@ export interface BookingDetailGuest {
   phone: string | null;
   visit_count?: number | null;
   last_visit_date?: string | null;
+  /** Across a collective that shares the client (absent on older servers); null reads as visit_count. */
+  combined_visit_count?: number | null;
+  combined_last_visit_date?: string | null;
   tags?: string[] | null;
   customer_profile_notes?: string | null;
 }

@@ -81,6 +81,7 @@ import { BookingPaymentsCard } from '@/components/bookings/detail/BookingPayment
 import { bookingMoreActions } from '@/components/bookings/detail/bookingMoreActions';
 import { type NextAction } from '@/lib/booking/next-action';
 import { bookingDetailViewModel } from '@/lib/booking/booking-detail-view-model';
+import { visitHistoryCountLabel } from '@/lib/booking/guest-visit-history';
 
 type BookingDetailContentProps = {
   booking: BookingDetail;
@@ -320,7 +321,7 @@ export function BookingDetailContent({
   });
   const {
     guestName, guestProfileId, isTable, shownDepositStatus, tableNames, modelLabel, partyLabel,
-    rowDurationMinutes, guestHistory, diaryLocked, visitPartHidden, canChange, canReschedule,
+    rowDurationMinutes, guestHistory, guestHistoryBusiness, diaryLocked, visitPartHidden, canChange, canReschedule,
     durationMinutes, practitionerName, serviceName, staffLocation, isClassBooking, isEventBooking,
     isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
     treatmentRecordsShown, treatmentRecordsOffer, visitEdit, canCancelBooking, timelineEvents, guestEmail, guestPhone,
@@ -661,7 +662,11 @@ export function BookingDetailContent({
           />
           <DetailRow
             label="Visits"
-            value={guestHistory.priorVisits > 0 ? String(guestHistory.priorVisits) : 'First visit'}
+            value={
+              guestHistory.priorVisits > 0
+                ? String(guestHistory.priorVisits)
+                : visitHistoryCountLabel(guestHistory, guestHistoryBusiness)
+            }
           />
           {bookingSourceLabel(booking.source) ? (
             <DetailRow label="Source" value={bookingSourceLabel(booking.source)!} />

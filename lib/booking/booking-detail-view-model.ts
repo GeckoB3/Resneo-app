@@ -164,7 +164,11 @@ export function bookingDetailViewModel({
     siblingStatuses: visit ? (groupVisitQuery.data ?? []).map((r) => r.status) : undefined,
     visitCount: booking.guest?.visit_count,
     lastVisitDate: booking.guest?.last_visit_date,
+    // A regular at a partner is not called new here (web booking-visit-history.ts).
+    combinedVisitCount: booking.guest?.combined_visit_count,
   });
+  /** A partner's booking says "First visit at {business}"; this business's own says "here". */
+  const guestHistoryBusiness = linked?.venueName?.trim() || null;
 
   /**
    * View only and Hidden (roles plan §5.11): an appointment on someone else's calendar is look
@@ -603,8 +607,8 @@ export function bookingDetailViewModel({
 
   return {
     guestName, guestProfileId, isTable, shownDepositStatus, tableNames, modelLabel, partyLabel,
-    rowDurationMinutes, visitPending, headerStatus, guestHistory, diaryLocked, visitPartHidden,
-    canChange, canReschedule, actions, durationMinutes, practitionerName, dateLabel,
+    rowDurationMinutes, visitPending, headerStatus, guestHistory, guestHistoryBusiness, diaryLocked,
+    visitPartHidden, canChange, canReschedule, actions, durationMinutes, practitionerName, dateLabel,
     timeRangeLabel, serviceName, staffLocation, statusVisual, isClassBooking, isEventBooking,
     isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
     treatmentRecordsShown, treatmentRecordsOffer, visitEdit, primaryAction, revertAction, revertIsInstant,

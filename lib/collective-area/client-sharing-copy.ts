@@ -123,6 +123,14 @@ export const CLIENT_SHARING_COPY = {
   'cs.contact.cardNotNeeded': 'Card not needed',
   'cs.contact.cardCharged': 'Fee charged',
   'cs.contact.alertFrom': 'Added at {venue}',
+
+  // A booking for a shared client who is new to this business but has visited a partner, or has
+  // visits imported there ("Booking surfaces", collective-visits-and-upcoming-plan.md).
+  'cs.booking.firstHere': 'First visit here',
+  'cs.booking.firstAt': 'First visit at {venue}',
+  'cs.booking.elsewhere': '{count} visits at other businesses',
+  'cs.booking.elsewhereOne': '1 visit at another business',
+  'cs.booking.newHere': 'New here',
   'cs.contact.different': 'Unlink',
   'cs.contact.differentHelp':
     'Unlinks this client from the record at {venues}. Each business keeps its own record. Nothing is deleted.',
