@@ -15,6 +15,17 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
+## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-10: upcoming bookings across the collective, imported visits counted once
+
+Published by the owner after the web merge of 2026-12-10 (`cc21e9eb`, PR #276; production migrations `20270501136500` to `136900` applied first): update group `49f2493d-cdc5-45ae-b457-18b324809637` (iOS `01a261ef-06e8-7300-a76b-f9dbbb2384bf`, Android `01a261ef-06e8-7bb0-a5ad-933dcd35dcfe`), runtime 1.3.1, from `984ac00`. JS only. Sentry source maps uploaded with `npm run sentry:upload-ota`. App CI green on `984ac00` (run 48649625299). Preview (Android) group `ecea9a4e-9d1b-41be-9ca6-fa98990848ed`. Web plan: `Docs/collective-visits-and-upcoming-plan.md` (as built §8, release §8.6).
+
+- **Upcoming at other businesses:** a client shared across a collective shows their upcoming visits with the other members (date, time, services, business, who with, card state), opening the booking where the link allows. **Next visit** looks across the collective and names the business; the stats read **Bookings here**.
+- **Imported visits counted once:** **Across the collective** counts each business's ResNeo visits and shows history imported from an old system once ("Before ResNeo: 82 visits, imported"), however many members imported the same list.
+- **First visit here:** a partner's regular is no longer called a first visit on a booking: it reads "First visit here · 82 visits at other businesses" (or "First visit at {business}" on a partner's booking).
+- Needs the web of 2026-12-10 (`upcoming`, `importedHistory` and the combined figures on bookings); an older server keeps the previous screens.
+
+---
+
 ## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-06: treatment records shown when switched off
 
 Published by the owner after the web merge of 2026-12-06 (`71a6eae6`, PR #272; production migration `20270501136300` applied first): update group `b7e3e1d8-c9bd-4a9d-93ce-3a7925aaf958` (iOS `01a24c15-e18b-79bf-bd88-339b7f9a3c31`, Android `01a24c15-e18b-7728-9665-b502725d4fd8`), runtime 1.3.1, from `fda0009`. JS only. Sentry source maps uploaded with `npm run sentry:upload-ota`. App CI green on `fda0009` (run 47663414463).
