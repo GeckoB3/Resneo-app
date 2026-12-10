@@ -33,6 +33,10 @@ jest.mock('@/lib/api/client', () => ({
     const method = options.method ?? 'GET';
     mockCalls.push({ path, method, body: options.body ? JSON.parse(options.body) : undefined });
     if (path.endsWith('/ask')) return Promise.resolve({ ok: true, asked: 2 });
+    // The host's one step (web discoverability §2.2) answers with how many it asked.
+    if (method === 'PUT' && options.body && JSON.parse(options.body).ask_everyone) {
+      return Promise.resolve({ ...mockStatus, asked: 5, needsBringTogether: false });
+    }
     if (path.endsWith('/stop')) return Promise.resolve({ ...mockStatus, kept: 12 });
     if (path.endsWith('/preview')) {
       return Promise.resolve({
@@ -265,5 +269,42 @@ describe('Clients tab (app)', () => {
     mockStatus = status({ me: { ...status().me, request: { byVenueName: 'Light 16', at: '2026-11-15' } } });
     await renderPanel();
     expect(screen.queryByText(clientSharingCopy('cs.todo.asked', { venue: 'Light 16' }))).toBeNull();
+  });
+});
+
+describe('the host offers in one step (web discoverability §2.2)', () => {
+  const notOffered = () => status({ offered: false, me: { ...status().me, state: 'undecided', started: false } });
+
+  it('asks one question, then offers, shares its own clients and asks everyone', async () => {
+    mockStatus = notOffered();
+    await renderPanel();
+    await act(async () => {
+      fireEvent(screen.getByLabelText(clientSharingCopy('cs.tab.offer')), 'valueChange', true);
+    });
+    expect(screen.getByText(clientSharingCopy('cs.offer.title'))).toBeTruthy();
+    expect(mockCalls.some((c) => c.method === 'PUT')).toBe(false);
+    await act(async () => {
+      fireEvent.press(screen.getByText(clientSharingCopy('cs.offer.confirm')));
+    });
+    expect(mockCalls.find((c) => c.method === 'PUT')?.body).toEqual({ offered: true, share: true, ask_everyone: true });
+    expect(mockToast.success).toHaveBeenCalledWith('You are sharing. We asked 5 businesses to share too.');
+  });
+
+  it("opens the question by itself from the host's Set it up", async () => {
+    mockStatus = notOffered();
+    const opened = jest.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    await act(async () => {
+      render(
+        <QueryClientProvider client={client}>
+          <ClientsPanel collectiveId="c1" isHost openOffer onOfferOpened={opened} />
+        </QueryClientProvider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByText(clientSharingCopy('cs.offer.title'))).toBeTruthy();
+    expect(opened).toHaveBeenCalled();
   });
 });

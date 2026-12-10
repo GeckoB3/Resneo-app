@@ -79,6 +79,8 @@ function openHelp() {
 type Ask =
   | { kind: 'stop' }
   | { kind: 'offerOff' }
+  /** The host's one step: offer, share its own clients and ask everyone (web discoverability §2.2). */
+  | { kind: 'offerOn' }
   | { kind: 'askEveryone' }
   | { kind: 'exclude'; venue: ClientSharingVenue }
   | null;
@@ -88,9 +90,14 @@ export function ClientsPanel({
   isHost,
   openBringTogether = false,
   onBringTogetherOpened,
+  openOffer = false,
+  onOfferOpened,
 }: {
   collectiveId: string;
   isHost: boolean;
+  /** The host's Set it up: ask the one-step offer once the status shows it is not offered. */
+  openOffer?: boolean;
+  onOfferOpened?: () => void;
   /** Share now in "What needs you" said yes and the lists still need bringing together: open the sheet. */
   openBringTogether?: boolean;
   /** The sheet opened for `openBringTogether`; the screen clears its ask so it opens once. */
@@ -116,6 +123,12 @@ export function ClientsPanel({
   }, [openBringTogether, onBringTogetherOpened]);
   const status = statusQuery.data;
   const updatedAt = statusQuery.dataUpdatedAt;
+  useEffect(() => {
+    if (!openOffer || !status) return;
+    onOfferOpened?.();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isHost && !status.offered) setAsk({ kind: 'offerOn' });
+  }, [openOffer, status, isHost, onOfferOpened]);
 
   // "Done. Your list now has N clients." once lists finish coming together. Armed when this venue
   // presses Bring together (the web sets `wasRunning` on start) or when a read shows progress, and
@@ -224,7 +237,7 @@ export function ClientsPanel({
               value={status.offered}
               disabled={setSharing.isPending}
               onValueChange={(next) =>
-                next ? setSharing.mutate({ offered: true }, { onError: fail }) : setAsk({ kind: 'offerOff' })
+                next ? setAsk({ kind: 'offerOn' }) : setAsk({ kind: 'offerOff' })
               }
               trackColor={{ true: colors.brand, false: colors.border }}
               thumbColor={colors.surfaceRaised}
@@ -483,6 +496,38 @@ export function ClientsPanel({
         loading={setSharing.isPending}
         onClose={() => setAsk(null)}
         onConfirm={() => setSharing.mutate({ offered: false }, { onSuccess: () => setAsk(null), onError: fail })}
+      />
+      <ConfirmSheet
+        visible={ask?.kind === 'offerOn'}
+        title={clientSharingCopy('cs.offer.title')}
+        message={clientSharingCopy('cs.offer.body')}
+        confirmLabel={clientSharingCopy('cs.offer.confirm')}
+        destructive={false}
+        loading={setSharing.isPending}
+        onClose={() => setAsk(null)}
+        onConfirm={() =>
+          setSharing.mutate(
+            { offered: true, share: true, ask_everyone: true },
+            {
+              onSuccess: (data) => {
+                setAsk(null);
+                if (data.needsBringTogether) setBringTogether(true);
+                const asked = data.asked ?? 0;
+                toast.success(
+                  asked === 0
+                    ? clientSharingCopy('cs.offer.doneNone')
+                    : asked === 1
+                      ? clientSharingCopy('cs.offer.doneOne')
+                      : clientSharingCopy('cs.offer.done', { count: formatClientCount(asked) }),
+                );
+              },
+              onError: (err) => {
+                setAsk(null);
+                fail(err);
+              },
+            },
+          )
+        }
       />
       <BringTogetherSheet
         collectiveId={collectiveId}

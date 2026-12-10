@@ -24,6 +24,8 @@
  *   filter=suggested   on the suggestions waiting
  *   tab=venues         open the host's Venues tab (Manage combined page's pointer, CQ-10.4)
  *   tab=clients        open Clients: shared client lists (web 2026-11-15, the bell's link)
+ *   tab=clients&offer=1  the host's Set it up: Clients with the one-step offer open (web
+ *                      discoverability plan §2.2)
  *   tab=settings       open Settings: every setting that applies to the collective (card-on-file
  *                      plan §21, D27), as Booking settings' "See all collective settings" does
  *
@@ -221,7 +223,14 @@ function AreaBody({
   const toast = useToast();
   const { colors } = useTheme();
   const { venue } = useVenueContext();
-  const params = useLocalSearchParams<{ view?: string; venue?: string; filter?: string; tab?: string; choose?: string }>();
+  const params = useLocalSearchParams<{
+    view?: string;
+    venue?: string;
+    filter?: string;
+    tab?: string;
+    choose?: string;
+    offer?: string;
+  }>();
   // A host opens on Venues when asked, or while its collective has no other venue and nothing on the
   // page, as the web does (CQ-10.3).
   const [tab, setTab] = useState<AreaTab>(() =>
@@ -246,6 +255,9 @@ function AreaBody({
   /** Share now said yes and the lists need bringing together: the Clients tab opens the sheet once. */
   const [openBringTogether, setOpenBringTogether] = useState(false);
   const clearBringTogether = useCallback(() => setOpenBringTogether(false), []);
+  /** The host's Set it up (web discoverability §2.1): the Clients tab asks the one-step offer once. */
+  const [openOffer, setOpenOffer] = useState(() => oneParam(params.tab) === 'clients' && oneParam(params.offer) === '1');
+  const clearOffer = useCallback(() => setOpenOffer(false), []);
   const sharingTodoRows = tab === 'clients' ? null : clientSharingTodos(sharingSummary.data, collective.id);
   const sharingFail = (err: unknown) =>
     toast.error(err instanceof ApiError ? err.message : clientSharingCopy('cs.error.generic'));
@@ -267,6 +279,12 @@ function AreaBody({
             },
           ),
         onNotNow: () => dismissSharing.mutate('request', { onError: sharingFail }),
+        onSetUp: () => {
+          setHistoryVenueId(null);
+          setTab('clients');
+          setOpenOffer(true);
+        },
+        onNotNowSetUp: () => dismissSharing.mutate('nudge', { onError: sharingFail }),
         onCheck: () => router.push(`/client/check?collective=${collective.id}` as Href),
       }
     : null;
@@ -561,6 +579,8 @@ function AreaBody({
               isHost={collective.isHost}
               openBringTogether={openBringTogether}
               onBringTogetherOpened={clearBringTogether}
+              openOffer={openOffer}
+              onOfferOpened={clearOffer}
             />
           ) : null}
 

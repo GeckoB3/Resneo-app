@@ -56,6 +56,12 @@ jest.mock('@/lib/queries/useImportSessions', () => ({
   useDeleteImportSession: () => ({ mutateAsync: mockDelete, isPending: false }),
 }));
 
+// The line about shared client lists (web discoverability §2.3) reads the venue's sharing summary.
+let mockSharingSummary: Record<string, unknown> | undefined;
+jest.mock('@/lib/queries/useClientSharing', () => ({
+  useClientSharingSummary: () => ({ data: mockSharingSummary }),
+}));
+
 import ImportHubScreen from '@/app/(app)/import/index';
 
 const session = (over: Record<string, unknown> = {}) => ({
@@ -90,6 +96,18 @@ beforeEach(() => {
 });
 
 describe('Data import hub', () => {
+  beforeEach(() => {
+    mockSharingSummary = undefined;
+  });
+
+  it('suggests shared client lists in a collective, and says nothing outside one', async () => {
+    mockSharingSummary = { collectiveId: 'c1', offered: false, state: 'undecided', started: false, isHost: true };
+    await render(<ImportHubScreen />);
+    expect(screen.getByTestId('client-sharing-import-note')).toBeTruthy();
+    fireEvent.press(screen.getByText('Set up shared clients'));
+    expect(mockPush).toHaveBeenCalledWith('/collective-area?tab=clients&offer=1');
+  });
+
   it('is for admins only', async () => {
     mockRole = 'staff';
     await render(<ImportHubScreen />);

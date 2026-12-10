@@ -94,6 +94,26 @@ export const CLIENT_SHARING_COPY = {
 
   // Clients list and a client's screen (§1A.2 step 5).
   'cs.contact.nudge': 'Your collective can share one client list, so everyone sees every client.',
+  // The host, before sharing is offered (discoverability plan §2.1, §2.2).
+  'cs.host.prompt':
+    "Your collective's businesses can share one client list, so everyone sees every client and their visits. Each business decides for itself.",
+  'cs.host.setUp': 'Set it up',
+  'cs.host.notNow': 'Not now',
+  'cs.offer.title': 'Share client lists in this collective?',
+  'cs.offer.body':
+    'Your clients are shared with the businesses that say yes, and theirs with you: contact details, tags and alerts. Nothing is deleted. Each business decides for itself.',
+  'cs.offer.confirm': 'Share and ask everyone',
+  'cs.offer.done': 'You are sharing. We asked {count} businesses to share too.',
+  'cs.offer.doneOne': 'You are sharing. We asked 1 business to share too.',
+  'cs.offer.doneNone': 'You are sharing your clients with this collective.',
+  // The import, in a collective (§2.3).
+  'cs.import.offer':
+    'Your collective can share one client list. If the other businesses already have these clients, sharing links them instead of keeping separate copies.',
+  'cs.import.offerLink': 'Set up shared clients',
+  'cs.import.on': 'Clients your collective already shares will be linked to the matching records, not added twice.',
+  // The collective booking search, for businesses that do not share (§2.4).
+  'cs.search.copyNote': 'Booking one of these clients copies their name, email and phone to the business you book with.',
+  'cs.search.shareLink': 'To keep one record for everyone, share client lists.',
   'cs.contact.nudgeAction': 'Turn it on',
   'cs.contact.nudgeDismiss': 'Not now',
   'cs.contact.banner': '{count} clients to check',

@@ -199,10 +199,21 @@ export interface VenueClientSharingSummary {
   request?: { byVenueName: string; at: string } | null;
   /** Venues whose clients pass to another venue now. Added 2026-11-15; missing from an older server. */
   sharingVenueIds?: string[];
+  /** This business hosts the collective. Added 2026-12-10; missing from an older server. */
+  isHost?: boolean;
+  /**
+   * The host's prompt to set up shared client lists, before it is offered (web discoverability plan
+   * §2.1). Added 2026-12-10; missing from an older server, which shows nothing.
+   */
+  showHostOffer?: boolean;
 }
 
 /** PUT .../client-sharing answers the status plus whether Bring together is needed. */
-export type ClientSharingPutResponse = ClientSharingStatusResponse & { needsBringTogether?: boolean };
+export type ClientSharingPutResponse = ClientSharingStatusResponse & {
+  needsBringTogether?: boolean;
+  /** How many businesses the host's one-step offer asked (`ask_everyone`). */
+  asked?: number;
+};
 
 export type ClientSharingDecision =
   | 'same_person'

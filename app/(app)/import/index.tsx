@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -11,7 +11,10 @@ import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
+import { clientSharingCopy } from '@/lib/collective-area/client-sharing-copy';
+import { importSharingNote } from '@/lib/collective-area/client-sharing-lines';
 import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { useClientSharingSummary } from '@/lib/queries/useClientSharing';
 import {
   canContinue,
   canResume,
@@ -53,6 +56,7 @@ type Pending = { kind: 'undo' | 'delete'; session: ImportSessionRow };
 
 function ImportHub() {
   const router = useRouter();
+  const sharingNote = importSharingNote(useClientSharingSummary().data);
   const toast = useToast();
   const api = useImportApi();
   const { terminology } = useVenueContext();
@@ -128,6 +132,25 @@ function ImportHub() {
         </Text>
       </View>
       <Button label="Start new import" onPress={() => void startNew()} loading={start.isPending} fullWidth />
+
+      {/* In a collective: share one client list rather than import a copy at each business. */}
+      {sharingNote ? (
+        <ImportBanner
+          tone="info"
+          testID="client-sharing-import-note"
+          action={
+            sharingNote.kind === 'offer'
+              ? {
+                  label: clientSharingCopy('cs.import.offerLink'),
+                  onPress: () => router.push(sharingNote.href as Href),
+                }
+              : undefined
+          }>
+          <Text variant="bodySmall">
+            {sharingNote.kind === 'on' ? clientSharingCopy('cs.import.on') : clientSharingCopy('cs.import.offer')}
+          </Text>
+        </ImportBanner>
+      ) : null}
 
       {error ? <ImportBanner tone="danger">{error}</ImportBanner> : null}
       {undoNotice && !error ? (

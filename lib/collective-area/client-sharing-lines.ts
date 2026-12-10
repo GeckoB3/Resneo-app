@@ -13,6 +13,8 @@ export interface ClientSharingTodos {
   askedBy: string | null;
   /** Cards waiting in Clients to check (owners and admins only); 0 shows no row. */
   toCheck: number;
+  /** The host, before sharing is offered: Set it up or Not now (web discoverability plan §2.1). */
+  hostOffer: boolean;
 }
 
 /**
@@ -27,8 +29,26 @@ export function clientSharingTodos(
   if (!summary || summary.collectiveId !== collectiveId) return null;
   const askedBy = summary.request?.byVenueName || null;
   const toCheck = summary.canManage && summary.toCheck > 0 ? summary.toCheck : 0;
-  if (!askedBy && toCheck === 0) return null;
-  return { askedBy, toCheck };
+  const hostOffer = summary.showHostOffer === true;
+  if (!askedBy && toCheck === 0 && !hostOffer) return null;
+  return { askedBy, toCheck, hostOffer };
+}
+
+/**
+ * The line at the start of an import in a collective (web `ClientSharingImportNote`, discoverability
+ * plan §2.3): null outside a collective; `on` once this business shares (matching clients link);
+ * otherwise `offer`, with where Set up shared clients goes (the host's one-step offer before sharing
+ * is offered, else the Clients tab).
+ */
+export function importSharingNote(
+  summary: VenueClientSharingSummary | undefined | null,
+): { kind: 'on' } | { kind: 'offer'; href: string } | null {
+  if (!summary || !summary.collectiveId) return null;
+  if (summary.offered && summary.state === 'on' && summary.started) return { kind: 'on' };
+  return {
+    kind: 'offer',
+    href: summary.isHost && !summary.offered ? '/collective-area?tab=clients&offer=1' : '/collective-area?tab=clients',
+  };
 }
 
 /** Leaving: what this venue keeps, and that the others keep what it shared. */

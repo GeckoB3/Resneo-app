@@ -87,6 +87,8 @@ export interface ClientSharingChoices {
   share?: boolean;
   ask_first?: boolean;
   excluded_venue_ids?: string[];
+  /** Host only, with `offered` and `share`: the one-step offer (web discoverability plan §2.2). */
+  ask_everyone?: boolean;
 }
 
 export function useSetClientSharing(collectiveId: string | null) {

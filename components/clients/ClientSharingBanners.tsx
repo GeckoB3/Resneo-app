@@ -3,6 +3,9 @@
  * mockup board 4): the once-only "Turn it on" nudge for an owner or admin whose collective offers
  * it, then one "N clients to check" banner when matches or changes wait (the web's order). Nothing
  * on the rows.
+ *
+ * Before sharing is offered, the host's owners and admins get their own prompt with Set it up, which
+ * opens Clients on the one-step offer (web discoverability plan §2.1). Not now hides it for good.
  */
 import { useRouter, type Href } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
@@ -24,10 +27,34 @@ export function ClientSharingBanners() {
   if (!s || !s.collectiveId) return null;
 
   const showBanner = s.canManage && s.toCheck > 0;
-  if (!s.showNudge && !showBanner) return null;
+  const showHostOffer = s.showHostOffer === true;
+  if (!s.showNudge && !showBanner && !showHostOffer) return null;
 
   return (
     <View style={styles.wrap}>
+      {showHostOffer ? (
+        <View
+          testID="client-sharing-host-offer"
+          style={[styles.card, { backgroundColor: colors.accentSubtle, borderColor: colors.accent }]}>
+          <Text variant="bodySmall">{clientSharingCopy('cs.host.prompt')}</Text>
+          <View style={styles.row}>
+            <Button
+              label={clientSharingCopy('cs.host.setUp')}
+              size="sm"
+              style={styles.flex1}
+              onPress={() => router.push('/collective-area?tab=clients&offer=1' as Href)}
+            />
+            <Button
+              label={clientSharingCopy('cs.host.notNow')}
+              size="sm"
+              variant="secondary"
+              style={styles.flex1}
+              loading={dismiss.isPending}
+              onPress={() => dismiss.mutate('nudge')}
+            />
+          </View>
+        </View>
+      ) : null}
       {s.showNudge ? (
         <View style={[styles.card, { backgroundColor: colors.accentSubtle, borderColor: colors.accent }]}>
           <Text variant="bodySmall">{clientSharingCopy('cs.contact.nudge')}</Text>

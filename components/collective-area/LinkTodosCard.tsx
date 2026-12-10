@@ -31,6 +31,10 @@ import { useTheme } from '@/theme/useTheme';
 export interface ClientSharingTodoActions extends ClientSharingTodos {
   onShare: () => void;
   onNotNow: () => void;
+  /** The host's Set it up: the Clients tab with the one-step offer (web discoverability §2.1). */
+  onSetUp?: () => void;
+  /** The host's Not now on that prompt. */
+  onNotNowSetUp?: () => void;
   onCheck: () => void;
   sharing: boolean;
   dismissing: boolean;
@@ -52,6 +56,31 @@ export function LinkTodosCard({ clientSharing = null }: { clientSharing?: Client
       style={[styles.card, { backgroundColor: colors.warningSurface, borderColor: colors.warning }]}
     >
       <Text variant="label">{areaCopy('ov.todo.heading')}</Text>
+      {clientSharing.hostOffer ? (
+        <View style={styles.row} testID="client-sharing-host-offer-todo">
+          <Text variant="bodySmall">{clientSharingCopy('cs.host.prompt')}</Text>
+          <View style={styles.buttons}>
+            {clientSharing.onSetUp ? (
+              <Button
+                label={clientSharingCopy('cs.host.setUp')}
+                size="sm"
+                disabled={clientSharing.sharing || clientSharing.dismissing}
+                onPress={clientSharing.onSetUp}
+              />
+            ) : null}
+            {clientSharing.onNotNowSetUp ? (
+              <Button
+                label={clientSharingCopy('cs.host.notNow')}
+                variant="secondary"
+                size="sm"
+                loading={clientSharing.dismissing}
+                disabled={clientSharing.sharing || clientSharing.dismissing}
+                onPress={clientSharing.onNotNowSetUp}
+              />
+            ) : null}
+          </View>
+        </View>
+      ) : null}
       {clientSharing.askedBy ? (
         <View style={styles.row}>
           <Text variant="bodySmall">{clientSharingCopy('cs.todo.asked', { venue: clientSharing.askedBy })}</Text>
