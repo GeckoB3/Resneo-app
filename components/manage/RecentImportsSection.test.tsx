@@ -91,7 +91,7 @@ describe('RecentImportsSection', () => {
     await render(<RecentImportsSection onOpenHub={onOpenHub} />);
 
     expect(screen.getByText('Recent imports')).toBeTruthy();
-    expect(screen.getByText('Complete')).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
     expect(screen.getByText('100 clients, 20 bookings')).toBeTruthy();
     expect(screen.getByText(/Undo available until/)).toBeTruthy();
 

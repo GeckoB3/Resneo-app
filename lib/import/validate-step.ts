@@ -5,7 +5,7 @@
  */
 import type { ValidationIssue } from '@/lib/import/types';
 
-export type IssueDecision = 'skip' | 'update_existing' | 'import_anyway';
+export type IssueDecision = 'skip' | 'update_existing' | 'import_anyway' | 'add_new';
 export type DateFormatChoice = 'dd/MM/yyyy' | 'MM/dd/yyyy';
 
 /** The two ways to read 03/04/2025, named without a country. */
@@ -41,14 +41,17 @@ export function issueTypeLabel(t: string, clientLabel = 'Client'): string {
 
 export function decisionLabel(d: string): string {
   if (d === 'update_existing') return 'Update existing';
+  if (d === 'add_new') return 'Add as new';
   if (d === 'import_anyway') return 'Import anyway';
   if (d === 'skip') return 'Skip row';
   return d.replace(/_/g, ' ');
 }
 
-/** The choices offered per issue, for the two issue types that take one. */
+/**
+ * The choices offered per issue in the list. Clients already in ResNeo are decided a row at a time
+ * on their comparison card instead (web review C1, E1), so they are not listed here.
+ */
 export function decisionsForIssue(issueType: string): IssueDecision[] {
-  if (issueType === 'existing_client') return ['update_existing', 'skip'];
   if (issueType === 'email_invalid') return ['import_anyway', 'skip'];
   return [];
 }
@@ -76,8 +79,11 @@ export function issueCounts(issues: ValidationIssue[]): { errorCount: number; wa
   };
 }
 
+/** Rows still needing a choice: a row matched by email and phone carries an issue for each. */
 export function unresolvedExistingClients(issues: ValidationIssue[]): number {
-  return issues.filter((i) => i.issue_type === 'existing_client' && !i.user_decision).length;
+  return new Set(
+    issues.filter((i) => i.issue_type === 'existing_client' && !i.user_decision).map((i) => `${i.file_id}:${i.row_number}`),
+  ).size;
 }
 
 export function bookingDefaultsBlocking(issues: ValidationIssue[]): boolean {

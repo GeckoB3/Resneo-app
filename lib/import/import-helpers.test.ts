@@ -47,7 +47,7 @@ describe('hub status', () => {
   it('shows "Undone" over the status, and the web tones', () => {
     expect(statusLabel(s('complete', '2026-01-01'))).toBe('Undone');
     expect(statusTone(s('complete', '2026-01-01'))).toBe('danger');
-    expect(statusLabel(s('validating'))).toBe('Checking');
+    expect(statusLabel(s('validating'))).toBe('Checking your files');
     expect(statusTone(s('complete'))).toBe('success');
     expect(statusTone(s('importing'))).toBe('brand');
   });

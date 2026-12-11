@@ -25,7 +25,14 @@ jest.mock('@/providers/ToastProvider', () => ({ useToast: () => ({ success: jest
 const mockShare = jest.fn(async (..._args: unknown[]) => ({ ok: true }));
 jest.mock('@/lib/share/share-text-file', () => ({ shareTextFile: (...args: unknown[]) => mockShare(...args) }));
 
-const mockApi = { progress: jest.fn(), executeBatch: jest.fn(), qa: jest.fn(), reportCsv: jest.fn() };
+const mockApi = {
+  progress: jest.fn(),
+  executeBatch: jest.fn(),
+  qa: jest.fn(),
+  reportCsv: jest.fn(),
+  remindersOff: jest.fn(async () => ({ upcoming_off: 3 })),
+  turnOnReminders: jest.fn(async () => ({ ok: true, turned_on: 3 })),
+};
 jest.mock('@/lib/import/api', () => {
   const actual = jest.requireActual('@/lib/import/api');
   return { ...actual, useImportApi: () => mockApi };
@@ -81,7 +88,10 @@ describe('Import step', () => {
     await render(<ImportingStepScreen />);
     await settle();
     expect(mockApi.executeBatch).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Import complete')).toBeTruthy();
+    expect(screen.getByText('Your import is finished')).toBeTruthy();
+    // Going live (web review B8, U9): reminders held back are offered, and What next follows.
+    expect(await screen.findByText('Reminders are off for the 3 upcoming appointments')).toBeTruthy();
+    expect(screen.getByText('What next')).toBeTruthy();
     expect(screen.getByText('Clients brought in: 12 (3 existing updated)')).toBeTruthy();
     expect(screen.getByText('Bookings: 38. Skipped rows: 2')).toBeTruthy();
     expect(screen.getByText(/1 of the skipped rows was an exact repeat/)).toBeTruthy();
@@ -122,7 +132,7 @@ describe('Import step', () => {
     mockState = progress({ status: 'failed', error_message: 'The file could not be read.' });
     await render(<ImportingStepScreen />);
     await settle();
-    expect(screen.getByText('Import failed')).toBeTruthy();
+    expect(screen.getByText('The import stopped part way')).toBeTruthy();
     expect(screen.getByText('The file could not be read.')).toBeTruthy();
     expect(mockApi.executeBatch).not.toHaveBeenCalled();
   });

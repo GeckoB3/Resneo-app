@@ -126,7 +126,7 @@ describe('Data import hub', () => {
   it('lists a finished import with its counts and undo window, and shares the report', async () => {
     mockSessions.data = { sessions: [session()] };
     await render(<ImportHubScreen />);
-    expect(screen.getByText('Complete')).toBeTruthy();
+    expect(screen.getByText('Finished')).toBeTruthy();
     expect(screen.getByText('12 clients, 30 bookings')).toBeTruthy();
     expect(screen.getByText(/Undo available until/)).toBeTruthy();
     await press('Report');
@@ -154,7 +154,7 @@ describe('Data import hub', () => {
     mockSessions.data = { sessions: [session({ status: 'mapping', imported_clients: 0, imported_bookings: 0, undo_available_until: null })] };
     mockDelete.mockResolvedValue({ ok: true });
     await render(<ImportHubScreen />);
-    expect(screen.getByText('Mapping')).toBeTruthy();
+    expect(screen.getByText('Setting up')).toBeTruthy();
     await press('Continue');
     expect(mockPush).toHaveBeenCalledWith('/import/sess-1/upload');
     await press('Delete');

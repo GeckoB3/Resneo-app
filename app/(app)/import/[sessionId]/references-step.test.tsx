@@ -97,7 +97,7 @@ describe('Services and staff step', () => {
     expect(mockApi.aiMapReferences).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Future booking rows: 12')).toBeTruthy();
     expect(screen.getByText(/Suggested match: Cut \(high\)/)).toBeTruthy();
-    await press(screen.getByText('Continue to Validate'));
+    await press(screen.getByText('Continue'));
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -135,7 +135,7 @@ describe('Services and staff step', () => {
     await press(screen.getByText('Skip'));
     expect(mockApi.resolveReference).toHaveBeenLastCalledWith('s1', 'r2', { resolution_action: 'skip' });
     expect(screen.getByText('Everything is matched up')).toBeTruthy();
-    await press(screen.getByText('Continue to Validate'));
+    await press(screen.getByText('Continue'));
     expect(mockPush).toHaveBeenCalledWith('/import/s1/validate');
   });
 

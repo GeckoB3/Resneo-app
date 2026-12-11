@@ -58,6 +58,8 @@ export interface BookingReference {
   ai_suggested_entity_name?: string | null;
   ai_confidence?: string | null;
   resolution_action?: string | null;
+  resolved_entity_id?: string | null;
+  created_entity_id?: string | null;
 }
 
 export interface ValidationSummary {
@@ -71,6 +73,8 @@ export interface ValidationSummary {
   booking_defaults_blocked?: boolean;
   repeated_booking_rows?: number;
   overlapping_appointments?: number;
+  /** Past rows with no outcome, imported as the owner chooses (web review B7, E3). */
+  past_not_started_rows?: number;
 }
 
 export interface SessionRecord {
@@ -86,6 +90,8 @@ export interface SessionRecord {
     ai_instructions?: string | null;
     validation_summary?: ValidationSummary;
     send_import_reminders?: boolean;
+    past_not_started_outcome?: 'completed' | 'booked';
+    ambiguous_date_format?: 'dd/MM/yyyy' | 'MM/dd/yyyy' | null;
   }) | null;
 }
 
@@ -96,6 +102,15 @@ export interface SessionDetail {
   mappings: MappingRow[];
   issues: ValidationIssue[];
   booking_references: BookingReference[];
+  /** By file id: the same file in an earlier import of this business (web `repeat-upload.ts`). */
+  earlier_uploads?: Record<string, EarlierUpload>;
+}
+
+export interface EarlierUpload {
+  session_id: string;
+  uploaded_at: string;
+  /** When that import finished, if it did and has not been undone. */
+  imported_at: string | null;
 }
 
 export interface KindDetection {
@@ -197,6 +212,10 @@ export interface ImportProgress {
   error_message?: string | null;
   repeated_rows_skipped?: number;
   overlapping_appointments?: number;
+  /** Once an import has started its earlier steps are read only (web review A6, B1). */
+  locked?: boolean;
+  /** Until when the import can be undone. */
+  undo_available_until?: string | null;
 }
 
 export interface ExecuteResult {
@@ -217,4 +236,54 @@ export interface QaReport {
 export interface RowPreview {
   headers?: string[];
   values?: Record<string, string>;
+}
+
+/** `GET /api/import/sessions/[id]/read-preview` (web `read-preview.ts`): how sample rows are read. */
+export type DateOrder = 'dd/MM/yyyy' | 'MM/dd/yyyy';
+
+export interface ReadPreviewItem {
+  column: string;
+  field: string;
+  raw: string;
+  /** What ResNeo will store, in words; null when it cannot be read. */
+  read: string | null;
+  /** What happens when it cannot be read. */
+  note: string | null;
+}
+
+export interface ReadPreview {
+  date_order: DateOrder | null;
+  date_order_matters: boolean;
+  files: { file_id: string; filename: string; rows: { items: ReadPreviewItem[] }[] }[];
+}
+
+/** `GET /api/import/sessions/[id]/existing-clients` (web `existing-client-compare.ts`). */
+export type ExistingClientDecision = 'update_existing' | 'add_new' | 'skip';
+export type AcceptableField = 'name' | 'email' | 'phone';
+
+export interface ExistingCompareField {
+  key: 'name' | 'email' | 'phone' | 'address' | 'visits';
+  label: string;
+  file: string | null;
+  resneo: string | null;
+  state: 'same' | 'differs' | 'added' | 'kept' | 'none';
+  acceptable: boolean;
+}
+
+export interface ExistingClientRow {
+  file_id: string;
+  filename: string;
+  row_number: number;
+  file_name: string;
+  matched_name: string;
+  via: 'external_id' | 'email' | 'phone' | null;
+  decision: ExistingClientDecision | null;
+  accept: AcceptableField[];
+  fields: ExistingCompareField[];
+}
+
+export interface ExistingClientPage {
+  total: number;
+  undecided: number;
+  rows: ExistingClientRow[];
 }

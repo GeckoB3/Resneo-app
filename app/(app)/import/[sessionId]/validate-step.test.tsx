@@ -46,6 +46,8 @@ const mockApi = {
   approve: jest.fn(),
   getRow: jest.fn(),
   reportCsv: jest.fn(),
+  existingClients: jest.fn(),
+  saveExistingClient: jest.fn(),
 };
 jest.mock('@/lib/import/api', () => {
   const actual = jest.requireActual('@/lib/import/api');
@@ -103,6 +105,33 @@ beforeEach(() => {
   });
   mockApi.approve.mockResolvedValue({ ok: true, started: true });
   mockApi.patchSettings.mockResolvedValue({});
+  mockApi.existingClients.mockImplementation(async () => {
+    const own = mockIssues.filter((i) => i.issue_type === 'existing_client');
+    return {
+      total: own.length,
+      undecided: own.filter((i) => !i.user_decision).length,
+      rows: own.slice(0, 1).map((i) => ({
+        file_id: 'f1',
+        filename: 'clients.csv',
+        row_number: i.row_number,
+        file_name: 'Ann Lee',
+        matched_name: 'Ann Lee',
+        via: 'email',
+        decision: i.user_decision ?? null,
+        accept: [],
+        fields: [
+          { key: 'name', label: 'Name', file: 'Ann Lee', resneo: 'Ann Lee', state: 'same', acceptable: false },
+          { key: 'phone', label: 'Mobile', file: '07400 999999', resneo: '07400 123404', state: 'differs', acceptable: true },
+        ],
+      })),
+    };
+  });
+  mockApi.saveExistingClient.mockImplementation(async (_s: string, body: { row_number: number; decision?: string }) => {
+    if (body.decision) {
+      mockIssues = mockIssues.map((i) => (i.issue_type === 'existing_client' && i.row_number === body.row_number ? { ...i, user_decision: body.decision } : i));
+    }
+    return { ok: true };
+  });
 });
 
 describe('Validate step', () => {
@@ -110,23 +139,30 @@ describe('Validate step', () => {
     await render(<ValidateStepScreen />);
     expect(mockApi.startValidation).toHaveBeenCalledWith('s1');
     expect(mockApi.validationJob).toHaveBeenCalled();
-    expect(screen.getByText('Check complete')).toBeTruthy();
+    expect(screen.getByText('Check your files')).toBeTruthy();
     expect(screen.getByText(/48 of 50 rows ready to import/)).toBeTruthy();
     expect(screen.getByText('Bringing in 48 bookings')).toBeTruthy();
-    expect(screen.getByText('Row 4, bookings.csv: Matches Ann Lee')).toBeTruthy();
+    // Choices first; the rest is listed for information.
+    expect(screen.getByText('Your choices')).toBeTruthy();
+    expect(screen.getByText('1 client is already in ResNeo')).toBeTruthy();
+    expect(screen.getByText('For your information')).toBeTruthy();
+    expect(screen.getByText('Row 7, bookings.csv: 03/04/2025 could be either')).toBeTruthy();
   });
 
   it('holds approval until existing clients are decided, then approves and opens Import', async () => {
     await render(<ValidateStepScreen />);
-    expect(screen.getByText(/Decide what to do with 1 existing-client match/)).toBeTruthy();
+    expect(screen.getByText(/1 row needs a choice about clients already in ResNeo/)).toBeTruthy();
     await press(screen.getByText('Review and approve'));
-    expect(screen.queryByText('Approve and start import')).toBeNull();
+    expect(screen.queryByText('Approve and start the import')).toBeNull();
 
-    await press(screen.getByText('Update existing'));
-    expect(mockApi.decideIssue).toHaveBeenCalledWith('s1', 'i1', 'update_existing');
+    // The file beside the client, with the file's differing phone offered.
+    expect(screen.getByText('ResNeo: 07400 123404')).toBeTruthy();
+    expect(screen.getByText("Use file's")).toBeTruthy();
+    await press(screen.getByText('Update this client'));
+    expect(mockApi.saveExistingClient).toHaveBeenCalledWith('s1', { file_id: 'f1', row_number: 4, decision: 'update_existing' });
     await press(screen.getByText('Review and approve'));
     expect(screen.getByText(/This creates real clients and bookings in your business/)).toBeTruthy();
-    await press(screen.getByText('Approve and start import'));
+    await press(screen.getByText('Approve and start the import'));
     expect(mockApi.approve).toHaveBeenCalledWith('s1');
     expect(mockPush).toHaveBeenCalledWith('/import/s1/importing');
   });
@@ -142,7 +178,7 @@ describe('Validate step', () => {
     );
     await render(<ValidateStepScreen />);
     await press(screen.getByText('Review and approve'));
-    await press(screen.getByText('Approve and start import'));
+    await press(screen.getByText('Approve and start the import'));
     expect(screen.getByText('Some services or staff in your file are not matched yet.')).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
   });
@@ -151,7 +187,7 @@ describe('Validate step', () => {
     await render(<ValidateStepScreen />);
     expect(screen.queryByText(/UK|US/)).toBeNull();
     await press(screen.getByText('Day first (DD/MM/YYYY)'));
-    await press(screen.getByText('Apply and check again'));
+    await press(screen.getByText('Use this and check again'));
     expect(mockApi.startValidation).toHaveBeenLastCalledWith('s1', { ambiguous_date_format: 'dd/MM/yyyy' });
   });
 

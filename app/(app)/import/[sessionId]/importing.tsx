@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
+import { FinishedNextSteps } from '@/components/import/FinishedNextSteps';
 import { ImportBanner, ProgressBar, importStyles } from '@/components/import/ImportParts';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { Button } from '@/components/ui/Button';
@@ -276,8 +277,8 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
 
             {progress?.status === 'complete' ? (
               <View style={importStyles.stack}>
-                <Text variant="subheading" tone="success">
-                  Import complete
+                <Text variant="subheading" tone="success" accessibilityRole="header">
+                  Your import is finished
                 </Text>
                 <Text variant="bodySmall">
                   {`${capitalize(clientLabel)}s brought in: ${progress.imported_clients ?? 0}${
@@ -300,6 +301,7 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
                 {qa && qa.checked > 0 ? (
                   <ImportBanner tone={qa.mismatches.length === 0 ? 'success' : 'warning'}>{qa.summary}</ImportBanner>
                 ) : null}
+                <FinishedNextSteps sessionId={sessionId} undoUntil={progress.undo_available_until ?? null} />
                 <Button label="Share the import report" variant="secondary" loading={sharing} onPress={() => void shareReport()} />
                 <Button label={`See your ${clientLabel.toLowerCase()}s`} onPress={() => router.replace('/clients' as Href)} />
                 <Button label="Back to imports" variant="ghost" onPress={() => router.replace(IMPORT_HUB_ROUTE)} />
@@ -308,11 +310,15 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
 
             {progress?.status === 'failed' ? (
               <View style={importStyles.stack}>
-                <Text variant="subheading" tone="danger">
-                  Import failed
+                <Text variant="subheading" tone="danger" accessibilityRole="header">
+                  The import stopped part way
                 </Text>
                 <Text variant="bodySmall" tone="secondary">
-                  {progress.error_message?.trim() || 'No details came back. Check your imports or try again.'}
+                  {progress.error_message?.trim() || 'No details came back.'}
+                </Text>
+                <Text variant="bodySmall">
+                  Anything added before it stopped is still in your account. Undo it from your imports, then start a new
+                  import.
                 </Text>
                 <Button label="Back to imports" variant="secondary" onPress={() => router.replace(IMPORT_HUB_ROUTE)} />
               </View>

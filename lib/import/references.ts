@@ -26,7 +26,15 @@ export function referencesForTab(refs: BookingReference[], tab: string, tabCount
   const unresolved = refs.filter((r) => !r.is_resolved);
   if (unresolved.length > 0 && tabCount === 0) return unresolved;
   if (tab === OTHER_TAB) return unresolved.filter((r) => !isKnownReferenceType(r.reference_type));
-  return refs.filter((r) => r.reference_type === tab);
+  return unresolved.filter((r) => r.reference_type === tab);
+}
+
+/**
+ * The list with names opened again by Change (review U4) counted as open, so their controls show
+ * until a new choice is saved.
+ */
+export function withReopened(refs: BookingReference[], reopened: ReadonlySet<string>): BookingReference[] {
+  return reopened.size === 0 ? refs : refs.map((r) => (reopened.has(r.id) ? { ...r, is_resolved: false } : r));
 }
 
 export function referenceTabLabel(t: string): string {

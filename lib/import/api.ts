@@ -10,6 +10,10 @@ import { FRIENDLY_OFFLINE_ERROR } from '@/lib/api/friendly-errors';
 import { formDataFile } from '@/lib/api/form-data-file';
 import { EXECUTE_TIMEOUT_MS } from '@/lib/import/progress';
 import type {
+  AcceptableField,
+  ExistingClientDecision,
+  ExistingClientPage,
+  ReadPreview,
   BulkCreateResult,
   ExecuteResult,
   ExtractResult,
@@ -72,6 +76,7 @@ export function createImportApi(token: string | null | (() => string | null)) {
 
   return {
     getSession: (id: string) => call<SessionDetail>(`${BASE}/${enc(id)}`),
+    readPreview: (id: string) => call<ReadPreview>(`${BASE}/${enc(id)}/read-preview`),
     patchSettings: (id: string, settings: Record<string, unknown>) =>
       call<{ session?: unknown }>(`${BASE}/${enc(id)}`, json('PATCH', { session_settings: settings })),
 
@@ -121,6 +126,12 @@ export function createImportApi(token: string | null | (() => string | null)) {
         timeoutMs: SLOW_TIMEOUT_MS,
       }),
     validationJob: (id: string) => call<ValidationJob>(`${BASE}/${enc(id)}/validate`),
+    existingClients: (id: string, offset: number, limit = 10) =>
+      call<ExistingClientPage>(`${BASE}/${enc(id)}/existing-clients?offset=${offset}&limit=${limit}`),
+    saveExistingClient: (
+      id: string,
+      body: { file_id: string; row_number: number; decision?: ExistingClientDecision; accept?: AcceptableField[] },
+    ) => call<{ ok: boolean }>(`${BASE}/${enc(id)}/existing-clients`, json('PATCH', body)),
     decideIssue: (id: string, issueId: string, decision: string) =>
       call<{ ok: boolean }>(`${BASE}/${enc(id)}/issues/${enc(issueId)}`, json('PATCH', { user_decision: decision })),
     decideIssueType: (id: string, issueType: string, decision: string) =>
@@ -132,6 +143,9 @@ export function createImportApi(token: string | null | (() => string | null)) {
     executeBatch: (id: string) =>
       call<ExecuteResult>(`${BASE}/${enc(id)}/execute`, { ...json('POST', {}), timeoutMs: EXECUTE_TIMEOUT_MS }),
     progress: (id: string) => call<ImportProgress>(`${BASE}/${enc(id)}/progress`),
+    remindersOff: (id: string) => call<{ upcoming_off: number }>(`${BASE}/${enc(id)}/reminders`),
+    turnOnReminders: (id: string) =>
+      call<{ ok: boolean; turned_on: number }>(`${BASE}/${enc(id)}/reminders`, { method: 'POST', timeoutMs: SLOW_TIMEOUT_MS }),
     qa: (id: string) => call<{ report?: QaReport }>(`${BASE}/${enc(id)}/qa`, { method: 'POST', timeoutMs: AI_TIMEOUT_MS }),
 
     /** The import report, as CSV text (the route answers `text/csv`, not JSON). */

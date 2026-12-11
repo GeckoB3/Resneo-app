@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { ImportBanner, importStyles } from '@/components/import/ImportParts';
+import { ReadPreviewCard } from '@/components/import/ReadPreviewCard';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { SplitEditorSheet } from '@/components/import/SplitEditorSheet';
 import { ValueMapPanel } from '@/components/import/ValueMapPanel';
@@ -153,10 +154,17 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
       <View style={importStyles.tight}>
         <Text variant="heading">Review</Text>
         <Text variant="bodySmall" tone="secondary">
-          Check how each column is used, including custom profile fields and split columns, before we check your rows.
+          Check how we read your file, and how each column is used, before we check every row.
         </Text>
       </View>
       {error ? <ImportBanner tone="danger">{error}</ImportBanner> : null}
+
+      <ReadPreviewCard sessionId={sessionId} />
+      {files.length > 0 ? (
+        <Text variant="label" accessibilityRole="header">
+          How each column is used
+        </Text>
+      ) : null}
 
       {files.length === 0 ? (
         <Text variant="bodySmall" tone="secondary">

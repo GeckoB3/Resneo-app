@@ -1,5 +1,5 @@
 import { Stack, useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -8,7 +8,9 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
+import { useImportApi } from '@/lib/import/api';
 import { IMPORT_HUB_ROUTE, IMPORT_STEPS, importStepRoute, type ImportStepKey } from '@/lib/import/session-status';
+import { IMPORT_STEPS_LOCKED_NOTE, importStepStates } from '@/lib/import/step-states';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
 
@@ -63,8 +65,26 @@ export function ImportStepFrame({
 /** "Step 2 of 6, Map", a chip per step, and Back to imports. */
 export function ImportStepBar({ sessionId, step }: { sessionId: string; step: ImportStepKey }) {
   const router = useRouter();
+  const api = useImportApi();
   const index = IMPORT_STEPS.findIndex((s) => s.key === step);
   const current = IMPORT_STEPS[index];
+  // Whether the import has started: its earlier steps are then read only (web review A6, B1).
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => api.progress(sessionId))
+      .then((p) => {
+        if (live) setLocked(p?.locked === true);
+      })
+      .catch(() => {
+        // The bar stays as it was; the server still refuses changes to a started import.
+      });
+    return () => {
+      live = false;
+    };
+  }, [api, sessionId, step]);
+  const states = importStepStates(step, locked);
   return (
     <View style={styles.bar} accessibilityLabel="Data import steps">
       <View style={styles.barTop}>
@@ -77,7 +97,7 @@ export function ImportStepBar({ sessionId, step }: { sessionId: string; step: Im
         {IMPORT_STEPS.map((s, i) => (
           <Chip
             key={s.key}
-            label={`${i + 1}. ${s.label}`}
+            label={`${states[s.key] === 'done' ? '✓' : states[s.key] === 'locked' ? '🔒' : `${i + 1}.`} ${s.label}`}
             selected={s.key === step}
             onPress={() => {
               if (s.key !== step) router.replace(importStepRoute(sessionId, s.key));
@@ -85,6 +105,11 @@ export function ImportStepBar({ sessionId, step }: { sessionId: string; step: Im
           />
         ))}
       </ScrollView>
+      {locked && step !== 'importing' ? (
+        <Text variant="caption" tone="secondary">
+          {IMPORT_STEPS_LOCKED_NOTE}
+        </Text>
+      ) : null}
     </View>
   );
 }

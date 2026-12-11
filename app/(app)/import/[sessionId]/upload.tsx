@@ -13,7 +13,9 @@ import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { importErrorCode, importErrorMessage, useImportApi } from '@/lib/import/api';
 import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
-import type { ImportFile, KindDetection, ReshapePreview } from '@/lib/import/types';
+import { ExportGuide } from '@/components/import/ExportGuide';
+import { earlierUploadMessage } from '@/lib/import/export-guide-copy';
+import type { EarlierUpload, ImportFile, KindDetection, ReshapePreview } from '@/lib/import/types';
 import {
   canContinueUpload,
   FILE_TYPE_OPTIONS,
@@ -50,6 +52,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
   const toast = useToast();
   const api = useImportApi();
   const [files, setFiles] = useState<ImportFile[]>([]);
+  const [earlierUploads, setEarlierUploads] = useState<Record<string, EarlierUpload>>({});
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +70,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
     try {
       const data = await api.getSession(sessionId);
       setFiles(data.files ?? []);
+      setEarlierUploads(data.earlier_uploads ?? {});
     } catch (e) {
       setError(importErrorMessage(e, 'This import could not be loaded.'));
     }
@@ -233,6 +237,8 @@ function UploadStep({ sessionId }: { sessionId: string }) {
         </Text>
       </View>
 
+      {!loading && files.length === 0 ? <ExportGuide /> : null}
+
       <Button
         label={uploading ? 'Uploading…' : 'Choose files'}
         loading={uploading}
@@ -268,6 +274,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
               key={f.id}
               file={f}
               detection={detections[f.id]}
+              earlier={earlierUploads[f.id]}
               isReshaping={reshaping.has(f.id) || f.reshape_status === 'pending'}
               preview={reshapePreview[f.id]}
               reshapeError={reshapeFailed[f.id]}
@@ -289,7 +296,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
           <View style={importStyles.stack}>
             <Text variant="label">Supported files</Text>
             <Text variant="bodySmall" tone="secondary">
-              Excel workbooks (.xlsx, .xls) and CSV exports from salon, clinic and studio booking systems all work,
+              Excel workbooks (.xlsx, .xls) and CSV exports from your old booking system all work,
               including files with title rows, several sheets or unusual characters. On the next step your columns are
               matched to ResNeo fields automatically and you check the result, so we do not need to recognise your old
               system.
@@ -338,6 +345,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
 function FileCard({
   file: f,
   detection: det,
+  earlier,
   isReshaping,
   preview,
   reshapeError,
@@ -347,6 +355,7 @@ function FileCard({
 }: {
   file: ImportFile;
   detection: KindDetection | undefined;
+  earlier: EarlierUpload | undefined;
   isReshaping: boolean;
   preview: ReshapeShown | undefined;
   reshapeError: string | undefined;
@@ -373,6 +382,11 @@ function FileCard({
           {det && !det.applied && det.detected_kind !== 'unknown' && f.file_type === 'unknown' ? (
             <Text variant="caption" color={colors.warning}>
               {`Our best guess: ${KIND_LABELS[det.detected_kind] ?? det.detected_kind}. ${det.reason} Please confirm below.`}
+            </Text>
+          ) : null}
+          {earlier ? (
+            <Text variant="caption" color={colors.warning}>
+              {earlierUploadMessage(earlier)}
             </Text>
           ) : null}
         </View>

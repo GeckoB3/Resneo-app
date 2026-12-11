@@ -2,7 +2,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ExistingClientsCard } from '@/components/import/ExistingClientsCard';
 import { ImportBanner, ProgressBar, TickRow, importStyles } from '@/components/import/ImportParts';
+import { PastOutcomeCard } from '@/components/import/PastOutcomeCard';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { RowPreviewSheet } from '@/components/import/RowPreviewSheet';
 import { Badge } from '@/components/ui/Badge';
@@ -82,6 +84,8 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const [approveError, setApproveError] = useState<string | null>(null);
   const [startedStatus, setStartedStatus] = useState<'importing' | 'complete' | 'undone' | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [pastOutcome, setPastOutcome] = useState<'completed' | 'booked'>('completed');
+  const [dateOrderChosen, setDateOrderChosen] = useState(false);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const alive = useRef(true);
 
@@ -98,6 +102,8 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
     setSummary(data.session?.session_settings?.validation_summary ?? null);
     setHasBookingFile(Boolean(data.session?.has_booking_file));
     setSendReminders(data.session?.session_settings?.send_import_reminders === true);
+    setPastOutcome(data.session?.session_settings?.past_not_started_outcome === 'booked' ? 'booked' : 'completed');
+    setDateOrderChosen(Boolean(data.session?.session_settings?.ambiguous_date_format));
     const map: Record<string, string> = {};
     for (const f of data.files ?? []) map[f.id] = f.filename;
     setFilesById(map);
@@ -303,18 +309,28 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const undecided = unresolvedExistingClients(issues);
   const defaultsBlocking = bookingDefaultsBlocking(issues);
   const canProceed = canApproveImport({ jobError, busy, started: startedStatus !== null, issues });
-  const warningCount = counts?.warningCount ?? summary?.warning_issue_count ?? 0;
-  const errorCount = counts?.errorCount ?? summary?.error_issue_count ?? 0;
+  const hasExisting = issues.some((i) => i.issue_type === 'existing_client');
+  const hasAmbiguous = issues.some((i) => i.issue_type === 'date_format_ambiguous');
+  const hasInvalidEmails = issues.some((i) => i.issue_type === 'email_invalid');
+  const pastRows = summary?.past_not_started_rows ?? 0;
+  /** The choices still open, counted as the web counts them. */
+  const openChoices =
+    (undecided > 0 ? 1 : 0) + (hasAmbiguous && !dateOrderChosen ? 1 : 0) + (issues.some((i) => i.issue_type === 'email_invalid' && !i.user_decision) ? 1 : 0);
+  const leftOut = (blockingRows ?? 0) + repeatedRows;
+  const infoGroups = grouped.filter(([t]) => t !== 'existing_client');
 
   return (
     <View style={importStyles.stack}>
       <View style={importStyles.tight}>
-        <Text variant="heading">Validate</Text>
+        <Text variant="heading">Check your files</Text>
         <Text variant="bodySmall" tone="secondary">
-          We check your rows for missing details, duplicates and dates that could be read two ways. Large files are
-          checked in the background, and your progress is saved, so you can leave and come back.
+          We check every row before anything is imported. Big files are checked in the background, and your progress is
+          saved, so you can leave and come back.
         </Text>
       </View>
+      {!busy && !startedStatus ? (
+        <Button label="Check my files again" variant="secondary" size="sm" onPress={() => void runValidation()} style={styles.start} />
+      ) : null}
 
       {!busy && plan ? (
         <ImportBanner tone="info" title={plan.headline}>
@@ -346,7 +362,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
       ) : null}
 
       {jobError ? (
-        <ImportBanner tone="danger" action={{ label: 'Check again', onPress: () => void runValidation() }}>
+        <ImportBanner tone="danger" action={{ label: 'Check my files again', onPress: () => void runValidation() }}>
           {jobError}
         </ImportBanner>
       ) : null}
@@ -383,20 +399,11 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
       {!busy && summary && totalRows !== null ? (
         <Card padded>
           <View style={importStyles.tight}>
-            <Text variant="subheading">Check complete</Text>
-            <Text variant="bodySmall">
-              {`✓ ${rowsReady ?? 0} of ${totalRows} rows ready to import${
-                blockingRows ? ` (${blockingRows} ${plural(blockingRows, 'row has', 'rows have')} problems that stop ${plural(blockingRows, 'it', 'them')})` : ''
-              }`}
+            <Text variant="bodyMedium">{`${(rowsReady ?? 0).toLocaleString('en-GB')} of ${totalRows.toLocaleString('en-GB')} rows ready to import`}</Text>
+            <Text variant="bodySmall" color={openChoices > 0 && !startedStatus ? colors.warning : undefined}>
+              {`${startedStatus ? 0 : openChoices} ${plural(openChoices, 'choice', 'choices')} for you to make`}
             </Text>
-            <Text variant="bodySmall">
-              {`⚠ ${warningCount} ${plural(warningCount, 'warning', 'warnings')}${
-                existingRows ? `. ${existingRows} ${plural(existingRows, 'row may match an existing', 'rows may match existing')} ${plural(existingRows, clientLabel.toLowerCase(), clientPluralLower)}` : ''
-              }`}
-            </Text>
-            <Text variant="bodySmall">
-              {`✗ ${errorCount} ${plural(errorCount, 'error', 'errors')} (those rows are left out unless you choose Import anyway where it is offered)`}
-            </Text>
+            <Text variant="bodySmall">{`${leftOut.toLocaleString('en-GB')} rows left out, with reasons below`}</Text>
             {staffSkipped > 0 ? (
               <Text variant="caption" tone="muted">
                 {`${staffSkipped} staff ${plural(staffSkipped, 'list was', 'lists were')} used for matching only, not imported as rows.`}
@@ -416,16 +423,22 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </Card>
       ) : null}
 
-      {!busy && !startedStatus && issues.some((i) => i.issue_type === 'date_format_ambiguous') ? (
+      {!busy && !startedStatus && (hasAmbiguous || hasExisting || hasInvalidEmails || pastRows > 0) ? (
+        <Text variant="subheading" accessibilityRole="header">
+          Your choices
+        </Text>
+      ) : null}
+
+      {!busy && !startedStatus && hasAmbiguous ? (
         <ImportBanner tone="warning" title="Some dates could be read two ways">
-          <Text variant="bodySmall">Choose how to read dates like 03/04/2025.</Text>
+          <Text variant="bodySmall">A date like 03/04/2025 could be 3 April or 4 March. Which comes first in your file?</Text>
           <View style={importStyles.row}>
             {DATE_FORMAT_OPTIONS.map((o) => (
               <Chip key={o.value} label={o.label} selected={dateChoice === o.value} onPress={() => setDateChoice(o.value)} />
             ))}
           </View>
           <Button
-            label="Apply and check again"
+            label="Use this and check again"
             size="sm"
             disabled={!dateChoice}
             onPress={() => {
@@ -436,12 +449,16 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </ImportBanner>
       ) : null}
 
-      {!busy && !startedStatus && issues.some((i) => i.issue_type === 'existing_client') ? (
-        <View style={importStyles.row}>
-          <Button label={`Update all existing ${clientPluralLower}`} size="sm" onPress={() => void decideAll('existing_client', 'update_existing')} />
-          <Button label="Skip all duplicates" size="sm" variant="secondary" onPress={() => void decideAll('existing_client', 'skip')} />
-        </View>
+      {!busy && hasExisting ? (
+        <ExistingClientsCard
+          sessionId={sessionId}
+          clientWord={clientLabel}
+          disabled={startedStatus !== null}
+          onDecided={() => void refreshIssues()}
+        />
       ) : null}
+
+      {!busy && !startedStatus && pastRows > 0 ? <PastOutcomeCard sessionId={sessionId} count={pastRows} initial={pastOutcome} /> : null}
 
       {!busy && !startedStatus && issues.some((i) => i.issue_type === 'email_invalid') ? (
         <View style={importStyles.tight}>
@@ -455,10 +472,12 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </View>
       ) : null}
 
-      {!busy && issues.length > 0 ? (
+      {!busy && infoGroups.length > 0 ? (
         <View style={importStyles.stack}>
-          <Text variant="label">Issues by type</Text>
-          {grouped.map(([issueType, list]) => (
+          <Text variant="subheading" accessibilityRole="header">
+            For your information
+          </Text>
+          {infoGroups.map(([issueType, list]) => (
             <Card key={issueType} padded testID={`import-issues-${issueType}`}>
               <View style={importStyles.tight}>
                 <Text variant="label">{issueTypeLabel(issueType, clientLabel)}</Text>
@@ -506,16 +525,16 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
 
       {!busy && defaultsBlocking ? (
         <ImportBanner tone="danger" title="Your business is not ready for a booking import yet">
-          {'Resolve the "Business setup needed" issue above (set up the business, then check again) before you start the import.'}
+          {'Finish the business setup named under For your information, then check your files again, before you start the import.'}
         </ImportBanner>
       ) : null}
 
       {!busy && !startedStatus && undecided > 0 ? (
         <ImportBanner
           tone="warning"
-          title={`Decide what to do with ${undecided} existing-${clientLabel.toLowerCase()} ${plural(undecided, 'match', 'matches')}`}>
-          Choose Update existing or Skip row for each, or use the buttons above for all of them. The import cannot start
-          while any are undecided.
+          title={`${undecided} ${plural(undecided, 'row needs', 'rows need')} a choice about ${clientPluralLower} already in ResNeo`}>
+          Choose Update, Add as new or Skip for each, or use Fill in blanks for all. The import cannot start until each
+          has a choice.
         </ImportBanner>
       ) : null}
 
@@ -537,8 +556,10 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
       ) : null}
 
       {!busy && !startedStatus && rowsReady !== null && totalRows !== null ? (
-        <ImportBanner tone="info" title="Ready to import">
-          {`Up to ${rowsReady} of ${totalRows} rows can be brought in. Rows with problems that stop them are left out, unless you chose Import anyway for an email.`}
+        <ImportBanner
+          tone="info"
+          title={openChoices > 0 ? `Make your ${openChoices === 1 ? 'choice' : `${openChoices} choices`}, then review and approve the import.` : 'Ready to import'}>
+          {`Up to ${rowsReady} of ${totalRows} rows can be imported. Rows with a problem are left out, and the report lists each one with the reason.`}
         </ImportBanner>
       ) : null}
 
@@ -600,7 +621,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         <View style={styles.sheetFooter}>
           <Button label="Not yet" variant="secondary" disabled={approving} onPress={() => setShowApprove(false)} style={styles.flex} />
           <Button
-            label={approving ? 'Starting…' : 'Approve and start import'}
+            label={approving ? 'Starting…' : 'Approve and start the import'}
             loading={approving}
             disabled={approving || !canProceed}
             onPress={() => void approveAndStart()}

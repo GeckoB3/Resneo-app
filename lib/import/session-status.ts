@@ -14,7 +14,7 @@ export const IMPORT_STEPS: { key: ImportStepKey; label: string }[] = [
   { key: 'map', label: 'Map' },
   { key: 'review', label: 'Review' },
   { key: 'references', label: 'Services and staff' },
-  { key: 'validate', label: 'Validate' },
+  { key: 'validate', label: 'Check your files' },
   { key: 'importing', label: 'Import' },
 ];
 
@@ -45,18 +45,17 @@ export function statusTone(session: HubSession): BadgeTone {
   return 'neutral';
 }
 
-/** The pill's words: "Undone" wins, else the status in plain words. */
+/** The pill's words, as the web hub words them (web `hub-status.ts`; review U12, U18). */
 export function statusLabel(session: HubSession): string {
-  if (session.undone_at) return 'Undone';
+  if (session.undone_at || session.status === 'undone') return 'Undone';
+  if (session.status === 'importing') return session.undo_kind === 'stalled' ? 'Stopped part way' : 'Running';
   const words: Record<string, string> = {
-    uploading: 'Uploading',
-    mapping: 'Mapping',
-    validating: 'Checking',
-    ready: 'Ready',
-    importing: 'Importing',
-    complete: 'Complete',
-    failed: 'Failed',
-    undone: 'Undone',
+    uploading: 'Setting up',
+    mapping: 'Setting up',
+    validating: 'Checking your files',
+    ready: 'Ready to approve',
+    complete: 'Finished',
+    failed: 'Stopped part way',
   };
   return words[session.status] ?? session.status.replace(/_/g, ' ');
 }

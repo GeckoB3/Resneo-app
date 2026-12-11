@@ -7,11 +7,13 @@ import { ImportBanner, OptionPickerSheet, SelectField, TickRow, importStyles } f
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { keptMatchLine, needsSkipConfirm, skipConfirmCopy } from '@/lib/import/kept-match-line';
 import {
   bulkCreateOperations,
   bulkRowsFor,
@@ -22,6 +24,7 @@ import {
   entityTypeForReference,
   optionsForReference,
   referencesForTab,
+  withReopened,
   referenceTabLabel,
   referenceTabs,
   servicesLookFresh,
@@ -139,11 +142,23 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
   }, [api, sessionId, loadSession, loadCatalog, loadDefaults]);
 
   const resolved = extract?.referencesResolved === true || resolvedFlag;
-  const tabs = useMemo(() => referenceTabs(refs), [refs]);
+  // Decided names opened again with Change (U4), and the list as the controls see it.
+  const [reopened, setReopened] = useState<Set<string>>(new Set());
+  const [skipping, setSkipping] = useState<BookingReference | null>(null);
+  const [confirmAccept, setConfirmAccept] = useState(false);
+  const openRefs = useMemo(() => withReopened(refs, reopened), [refs, reopened]);
+  const decided = refs.filter((r) => r.is_resolved && !reopened.has(r.id));
+  const doneEditing = (refId: string) =>
+    setReopened((prev) => {
+      const next = new Set(prev);
+      next.delete(refId);
+      return next;
+    });
+  const tabs = useMemo(() => referenceTabs(openRefs), [openRefs]);
   // The chosen tab, or the first one left when it has emptied (the web's effect, without a re-render).
   const tab = tabs.length && !tabs.includes(chosenTab) ? tabs[0]! : chosenTab;
-  const listed = useMemo(() => referencesForTab(refs, tab, tabs.length), [refs, tab, tabs.length]);
-  const unmatched = refs.filter((r) => !r.is_resolved);
+  const listed = useMemo(() => referencesForTab(openRefs, tab, tabs.length), [openRefs, tab, tabs.length]);
+  const unmatched = openRefs.filter((r) => !r.is_resolved);
   const showMapping = !extract?.requiresTableConfirmation && Boolean(catalog) && unmatched.length > 0;
   const suggestions = unmatched.filter((r) => r.ai_suggested_entity_id);
   const unmatchedServices = unmatched.filter((r) => r.reference_type === 'service').length;
@@ -171,13 +186,22 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
     try {
       await resolveOnServer(ref, pick);
       await refreshResolved();
+      doneEditing(ref.id);
     } catch (e) {
       setError(importErrorMessage(e, 'That match could not be saved. Please try again.'));
     }
     setBusyRef(null);
   }
 
+  /** Low-confidence picks are named before anything is accepted (U4). */
+  const unsureSuggestions = suggestions.filter((r) => r.ai_confidence === 'low');
+  function askAcceptAll() {
+    if (unsureSuggestions.length > 0) setConfirmAccept(true);
+    else void acceptAll();
+  }
+
   async function acceptAll() {
+    setConfirmAccept(false);
     setAcceptingAll(true);
     setError(null);
     let failures = 0;
@@ -199,12 +223,20 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
     setAcceptingAll(false);
   }
 
+  /** Leaving out many appointments asks first (U4). */
+  function askSkip(ref: BookingReference) {
+    if (needsSkipConfirm(ref)) setSkipping(ref);
+    else void applySkip(ref);
+  }
+
   async function applySkip(ref: BookingReference) {
+    setSkipping(null);
     setBusyRef(ref.id);
     setError(null);
     try {
       await api.resolveReference(sessionId, ref.id, { resolution_action: 'skip' });
       await refreshResolved();
+      doneEditing(ref.id);
     } catch (e) {
       setError(importErrorMessage(e, 'That could not be saved. Please try again.'));
     }
@@ -219,6 +251,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
       await api.resolveReference(sessionId, ref.id, createReferenceBody(ref, draft));
       setCreateOpen((prev) => ({ ...prev, [ref.id]: false }));
       await refreshResolved();
+      doneEditing(ref.id);
     } catch (e) {
       setError(importErrorMessage(e, 'That could not be created. Please try again.'));
     }
@@ -393,7 +426,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
                     label={acceptingAll ? 'Accepting…' : `Accept all ${suggestions.length} suggestions`}
                     loading={acceptingAll}
                     disabled={acceptingAll}
-                    onPress={() => void acceptAll()}
+                    onPress={askAcceptAll}
                   />
                 ) : null}
 
@@ -447,7 +480,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
                                   }}
                                 />
                               ) : null}
-                              <Button label="Skip" size="sm" variant="ghost" disabled={busy} onPress={() => void applySkip(ref)} />
+                              <Button label="Skip" size="sm" variant="ghost" disabled={busy} onPress={() => askSkip(ref)} />
                             </View>
                             {open && createLabel ? (
                               <View style={[styles.create, { borderColor: colors.success }]}>
@@ -499,7 +532,42 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
               </View>
             ) : null}
 
-            {resolved && !extract.requiresTableConfirmation ? (
+            {catalog && !extract.requiresTableConfirmation && decided.length > 0 ? (
+              <View style={importStyles.stack} testID="import-kept-matches">
+                <View style={importStyles.tight}>
+                  <Text variant="label" accessibilityRole="header">
+                    Your choices
+                  </Text>
+                  <Text variant="caption" tone="secondary">
+                    These are kept if you go back a step and come here again.
+                  </Text>
+                </View>
+                {decided.map((ref) => {
+                  const id = ref.resolution_action === 'create' ? (ref.created_entity_id ?? ref.resolved_entity_id) : ref.resolved_entity_id;
+                  const name = optionsForReference(ref, catalog).find((o) => o.id === id)?.name ?? null;
+                  const line = keptMatchLine(ref, name);
+                  return (
+                    <View key={ref.id} style={importStyles.between}>
+                      <View style={[importStyles.tight, styles.flex]}>
+                        <Text variant="bodyMedium">{ref.raw_value}</Text>
+                        <Text variant="caption" color={line.skipped ? colors.warning : undefined} tone={line.skipped ? undefined : 'secondary'}>
+                          {line.text}
+                        </Text>
+                      </View>
+                      <Button
+                        label="Change"
+                        size="sm"
+                        variant="secondary"
+                        accessibilityLabel={`Change the choice for ${ref.raw_value}`}
+                        onPress={() => setReopened((prev) => new Set(prev).add(ref.id))}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+
+            {resolved && reopened.size === 0 && !extract.requiresTableConfirmation ? (
               <ImportBanner tone="success" title="Everything is matched up">
                 Your services and staff are all set for this import. Continue when you are ready.
               </ImportBanner>
@@ -510,7 +578,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
 
       <View style={importStyles.between}>
         <Button label="Back" variant="secondary" onPress={() => router.replace(importStepRoute(sessionId, 'review'))} />
-        <Button label="Continue to Validate" disabled={!resolved} onPress={() => router.push(importStepRoute(sessionId, 'validate'))} />
+        <Button label="Continue" disabled={!resolved} onPress={() => router.push(importStepRoute(sessionId, 'validate'))} />
       </View>
 
       <OptionPickerSheet
@@ -524,6 +592,31 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
           setPickingFor(null);
         }}
         onClose={() => setPickingFor(null)}
+      />
+
+      <ConfirmSheet
+        visible={skipping !== null}
+        title={skipping ? skipConfirmCopy(skipping).title : ''}
+        message={skipping ? skipConfirmCopy(skipping).message : undefined}
+        confirmLabel={skipping ? skipConfirmCopy(skipping).confirmLabel : undefined}
+        cancelLabel="Keep them"
+        destructive
+        onConfirm={() => {
+          if (skipping) void applySkip(skipping);
+        }}
+        onClose={() => setSkipping(null)}
+      />
+
+      <ConfirmSheet
+        visible={confirmAccept}
+        title="Check these first"
+        message={`We are less sure about ${unsureSuggestions.length === 1 ? 'this match' : 'these matches'}:\n${unsureSuggestions
+          .map((r) => `${r.raw_value} to ${r.ai_suggested_entity_name ?? 'the suggestion'}`)
+          .join('\n')}\nAccept all ${suggestions.length} suggestions anyway?`}
+        confirmLabel="Accept all"
+        cancelLabel="Check them first"
+        onConfirm={() => void acceptAll()}
+        onClose={() => setConfirmAccept(false)}
       />
 
       <BulkCreateSheet
