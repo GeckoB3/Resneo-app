@@ -21,7 +21,9 @@ import {
   formatImportDateTime,
   importedCountsLine,
   importStepRoute,
+  canUndo,
   isComplete,
+  undoLabel,
   statusLabel,
   statusTone,
 } from '@/lib/import/session-status';
@@ -240,7 +242,8 @@ function SessionCard({
   const { colors } = useTheme();
   const complete = isComplete(s);
   const showCounts = complete && !s.undone_at && !s.undo_incomplete;
-  const undoWindowOpen = complete && !s.undone_at && Boolean(s.undo_available_until);
+  const undoOpen = canUndo(s);
+  const undoWindowOpen = undoOpen && (s.undo_kind ?? 'window') === 'window' && Boolean(s.undo_available_until);
   return (
     <Card padded testID={`import-session-${s.id}`}>
       <View style={importStyles.tight}>
@@ -273,7 +276,7 @@ function SessionCard({
         {canContinue(s) ? <Button label="Continue" size="sm" variant="secondary" onPress={onContinue} /> : null}
         {canResume(s) ? <Button label="Resume import" size="sm" onPress={onResume} /> : null}
         {complete ? <Button label="Report" size="sm" variant="secondary" loading={sharing} onPress={onReport} /> : null}
-        {complete ? <Button label="Undo" size="sm" variant="secondary" onPress={onUndo} /> : null}
+        {undoOpen ? <Button label={undoLabel(s)} size="sm" variant="secondary" onPress={onUndo} /> : null}
         <Button label="Delete" size="sm" variant="ghost" loading={deleting} onPress={onDelete} />
       </View>
     </Card>

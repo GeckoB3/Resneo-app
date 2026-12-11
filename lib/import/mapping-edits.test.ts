@@ -127,12 +127,14 @@ describe('mapping edits', () => {
   });
 
   it('saves, previews and removes a split', () => {
-    const draft = { source: 'Name', separator: ' ', parts: ['first_name', '', 'last_name'] };
+    // A blank middle part keeps its place, so last_name still reads the third piece (web review
+    // A13); a blank at the end is trimmed.
+    const draft = { source: 'Name', separator: ' ', parts: ['first_name', '', 'last_name', ''] };
     const next = withSplit([map('Name', 'full_name')], F, draft);
     expect(next).toEqual([
       expect.objectContaining({
         action: 'split',
-        split_config: { separator: ' ', parts: [{ field: 'first_name' }, { field: 'last_name' }] },
+        split_config: { separator: ' ', parts: [{ field: 'first_name' }, { field: '' }, { field: 'last_name' }] },
       }),
     ]);
     expect(splitPreview('Mary Ann Jones', { source: 'Name', separator: ' ', parts: ['first_name', 'last_name'] })).toEqual([
@@ -140,7 +142,7 @@ describe('mapping edits', () => {
       { field: 'last_name', value: 'Ann Jones' },
     ]);
     expect(withoutSplit(next, F, 'Name')).toEqual([]);
-    expect(defaultSplitDraft(next, file(), 'Name').parts).toEqual(['first_name', 'last_name']);
+    expect(defaultSplitDraft(next, file(), 'Name').parts).toEqual(['first_name', '', 'last_name']);
   });
 
   it('sends one row per column, the last edit winning', () => {

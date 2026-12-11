@@ -34,6 +34,7 @@ export function issueTypeLabel(t: string, clientLabel = 'Client'): string {
     booking_overlap: 'Upcoming appointments that overlap',
     phone_invalid: 'Phone numbers that look wrong',
     duration_unreadable: 'Lengths we could not read (the service length is used)',
+    past_not_started: 'Past appointments with no outcome',
   };
   return labels[t] ?? t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }

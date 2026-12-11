@@ -173,9 +173,21 @@ export function defaultSplitDraft(
   return { source, separator, parts };
 }
 
-/** Save a split draft as the column's mapping (empty parts are dropped). */
+/**
+ * A split's parts as saved: each keeps its place, a blank one as `{ field: '' }` (the server skips
+ * it), trailing blanks trimmed. Dropping a blank part moved every later one forward, so
+ * [skip, date, time] saved as [date, time] (web review A13; the same rule as the web's
+ * `positionalSplitParts`).
+ */
+export function positionalSplitParts(fields: readonly (string | null | undefined)[]): { field: string }[] {
+  const parts = fields.map((f) => ({ field: f || '' }));
+  while (parts.length && !parts[parts.length - 1]!.field) parts.pop();
+  return parts;
+}
+
+/** Save a split draft as the column's mapping (each part keeps its place). */
 export function withSplit(mappings: MappingRow[], fileId: string, draft: SplitDraft): MappingRow[] {
-  const parts = draft.parts.filter(Boolean);
+  const parts = positionalSplitParts(draft.parts);
   if (parts.length === 0) return mappings;
   return [
     ...mappings.filter((m) => !(m.file_id === fileId && m.source_column === draft.source)),
@@ -184,7 +196,7 @@ export function withSplit(mappings: MappingRow[], fileId: string, draft: SplitDr
       source_column: draft.source,
       target_field: null,
       action: 'split',
-      split_config: { separator: draft.separator || ' ', parts: parts.map((field) => ({ field })) },
+      split_config: { separator: draft.separator || ' ', parts },
       user_overridden: true,
     },
   ];
@@ -198,11 +210,15 @@ export function withoutSplit(mappings: MappingRow[], fileId: string, source: str
 /** What the first sample value becomes under a split draft (the last part takes the rest). */
 export function splitPreview(sample: string, draft: SplitDraft): { field: string; value: string }[] {
   if (!sample) return [];
+  // The rule the import applies: positions as saved, the last kept part takes the rest.
   const sep = draft.separator || ' ';
-  const segs = sample.split(sep).map((s) => s.trim()).filter(Boolean);
-  const lastIdx = draft.parts.length - 1;
+  const segs = sample.split(sep).map((s) => s.trim());
+  const lastIdx = positionalSplitParts(draft.parts).length - 1;
   return draft.parts
-    .map((field, i) => ({ field, value: i === lastIdx ? segs.slice(i).join(' ') : segs[i] ?? '' }))
+    .map((field, i) => ({
+      field,
+      value: i > lastIdx ? '' : i === lastIdx ? segs.slice(i).join(sep === ' ' ? ' ' : sep).trim() : segs[i] ?? '',
+    }))
     .filter((p) => p.field);
 }
 

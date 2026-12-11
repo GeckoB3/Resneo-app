@@ -10,6 +10,8 @@ export interface ImportUndoSummary {
   kept_items: number;
   kept_item_names: string[];
   kept_bookings?: number;
+  /** Bookings the team worked on after the import, so Undo kept them (web review B9, E5). */
+  kept_worked_bookings?: number;
 }
 
 /** Names shown per list; the count always covers everyone. */
@@ -45,6 +47,18 @@ export function describeImportUndoKept(summary: ImportUndoSummary | null | undef
       `${keptBookings} ${one ? 'booking was' : 'bookings were'} kept, because money was taken for ${
         one ? 'it' : 'them'
       } in ResNeo after the import. Payment records are never deleted. Cancel ${one ? 'it' : 'them'} instead if ${
+        one ? 'it is' : 'they are'
+      } not needed.`,
+    );
+  }
+
+  const keptWorked = summary.kept_worked_bookings ?? 0;
+  if (keptWorked > 0) {
+    const one = keptWorked === 1;
+    lines.push(
+      `${keptWorked} ${one ? 'booking was' : 'bookings were'} kept, because your team changed ${
+        one ? 'it' : 'them'
+      } after the import (checked in, completed, moved or similar). Cancel ${one ? 'it' : 'them'} instead if ${
         one ? 'it is' : 'they are'
       } not needed.`,
     );

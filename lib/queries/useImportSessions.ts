@@ -30,6 +30,10 @@ export interface ImportSessionRow {
   undo_summary?: ImportUndoSummary | null;
   /** An Undo stopped part-way: the counts no longer describe what is in the venue. */
   undo_incomplete?: boolean;
+  /** Whether Undo will run now, by the server's own rule (web undo-allowed.ts). */
+  undo_allowed?: boolean;
+  /** `stalled`: the import stopped moving, and Undo stops it first ("Stop and undo"). */
+  undo_kind?: string;
 }
 
 export interface ImportSessionsResponse {

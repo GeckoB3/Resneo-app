@@ -30,6 +30,8 @@ export interface HubSession {
   undone_at: string | null;
   undo_available_until?: string | null;
   undo_incomplete?: boolean;
+  undo_allowed?: boolean;
+  undo_kind?: string;
 }
 
 /** Statuses still being set up: Continue opens the Upload step. */
@@ -67,9 +69,26 @@ export function canResume(session: HubSession): boolean {
   return session.status === 'importing';
 }
 
-/** Report and Undo are offered on every complete import, as the web does. */
+/** Report is offered on every complete import, as the web does. */
 export function isComplete(session: HubSession): boolean {
   return session.status === 'complete';
+}
+
+/**
+ * Whether to offer Undo: the server says, by the rule Undo itself uses (web undo-allowed.ts). That
+ * covers a failed import that wrote rows, finishing an Undo that stopped part way, and a stalled
+ * import ("Stop and undo"), and never an import past its 24 hours (web review P1, P6, B5). An older
+ * server that does not say falls back to a complete import with a window still open.
+ */
+export function canUndo(session: HubSession, now: Date = new Date()): boolean {
+  if (typeof session.undo_allowed === 'boolean') return session.undo_allowed;
+  if (session.status !== 'complete' || session.undone_at || !session.undo_available_until) return false;
+  return new Date(session.undo_available_until).getTime() > now.getTime();
+}
+
+/** The Undo button's words: a stalled import is stopped first. */
+export function undoLabel(session: HubSession): string {
+  return session.undo_kind === 'stalled' ? 'Stop and undo' : 'Undo';
 }
 
 /** "12 Jun 2026, 14:30", as the web formats these dates. */

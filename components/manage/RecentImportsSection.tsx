@@ -8,10 +8,12 @@ import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { Text } from '@/components/ui/Text';
 import { importErrorMessage } from '@/lib/import/api';
 import {
+  canUndo as canUndoImport,
   formatImportDateTime,
   importedCountsLine,
   statusLabel,
   statusTone,
+  undoLabel,
 } from '@/lib/import/session-status';
 import { describeImportUndoKept } from '@/lib/import/undo-summary';
 import {
@@ -44,7 +46,8 @@ function ImportSessionCard({
 }) {
   const { colors } = useTheme();
   const isComplete = session.status === 'complete' && !session.undone_at;
-  const canUndo = isComplete && Boolean(session.undo_available_until);
+  const undoOpen = canUndoImport(session);
+  const undoWindowOpen = undoOpen && (session.undo_kind ?? 'window') === 'window' && Boolean(session.undo_available_until);
 
   return (
     <Card padded>
@@ -58,14 +61,14 @@ function ImportSessionCard({
             </Text>
           ) : null}
         </View>
-        {canUndo ? (
+        {undoWindowOpen ? (
           <Text variant="caption" color={colors.warning}>
             {`Undo available until ${formatImportDateTime(session.undo_available_until as string)}`}
           </Text>
         ) : null}
       </View>
-      {canUndo ? (
-        <Button label="Undo" variant="secondary" size="sm" onPress={onUndo} style={styles.undoButton} />
+      {undoOpen ? (
+        <Button label={undoLabel(session)} variant="secondary" size="sm" onPress={onUndo} style={styles.undoButton} />
       ) : null}
     </Card>
   );
