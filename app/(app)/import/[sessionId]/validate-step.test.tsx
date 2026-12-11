@@ -114,6 +114,7 @@ beforeEach(() => {
         file_id: 'f1',
         filename: 'clients.csv',
         row_number: i.row_number,
+        sheet_row: Number(i.row_number) + 1,
         file_name: 'Ann Lee',
         matched_name: 'Ann Lee',
         via: 'email',

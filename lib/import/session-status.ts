@@ -20,6 +20,11 @@ export const IMPORT_STEPS: { key: ImportStepKey; label: string }[] = [
 
 export const IMPORT_HUB_ROUTE = '/import' as Href;
 
+/** The plain report of an import (web review B15). */
+export function importReportRoute(sessionId: string): Href {
+  return `/import/${encodeURIComponent(sessionId)}/report` as Href;
+}
+
 export function importStepRoute(sessionId: string, step: ImportStepKey): Href {
   return `/import/${encodeURIComponent(sessionId)}/${step}` as Href;
 }
@@ -62,6 +67,11 @@ export function statusLabel(session: HubSession): string {
 
 export function canContinue(session: HubSession): boolean {
   return IN_PROGRESS.includes(session.status);
+}
+
+/** Where Continue opens (web review U2): a checked import goes back to Check your files. */
+export function continueStep(session: HubSession): ImportStepKey {
+  return ['validating', 'ready'].includes(session.status) ? 'validate' : 'upload';
 }
 
 export function canResume(session: HubSession): boolean {

@@ -25,6 +25,7 @@ import {
   optionsForReference,
   referencesForTab,
   withReopened,
+  KNOWN_REFERENCE_TYPES,
   referenceTabLabel,
   referenceTabs,
   servicesLookFresh,
@@ -147,7 +148,14 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
   const [skipping, setSkipping] = useState<BookingReference | null>(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
   const openRefs = useMemo(() => withReopened(refs, reopened), [refs, reopened]);
-  const decided = refs.filter((r) => r.is_resolved && !reopened.has(r.id));
+  // Services first, then staff, each by name, so the list keeps its order between visits.
+  const typeRank = (t: string) => {
+    const i = (KNOWN_REFERENCE_TYPES as readonly string[]).indexOf(t);
+    return i === -1 ? KNOWN_REFERENCE_TYPES.length : i;
+  };
+  const decided = refs
+    .filter((r) => r.is_resolved && !reopened.has(r.id))
+    .sort((a, b) => typeRank(a.reference_type) - typeRank(b.reference_type) || a.raw_value.localeCompare(b.raw_value));
   const doneEditing = (refId: string) =>
     setReopened((prev) => {
       const next = new Set(prev);
@@ -559,7 +567,11 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
                         size="sm"
                         variant="secondary"
                         accessibilityLabel={`Change the choice for ${ref.raw_value}`}
-                        onPress={() => setReopened((prev) => new Set(prev).add(ref.id))}
+                        onPress={() => {
+                          setReopened((prev) => new Set(prev).add(ref.id));
+                          // Show it where its controls are.
+                          setTab(ref.reference_type);
+                        }}
                       />
                     </View>
                   );

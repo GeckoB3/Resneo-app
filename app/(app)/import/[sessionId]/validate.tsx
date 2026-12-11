@@ -316,7 +316,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   /** The choices still open, counted as the web counts them. */
   const openChoices =
     (undecided > 0 ? 1 : 0) + (hasAmbiguous && !dateOrderChosen ? 1 : 0) + (issues.some((i) => i.issue_type === 'email_invalid' && !i.user_decision) ? 1 : 0);
-  const leftOut = (blockingRows ?? 0) + repeatedRows;
+  const leftOut = (blockingRows ?? 0) + repeatedRows + (summary?.rows_left_out_by_choice ?? 0);
   const infoGroups = grouped.filter(([t]) => t !== 'existing_client');
 
   return (

@@ -11,6 +11,7 @@ import { formDataFile } from '@/lib/api/form-data-file';
 import { EXECUTE_TIMEOUT_MS } from '@/lib/import/progress';
 import type {
   AcceptableField,
+  ReportPage,
   ExistingClientDecision,
   ExistingClientPage,
   ReadPreview,
@@ -143,6 +144,7 @@ export function createImportApi(token: string | null | (() => string | null)) {
     executeBatch: (id: string) =>
       call<ExecuteResult>(`${BASE}/${enc(id)}/execute`, { ...json('POST', {}), timeoutMs: EXECUTE_TIMEOUT_MS }),
     progress: (id: string) => call<ImportProgress>(`${BASE}/${enc(id)}/progress`),
+    retryImport: (id: string) => call<{ ok: boolean; resumed: boolean }>(`${BASE}/${enc(id)}/retry`, { method: 'POST' }),
     remindersOff: (id: string) => call<{ upcoming_off: number }>(`${BASE}/${enc(id)}/reminders`),
     turnOnReminders: (id: string) =>
       call<{ ok: boolean; turned_on: number }>(`${BASE}/${enc(id)}/reminders`, { method: 'POST', timeoutMs: SLOW_TIMEOUT_MS }),
@@ -150,6 +152,13 @@ export function createImportApi(token: string | null | (() => string | null)) {
 
     /** The import report, as CSV text (the route answers `text/csv`, not JSON). */
     reportCsv: (id: string) => fetchReportCsv(current(), id),
+    /** The plain report a page at a time (web `report/rows`, review B15). */
+    reportRows: (id: string, offset: number, leftOutOnly = false) =>
+      call<ReportPage>(`${BASE}/${enc(id)}/report/rows?offset=${offset}&limit=50${leftOutOnly ? '&show=left_out' : ''}`, {
+        timeoutMs: SLOW_TIMEOUT_MS,
+      }),
+    /** One file's rows not imported, as CSV text, in its own columns. */
+    notImportedCsv: (id: string, fileId: string) => fetchReportCsv(current(), id, `/not-imported?file_id=${enc(fileId)}`),
   };
 }
 
@@ -162,8 +171,8 @@ export function useImportApi(): ImportApi {
   return useMemo(() => createImportApi(currentAccessToken), []);
 }
 
-async function fetchReportCsv(accessToken: string | null, sessionId: string): Promise<string> {
-  const path = `${BASE}/${enc(sessionId)}/report`;
+async function fetchReportCsv(accessToken: string | null, sessionId: string, suffix = ''): Promise<string> {
+  const path = `${BASE}/${enc(sessionId)}/report${suffix}`;
   const attempt = async (token: string | null) => {
     let res: Response;
     try {

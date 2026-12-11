@@ -34,6 +34,8 @@ export interface ImportSessionRow {
   undo_allowed?: boolean;
   /** `stalled`: the import stopped moving, and Undo stops it first ("Stop and undo"). */
   undo_kind?: string;
+  /** Upcoming appointments of this finished import with reminders off (web review B8). */
+  reminders_off?: number;
 }
 
 export interface ImportSessionsResponse {

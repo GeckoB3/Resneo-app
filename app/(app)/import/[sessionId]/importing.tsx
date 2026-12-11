@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { importErrorCode, importErrorMessage, useImportApi } from '@/lib/import/api';
 import { elapsedLabel, etaLabel, notStartedStep, POLL_FAILURE_THRESHOLD } from '@/lib/import/progress';
-import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
+import { IMPORT_HUB_ROUTE, importReportRoute, importStepRoute } from '@/lib/import/session-status';
 import type { ImportProgress, QaReport } from '@/lib/import/types';
 import { shareTextFile } from '@/lib/share/share-text-file';
 import { useToast } from '@/providers/ToastProvider';
@@ -52,6 +52,23 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
   const [qa, setQa] = useState<QaReport | null>(null);
   const [sharing, setSharing] = useState(false);
   const [runKey, setRunKey] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
+
+  /** Try again on an import that stopped part way: carries on from its saved place (web review U15). */
+  async function tryAgain() {
+    setRetrying(true);
+    setRetryError(null);
+    try {
+      await api.retryImport(sessionId);
+      setError(null);
+      setRunKey((k) => k + 1);
+    } catch (e) {
+      setRetryError(importErrorMessage(e, 'The import did not start again. Please try again.'));
+    } finally {
+      setRetrying(false);
+    }
+  }
   const qaRequested = useRef(false);
 
   // The clock ticks while the import runs, for the elapsed time and time left.
@@ -211,8 +228,8 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
       <View style={importStyles.tight}>
         <Text variant="heading">Importing</Text>
         <Text variant="bodySmall" tone="secondary">
-          Large imports run in batches. You can leave this screen: progress is saved, and opening this step again picks
-          it up.
+          Large imports run in batches, and progress is saved. You can leave this screen: the import carries on, and we
+          email you when it finishes.
         </Text>
       </View>
 
@@ -302,7 +319,8 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
                   <ImportBanner tone={qa.mismatches.length === 0 ? 'success' : 'warning'}>{qa.summary}</ImportBanner>
                 ) : null}
                 <FinishedNextSteps sessionId={sessionId} undoUntil={progress.undo_available_until ?? null} />
-                <Button label="Share the import report" variant="secondary" loading={sharing} onPress={() => void shareReport()} />
+                <Button label="See the report" variant="secondary" onPress={() => router.push(importReportRoute(sessionId))} />
+                <Button label="Share the import report" variant="ghost" loading={sharing} onPress={() => void shareReport()} />
                 <Button label={`See your ${clientLabel.toLowerCase()}s`} onPress={() => router.replace('/clients' as Href)} />
                 <Button label="Back to imports" variant="ghost" onPress={() => router.replace(IMPORT_HUB_ROUTE)} />
               </View>
@@ -316,10 +334,21 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
                 <Text variant="bodySmall" tone="secondary">
                   {progress.error_message?.trim() || 'No details came back.'}
                 </Text>
-                <Text variant="bodySmall">
-                  Anything added before it stopped is still in your account. Undo it from your imports, then start a new
-                  import.
-                </Text>
+                {progress.can_retry ? (
+                  <>
+                    <Text variant="bodySmall">
+                      Nothing was lost. Try again carries on from where it stopped. Or undo what it added from your
+                      imports.
+                    </Text>
+                    <Button label={retrying ? 'Starting again…' : 'Try again'} loading={retrying} disabled={retrying} onPress={() => void tryAgain()} />
+                    {retryError ? <ImportBanner tone="danger">{retryError}</ImportBanner> : null}
+                  </>
+                ) : (
+                  <Text variant="bodySmall">
+                    Anything added before it stopped is still in your account. Undo it from your imports, then start a
+                    new import.
+                  </Text>
+                )}
                 <Button label="Back to imports" variant="secondary" onPress={() => router.replace(IMPORT_HUB_ROUTE)} />
               </View>
             ) : null}

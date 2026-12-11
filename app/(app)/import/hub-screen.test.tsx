@@ -123,15 +123,14 @@ describe('Data import hub', () => {
     expect(mockPush).toHaveBeenCalledWith('/import/new-1/upload');
   });
 
-  it('lists a finished import with its counts and undo window, and shares the report', async () => {
+  it('lists a finished import with its counts and undo window, and opens the report', async () => {
     mockSessions.data = { sessions: [session()] };
     await render(<ImportHubScreen />);
     expect(screen.getByText('Finished')).toBeTruthy();
     expect(screen.getByText('12 clients, 30 bookings')).toBeTruthy();
     expect(screen.getByText(/Undo available until/)).toBeTruthy();
     await press('Report');
-    expect(mockReportCsv).toHaveBeenCalledWith('sess-1');
-    expect(mockShare).toHaveBeenCalledWith(expect.objectContaining({ filename: 'import-report-sess-1.csv', body: 'a,b', mimeType: 'text/csv' }));
+    expect(mockPush).toHaveBeenCalledWith('/import/sess-1/report');
   });
 
   it('asks before undoing, then says what was kept', async () => {

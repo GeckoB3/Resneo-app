@@ -120,7 +120,7 @@ export function ExistingClientsCard({
         {row ? (
           <View style={importStyles.stack}>
             <Text variant="bodySmall">
-              {`${index + 1} of ${page.total}: spreadsheet row ${row.row_number}, ${row.file_name}, matched to ${row.matched_name}${
+              {`${index + 1} of ${page.total}: spreadsheet row ${row.sheet_row}, ${row.file_name}, matched to ${row.matched_name}${
                 row.via === 'email' ? ' by email' : row.via === 'phone' ? ' by phone' : row.via === 'external_id' ? ' by their old ID' : ''
               }.`}
             </Text>

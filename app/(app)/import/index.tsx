@@ -2,6 +2,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { HubRemindersBanner } from '@/components/import/HubRemindersBanner';
 import { ImportBanner, importStyles } from '@/components/import/ImportParts';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { Badge } from '@/components/ui/Badge';
@@ -13,10 +14,12 @@ import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { clientSharingCopy } from '@/lib/collective-area/client-sharing-copy';
 import { importSharingNote } from '@/lib/collective-area/client-sharing-lines';
-import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { importErrorMessage } from '@/lib/import/api';
 import { useClientSharingSummary } from '@/lib/queries/useClientSharing';
 import {
+  importReportRoute,
   canContinue,
+  continueStep,
   canResume,
   formatImportDateTime,
   importedCountsLine,
@@ -35,8 +38,6 @@ import {
   useUndoImportSession,
   type ImportSessionRow,
 } from '@/lib/queries/useImportSessions';
-import { shareTextFile } from '@/lib/share/share-text-file';
-import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -59,8 +60,6 @@ type Pending = { kind: 'undo' | 'delete'; session: ImportSessionRow };
 function ImportHub() {
   const router = useRouter();
   const sharingNote = importSharingNote(useClientSharingSummary().data);
-  const toast = useToast();
-  const api = useImportApi();
   const { terminology } = useVenueContext();
   const clientWord = terminology.client.trim().toLowerCase() || 'client';
   const sessions = useImportSessions();
@@ -70,7 +69,6 @@ function ImportHub() {
   const [error, setError] = useState<string | null>(null);
   const [undoNotice, setUndoNotice] = useState<string[] | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [sharingId, setSharingId] = useState<string | null>(null);
 
   async function startNew() {
     setError(null);
@@ -104,23 +102,7 @@ function ImportHub() {
     setPending(null);
   }
 
-  async function shareReport(id: string) {
-    setSharingId(id);
-    try {
-      const csv = await api.reportCsv(id);
-      const res = await shareTextFile({
-        filename: `import-report-${id.slice(0, 8)}.csv`,
-        body: csv,
-        mimeType: 'text/csv',
-        uti: 'public.comma-separated-values-text',
-        dialogTitle: 'Import report',
-      });
-      if (!res.ok && res.reason !== 'web-download') toast.error('The report could not be shared. Please try again.');
-    } catch (e) {
-      toast.error(importErrorMessage(e, 'The report could not be loaded. Please try again.'));
-    }
-    setSharingId(null);
-  }
+
 
   const list = sessions.data?.sessions ?? [];
 
@@ -129,11 +111,18 @@ function ImportHub() {
       <View style={importStyles.tight}>
         <Text variant="heading">Data import</Text>
         <Text variant="bodySmall" tone="secondary">
-          Bring in your clients and bookings from your previous booking system. Upload its CSV or Excel export and we
+          Bring in your clients and appointments from your old booking system. Upload its spreadsheet exports and we
           walk you through the rest.
         </Text>
       </View>
       <Button label="Start new import" onPress={() => void startNew()} loading={start.isPending} fullWidth />
+
+      {(() => {
+        const held = list.find((s) => (s.reminders_off ?? 0) > 0);
+        return held ? (
+          <HubRemindersBanner key={held.id} sessionId={held.id} count={held.reminders_off ?? 0} importedOn={held.completed_at} />
+        ) : null;
+      })()}
 
       {/* In a collective: share one client list rather than import a copy at each business. */}
       {sharingNote ? (
@@ -185,11 +174,11 @@ function ImportHub() {
             session={s}
             clientWord={clientWord}
             clientLabel={terminology.client}
-            sharing={sharingId === s.id}
+            sharing={false}
             deleting={remove.isPending && pending?.session.id === s.id}
-            onContinue={() => router.push(importStepRoute(s.id, 'upload'))}
+            onContinue={() => router.push(importStepRoute(s.id, continueStep(s)))}
             onResume={() => router.push(importStepRoute(s.id, 'importing'))}
-            onReport={() => void shareReport(s.id)}
+            onReport={() => router.push(importReportRoute(s.id))}
             onUndo={() => setPending({ kind: 'undo', session: s })}
             onDelete={() => setPending({ kind: 'delete', session: s })}
           />

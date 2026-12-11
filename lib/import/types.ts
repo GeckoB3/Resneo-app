@@ -75,6 +75,8 @@ export interface ValidationSummary {
   overlapping_appointments?: number;
   /** Past rows with no outcome, imported as the owner chooses (web review B7, E3). */
   past_not_started_rows?: number;
+  /** Booking rows of names skipped on the Services and staff step. */
+  rows_left_out_by_choice?: number;
 }
 
 export interface SessionRecord {
@@ -216,6 +218,8 @@ export interface ImportProgress {
   locked?: boolean;
   /** Until when the import can be undone. */
   undo_available_until?: string | null;
+  /** A stopped import can carry on from where it stopped (web review U15). */
+  can_retry?: boolean;
 }
 
 export interface ExecuteResult {
@@ -274,6 +278,8 @@ export interface ExistingClientRow {
   file_id: string;
   filename: string;
   row_number: number;
+  /** The row in the owner's spreadsheet. */
+  sheet_row: number;
   file_name: string;
   matched_name: string;
   via: 'external_id' | 'email' | 'phone' | null;
@@ -286,4 +292,27 @@ export interface ExistingClientPage {
   total: number;
   undecided: number;
   rows: ExistingClientRow[];
+}
+
+/** `GET /api/import/sessions/[id]/report/rows` (web `import-row-report.ts`, review B15). */
+export type ReportOutcome = 'Imported' | 'Updated' | 'Left out' | 'Used for matching' | 'Not known';
+
+export interface ReportLine {
+  file_id: string;
+  filename: string;
+  row: number;
+  client: string;
+  when: string;
+  service: string;
+  outcome: ReportOutcome;
+  reason: string;
+}
+
+export interface ReportPage {
+  finished: boolean;
+  total: number;
+  all_rows: number;
+  left_out: number;
+  files: { file_id: string; filename: string; left_out: number }[];
+  lines: ReportLine[];
 }
