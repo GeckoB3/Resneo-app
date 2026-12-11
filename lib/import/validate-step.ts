@@ -33,6 +33,7 @@ export function issueTypeLabel(t: string, clientLabel = 'Client'): string {
     duplicate_booking_row: 'Rows that repeat an earlier row (these are skipped)',
     booking_overlap: 'Upcoming appointments that overlap',
     phone_invalid: 'Phone numbers that look wrong',
+    duration_unreadable: 'Lengths we could not read (the service length is used)',
   };
   return labels[t] ?? t.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
