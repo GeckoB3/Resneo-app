@@ -29,16 +29,13 @@ import {
   statusLabel,
   statusTone,
 } from '@/lib/import/session-status';
-import type { BookingReference, ImportProgress, ReferenceCatalog, ValidationIssue } from '@/lib/import/types';
+import type { BookingReference, ImportProgress, ReferenceCatalog } from '@/lib/import/types';
 import { describeImportUndoKept } from '@/lib/import/undo-summary';
 import { canContinueUpload, importFileAllowed, importFileMimeType, sampleCsv } from '@/lib/import/upload';
 import {
   canApproveImport,
   DATE_FORMAT_OPTIONS,
-  decisionsForIssue,
-  groupIssues,
-  issueTypeLabel,
-  isSyntheticReferenceIssue,
+  inClientWords,
 } from '@/lib/import/validate-step';
 import { valueMapFromRows, valueMapRows } from '@/lib/import/value-map';
 
@@ -150,31 +147,20 @@ describe('references step', () => {
   });
 });
 
-const issue = (over: Partial<ValidationIssue>): ValidationIssue => ({
-  id: 'i1',
-  file_id: 'f1',
-  row_number: 2,
-  severity: 'warning',
-  issue_type: 'existing_client',
-  message: 'Matches Ann Lee',
-  user_decision: null,
-  ...over,
-});
-
 describe('validate step', () => {
   it('approves only when checked, decided and not yet run', () => {
-    const base = { jobError: null, busy: false, started: false };
-    expect(canApproveImport({ ...base, issues: [issue({})] })).toBe(false);
-    expect(canApproveImport({ ...base, issues: [issue({ user_decision: 'skip' })] })).toBe(true);
-    expect(canApproveImport({ ...base, issues: [issue({ issue_type: 'booking_defaults_missing' })] })).toBe(false);
-    expect(canApproveImport({ ...base, started: true, issues: [] })).toBe(false);
+    const base = { jobError: null, busy: false, started: false, overview: { existing_undecided: 0, setup_missing: false } };
+    expect(canApproveImport(base)).toBe(true);
+    expect(canApproveImport({ ...base, overview: null })).toBe(false);
+    expect(canApproveImport({ ...base, overview: { existing_undecided: 1, setup_missing: false } })).toBe(false);
+    expect(canApproveImport({ ...base, overview: { existing_undecided: 0, setup_missing: true } })).toBe(false);
+    expect(canApproveImport({ ...base, started: true })).toBe(false);
+    expect(canApproveImport({ ...base, jobError: 'stopped' })).toBe(false);
   });
 
-  it('labels, groups and offers decisions as the web does', () => {
-    expect(issueTypeLabel('existing_client', 'Member')).toBe('Members that already exist in ResNeo');
-    expect(groupIssues([issue({ issue_type: 'b' }), issue({ id: 'x', issue_type: 'a' })]).map(([t]) => t)).toEqual(['a', 'b']);
-    expect(decisionsForIssue('email_invalid')).toEqual(['import_anyway', 'skip']);
-    expect(isSyntheticReferenceIssue(issue({ row_number: 800_001 }))).toBe(true);
+  it("puts the business's own word in the server's labels", () => {
+    expect(inClientWords('{clients} who share an email address', 'Member')).toBe('Members who share an email address');
+    expect(inClientWords('Rows with the same {client} ID as an earlier row', 'Member')).toBe('Rows with the same member ID as an earlier row');
   });
 
   it('names the two date formats without a country', () => {

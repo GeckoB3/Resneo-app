@@ -1,13 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ExistingClientsCard } from '@/components/import/ExistingClientsCard';
 import { ImportBanner, ProgressBar, TickRow, importStyles } from '@/components/import/ImportParts';
-import { PastOutcomeCard } from '@/components/import/PastOutcomeCard';
+import { IssueGroups } from '@/components/import/IssueGroups';
+import { SettingChoiceCard } from '@/components/import/SettingChoiceCard';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { RowPreviewSheet } from '@/components/import/RowPreviewSheet';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
@@ -15,22 +15,9 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { importErrorMessage, useImportApi } from '@/lib/import/api';
 import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
-import type { SessionDetail, ValidationIssue, ValidationSummary } from '@/lib/import/types';
-import {
-  bookingDefaultsBlocking,
-  canApproveImport,
-  DATE_FORMAT_OPTIONS,
-  decisionLabel,
-  decisionsForIssue,
-  groupIssues,
-  issueCounts,
-  issueTypeLabel,
-  isSyntheticReferenceIssue,
-  plural,
-  unresolvedExistingClients,
-  type DateFormatChoice,
-  type IssueDecision,
-} from '@/lib/import/validate-step';
+import { changedAppointmentsCopy, pastOutcomeCopy } from '@/lib/import/setting-choice-copy';
+import type { IssueOverview, SessionDetail, ValidationSummary } from '@/lib/import/types';
+import { canApproveImport, DATE_FORMAT_OPTIONS, plural, type DateFormatChoice } from '@/lib/import/validate-step';
 import { shareTextFile } from '@/lib/share/share-text-file';
 import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
@@ -66,15 +53,14 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
 
   const [loading, setLoading] = useState(true);
   const [polling, setPolling] = useState(false);
-  const [issues, setIssues] = useState<ValidationIssue[]>([]);
-  const [filesById, setFilesById] = useState<Record<string, string>>({});
+  const [overview, setOverview] = useState<IssueOverview | null>(null);
   const [summary, setSummary] = useState<ValidationSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [jobError, setJobError] = useState<string | null>(null);
   const [scan, setScan] = useState<{ processed: number; total: number; percent: number } | null>(null);
   const [dateChoice, setDateChoice] = useState<DateFormatChoice | null>(null);
   const [preview, setPreview] = useState<{ fileId: string; row: number; filename: string } | null>(null);
-  const [patchingId, setPatchingId] = useState<string | null>(null);
+  const [changedChoice, setChangedChoice] = useState<'update' | 'leave'>('update');
   const [hasBookingFile, setHasBookingFile] = useState(false);
   const [sendReminders, setSendReminders] = useState(false);
   const [savingReminders, setSavingReminders] = useState(false);
@@ -97,16 +83,12 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   }, []);
 
   const applyLoaded = useCallback((data: SessionDetail) => {
-    const list = data.issues ?? [];
-    setIssues(list);
     setSummary(data.session?.session_settings?.validation_summary ?? null);
     setHasBookingFile(Boolean(data.session?.has_booking_file));
     setSendReminders(data.session?.session_settings?.send_import_reminders === true);
     setPastOutcome(data.session?.session_settings?.past_not_started_outcome === 'booked' ? 'booked' : 'completed');
+    setChangedChoice(data.session?.session_settings?.changed_appointments === 'leave' ? 'leave' : 'update');
     setDateOrderChosen(Boolean(data.session?.session_settings?.ambiguous_date_format));
-    const map: Record<string, string> = {};
-    for (const f of data.files ?? []) map[f.id] = f.filename;
-    setFilesById(map);
   }, []);
 
   const loadPlan = useCallback(async () => {
@@ -130,9 +112,10 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
       const st = lite.validation_job_status;
       if (st === 'failed' || st === 'complete') {
         clearPoll();
-        const data = await api.getSession(sessionId);
+        const [data, found] = await Promise.all([api.getSession(sessionId), api.issueOverview(sessionId)]);
         if (!alive.current) return true;
         applyLoaded(data);
+        setOverview(found);
         setPolling(false);
         setLoading(false);
         setScan(null);
@@ -170,23 +153,32 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         const status = data.session?.status;
         if (status === 'importing' || status === 'complete' || status === 'undone') {
           setStartedStatus(status);
+          const found = await api.issueOverview(sessionId);
+          if (!alive.current) return;
           applyLoaded(data);
+          setOverview(found);
           setLoading(false);
           return;
         }
         if (st === 'queued' || st === 'running') {
-          applyLoaded({ ...data, issues: [] });
+          applyLoaded(data);
           await waitForValidation();
           return;
         }
         if (st === 'failed') {
           setJobError(data.session?.validation_job_error ?? 'The check did not finish.');
+          const found = await api.issueOverview(sessionId);
+          if (!alive.current) return;
           applyLoaded(data);
+          setOverview(found);
           setLoading(false);
           return;
         }
         if (st === 'complete' && status === 'ready') {
+          const found = await api.issueOverview(sessionId);
+          if (!alive.current) return;
           applyLoaded(data);
+          setOverview(found);
           setLoading(false);
           void loadPlan();
           return;
@@ -214,7 +206,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
     clearPoll();
     try {
       await api.startValidation(sessionId, dateFormat ? { ambiguous_date_format: dateFormat } : undefined);
-      setIssues([]);
+      setOverview(null);
       setSummary(null);
       await waitForValidation();
     } catch (e) {
@@ -224,33 +216,24 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
     }
   }
 
-  async function refreshIssues() {
+  const refreshFound = useCallback(async () => {
     try {
-      applyLoaded(await api.getSession(sessionId));
+      const found = await api.issueOverview(sessionId);
+      if (alive.current) setOverview(found);
     } catch (e) {
-      setError(importErrorMessage(e, 'This import could not be loaded.'));
+      if (alive.current) setError(importErrorMessage(e, 'What the check found could not be loaded. Open this step again to see it.'));
     }
-  }
+  }, [api, sessionId]);
 
-  async function decideAll(issueType: string, decision: IssueDecision) {
+  async function decideAll(issueType: string, decision: 'skip' | 'import_anyway') {
+    setError(null);
     try {
       await api.decideIssueType(sessionId, issueType, decision);
     } catch (e) {
-      setError(importErrorMessage(e, 'That choice could not be saved. Please try again.'));
+      setError(importErrorMessage(e, 'Your choice was not saved. Please try again.'));
       return;
     }
-    await refreshIssues();
-  }
-
-  async function decideOne(issueId: string, decision: IssueDecision) {
-    setPatchingId(issueId);
-    try {
-      await api.decideIssue(sessionId, issueId, decision);
-      await refreshIssues();
-    } catch (e) {
-      setError(importErrorMessage(e, 'That choice could not be saved. Please try again.'));
-    }
-    setPatchingId(null);
+    await refreshFound();
   }
 
   async function toggleReminders(enabled: boolean) {
@@ -296,8 +279,6 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
     setSharing(false);
   }
 
-  const grouped = useMemo(() => groupIssues(issues), [issues]);
-  const counts = useMemo(() => (issues.length ? issueCounts(issues) : null), [issues]);
   const busy = loading || polling;
   const totalRows = summary?.total_data_rows ?? null;
   const rowsReady = summary?.rows_ready ?? null;
@@ -306,18 +287,19 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const staffSkipped = summary?.staff_files_skipped ?? 0;
   const repeatedRows = summary?.repeated_booking_rows ?? 0;
   const overlapping = summary?.overlapping_appointments ?? 0;
-  const undecided = unresolvedExistingClients(issues);
-  const defaultsBlocking = bookingDefaultsBlocking(issues);
-  const canProceed = canApproveImport({ jobError, busy, started: startedStatus !== null, issues });
-  const hasExisting = issues.some((i) => i.issue_type === 'existing_client');
-  const hasAmbiguous = issues.some((i) => i.issue_type === 'date_format_ambiguous');
-  const hasInvalidEmails = issues.some((i) => i.issue_type === 'email_invalid');
+  const undecided = overview?.existing_undecided ?? 0;
+  const defaultsBlocking = overview?.setup_missing ?? false;
+  const canProceed = canApproveImport({ jobError, busy, started: startedStatus !== null, overview });
+  const hasExisting = overview?.existing_clients ?? false;
+  const hasAmbiguous = overview?.ambiguous_dates ?? false;
+  const hasInvalidEmails = (overview?.groups ?? []).some((g) => g.type === 'email_invalid');
+  const changedRows = summary?.changed_in_old_system_rows ?? 0;
   const pastRows = summary?.past_not_started_rows ?? 0;
   /** The choices still open, counted as the web counts them. */
   const openChoices =
-    (undecided > 0 ? 1 : 0) + (hasAmbiguous && !dateOrderChosen ? 1 : 0) + (issues.some((i) => i.issue_type === 'email_invalid' && !i.user_decision) ? 1 : 0);
-  const leftOut = (blockingRows ?? 0) + repeatedRows + (summary?.rows_left_out_by_choice ?? 0);
-  const infoGroups = grouped.filter(([t]) => t !== 'existing_client');
+    (undecided > 0 ? 1 : 0) + (hasAmbiguous && !dateOrderChosen ? 1 : 0) + ((overview?.invalid_emails ?? 0) > 0 ? 1 : 0);
+  // Repeats are among the rows with a problem.
+  const leftOut = (blockingRows ?? 0) + (summary?.rows_left_out_by_choice ?? 0) + (summary?.already_in_resneo_rows ?? 0);
 
   return (
     <View style={importStyles.stack}>
@@ -413,17 +395,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </Card>
       ) : null}
 
-      {!busy && !summary && counts ? (
-        <Card padded>
-          <View style={importStyles.tight}>
-            <Text variant="subheading">Summary</Text>
-            <Text variant="bodySmall" tone="danger">{`Errors: ${counts.errorCount}`}</Text>
-            <Text variant="bodySmall" color={colors.warning}>{`Warnings: ${counts.warningCount}`}</Text>
-          </View>
-        </Card>
-      ) : null}
-
-      {!busy && !startedStatus && (hasAmbiguous || hasExisting || hasInvalidEmails || pastRows > 0) ? (
+      {!busy && !startedStatus && (hasAmbiguous || hasExisting || hasInvalidEmails || pastRows > 0 || changedRows > 0) ? (
         <Text variant="subheading" accessibilityRole="header">
           Your choices
         </Text>
@@ -454,13 +426,19 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
           sessionId={sessionId}
           clientWord={clientLabel}
           disabled={startedStatus !== null}
-          onDecided={() => void refreshIssues()}
+          onDecided={() => void refreshFound()}
         />
       ) : null}
 
-      {!busy && !startedStatus && pastRows > 0 ? <PastOutcomeCard sessionId={sessionId} count={pastRows} initial={pastOutcome} /> : null}
+      {!busy && !startedStatus && changedRows > 0 ? (
+        <SettingChoiceCard sessionId={sessionId} initial={changedChoice} {...changedAppointmentsCopy(changedRows)} />
+      ) : null}
 
-      {!busy && !startedStatus && issues.some((i) => i.issue_type === 'email_invalid') ? (
+      {!busy && !startedStatus && pastRows > 0 ? (
+        <SettingChoiceCard sessionId={sessionId} initial={pastOutcome} {...pastOutcomeCopy(pastRows)} />
+      ) : null}
+
+      {!busy && !startedStatus && hasInvalidEmails ? (
         <View style={importStyles.tight}>
           <Text variant="caption" tone="secondary">
             Email addresses that look wrong:
@@ -472,54 +450,19 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </View>
       ) : null}
 
-      {!busy && infoGroups.length > 0 ? (
+      {!busy && overview && overview.groups.length > 0 ? (
         <View style={importStyles.stack}>
           <Text variant="subheading" accessibilityRole="header">
             For your information
           </Text>
-          {infoGroups.map(([issueType, list]) => (
-            <Card key={issueType} padded testID={`import-issues-${issueType}`}>
-              <View style={importStyles.tight}>
-                <Text variant="label">{issueTypeLabel(issueType, clientLabel)}</Text>
-                <Text variant="caption" tone="muted">{`${list.length} ${plural(list.length, 'issue', 'issues')}`}</Text>
-              </View>
-              <ScrollView style={styles.issueList} nestedScrollEnabled>
-                {list.map((i) => {
-                  const file = filesById[i.file_id];
-                  const synthetic = isSyntheticReferenceIssue(i);
-                  const decisions = decisionsForIssue(i.issue_type);
-                  return (
-                    <View key={i.id} style={[styles.issue, { borderTopColor: colors.border }]}>
-                      <Text variant="bodySmall" tone={i.severity === 'error' ? 'danger' : 'default'}>
-                        {synthetic ? `${file ? `${file}: ` : ''}${i.message}` : `Row ${i.row_number}${file ? `, ${file}` : ''}: ${i.message}`}
-                      </Text>
-                      <View style={importStyles.row}>
-                        {i.user_decision ? <Badge label={decisionLabel(i.user_decision)} /> : null}
-                        {!synthetic ? (
-                          <Button
-                            label="View row"
-                            size="sm"
-                            variant="ghost"
-                            onPress={() => setPreview({ fileId: i.file_id, row: i.row_number, filename: file ?? 'File' })}
-                          />
-                        ) : null}
-                        {decisions.map((d) => (
-                          <Chip
-                            key={d}
-                            label={decisionLabel(d)}
-                            selected={i.user_decision === d}
-                            onPress={() => {
-                              if (patchingId !== i.id && !startedStatus && i.user_decision !== d) void decideOne(i.id, d);
-                            }}
-                          />
-                        ))}
-                      </View>
-                    </View>
-                  );
-                })}
-              </ScrollView>
-            </Card>
-          ))}
+          <IssueGroups
+            sessionId={sessionId}
+            groups={overview.groups}
+            clientLabel={clientLabel}
+            disabled={startedStatus !== null}
+            onViewRow={setPreview}
+            onDecided={() => void refreshFound()}
+          />
         </View>
       ) : null}
 
@@ -600,7 +543,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
             <Text variant="bodySmall">{`↻ ${existingRows} match existing ${clientPluralLower}, handled as you chose above.`}</Text>
           ) : null}
           {blockingRows ? (
-            <Text variant="bodySmall">{`⚠ ${blockingRows} ${plural(blockingRows, 'row', 'rows')} with problems that are not settled will be left out.`}</Text>
+            <Text variant="bodySmall">{`⚠ ${blockingRows} ${plural(blockingRows, 'row', 'rows')} with a problem will be left out.`}</Text>
           ) : null}
           {repeatedRows > 0 ? (
             <Text variant="bodySmall">{`⚠ ${repeatedRows} repeated ${plural(repeatedRows, 'row', 'rows')} will be skipped, so no appointment comes in twice.`}</Text>
@@ -637,8 +580,6 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
 
 const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
-  issueList: { maxHeight: 320, marginTop: spacing.sm },
-  issue: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: spacing.sm, gap: spacing.xs },
   sheetHeader: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.xs },
   sheetScroll: { flex: 1 },
   sheetBody: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.sm },

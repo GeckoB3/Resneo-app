@@ -39,6 +39,8 @@ const mockApi = {
   getSession: jest.fn(),
   startValidation: jest.fn(),
   validationJob: jest.fn(),
+  issueOverview: jest.fn(),
+  issueRows: jest.fn(),
   plan: jest.fn(),
   decideIssue: jest.fn(),
   decideIssueType: jest.fn(),
@@ -57,7 +59,7 @@ jest.mock('@/lib/import/api', () => {
 import { ApiError } from '@/lib/api/client';
 import ValidateStepScreen from '@/app/(app)/import/[sessionId]/validate';
 
-const SUMMARY = { total_data_rows: 50, rows_ready: 48, rows_with_blocking_errors: 2, rows_with_existing_client_warning: 1, warning_issue_count: 2, error_issue_count: 2 };
+const SUMMARY: Record<string, number> = { total_data_rows: 50, rows_ready: 48, rows_with_blocking_errors: 2, rows_with_existing_client_warning: 1, warning_issue_count: 2, error_issue_count: 2 };
 let mockStatus = 'mapping';
 let mockJob: string | null = null;
 let mockIssues: Record<string, unknown>[] = [];
@@ -86,9 +88,41 @@ beforeEach(() => {
     },
     files: [{ id: 'f1', filename: 'bookings.csv' }],
     mappings: [],
-    issues: mockJob === 'complete' ? mockIssues : [],
     booking_references: [],
   }));
+  mockApi.issueOverview.mockImplementation(async () => {
+    const of = (type: string) => mockIssues.filter((i) => i.issue_type === type);
+    const groups = ['date_format_ambiguous', 'email_invalid']
+      .filter((type) => of(type).length > 0)
+      .map((type) => ({
+        type,
+        label: type === 'email_invalid' ? 'Email addresses that look wrong' : 'Dates that could be read two ways',
+        count: of(type).length,
+        undecided: 0,
+        decisions: type === 'email_invalid' ? ['import_anyway', 'skip'] : [],
+        leaves_out: type === 'email_invalid',
+      }));
+    return {
+      groups,
+      existing_clients: of('existing_client').length > 0,
+      existing_undecided: of('existing_client').filter((i) => !i.user_decision).length,
+      invalid_emails: of('email_invalid').filter((i) => !i.user_decision).length,
+      ambiguous_dates: of('date_format_ambiguous').length > 0,
+      setup_missing: false,
+    };
+  });
+  mockApi.issueRows.mockImplementation(async (_s: string, type: string, offset: number, limit: number) => {
+    const own = mockIssues.filter((i) => i.issue_type === type);
+    return {
+      total: own.length,
+      rows: own.slice(offset, offset + limit).map((i) => ({
+        ...i,
+        filename: 'bookings.csv',
+        sheet_row: Number(i.row_number) + 1,
+        decisions: type === 'email_invalid' ? ['import_anyway', 'skip'] : [],
+      })),
+    };
+  });
   mockApi.startValidation.mockImplementation(async () => {
     mockJob = 'running';
     return { ok: true, jobId: 'j1' };
@@ -147,7 +181,11 @@ describe('Validate step', () => {
     expect(screen.getByText('Your choices')).toBeTruthy();
     expect(screen.getByText('1 client is already in ResNeo')).toBeTruthy();
     expect(screen.getByText('For your information')).toBeTruthy();
-    expect(screen.getByText('Row 7, bookings.csv: 03/04/2025 could be either')).toBeTruthy();
+    // A kind's rows are read when it is opened, named by the row in the owner's spreadsheet.
+    expect(mockApi.issueRows).not.toHaveBeenCalled();
+    await press(screen.getByLabelText(/Dates that could be read two ways: 1/));
+    expect(mockApi.issueRows).toHaveBeenCalledWith('s1', 'date_format_ambiguous', 0, 25);
+    expect(screen.getByText('Row 8, bookings.csv: 03/04/2025 could be either')).toBeTruthy();
   });
 
   it('holds approval until existing clients are decided, then approves and opens Import', async () => {
@@ -190,6 +228,20 @@ describe('Validate step', () => {
     await press(screen.getByText('Day first (DD/MM/YYYY)'));
     await press(screen.getByText('Use this and check again'));
     expect(mockApi.startValidation).toHaveBeenLastCalledWith('s1', { ambiguous_date_format: 'dd/MM/yyyy' });
+  });
+
+  it('decides a row in place, and asks once about appointments that changed in the old system', async () => {
+    mockIssues = [{ id: 'e1', file_id: 'f1', row_number: 2, severity: 'error', issue_type: 'email_invalid', message: 'Not valid.', user_decision: null }];
+    mockApi.decideIssue.mockResolvedValue({ ok: true });
+    SUMMARY.changed_in_old_system_rows = 3;
+    await render(<ValidateStepScreen />);
+    await press(screen.getByLabelText(/Email addresses that look wrong: 1/));
+    await press(screen.getByText('Leave this row out'));
+    expect(mockApi.decideIssue).toHaveBeenCalledWith('s1', 'e1', 'skip');
+    expect(screen.getByText('3 appointments have changed in your old system')).toBeTruthy();
+    await press(screen.getByText('Leave them as they are in ResNeo'));
+    expect(mockApi.patchSettings).toHaveBeenCalledWith('s1', { changed_appointments: 'leave' });
+    delete SUMMARY.changed_in_old_system_rows;
   });
 
   it('saves the reminders choice for imported bookings', async () => {

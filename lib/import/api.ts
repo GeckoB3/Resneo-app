@@ -19,6 +19,8 @@ import type {
   ExecuteResult,
   ExtractResult,
   ImportPlan,
+  IssueOverview,
+  IssueRowShown,
   ImportProgress,
   MappingRow,
   QaReport,
@@ -133,6 +135,9 @@ export function createImportApi(token: string | null | (() => string | null)) {
       id: string,
       body: { file_id: string; row_number: number; decision?: ExistingClientDecision; accept?: AcceptableField[] },
     ) => call<{ ok: boolean }>(`${BASE}/${enc(id)}/existing-clients`, json('PATCH', body)),
+    issueOverview: (id: string) => call<IssueOverview>(`${BASE}/${enc(id)}/issues`),
+    issueRows: (id: string, type: string, offset: number, limit: number) =>
+      call<{ total: number; rows: IssueRowShown[] }>(`${BASE}/${enc(id)}/issues?type=${enc(type)}&offset=${offset}&limit=${limit}`),
     decideIssue: (id: string, issueId: string, decision: string) =>
       call<{ ok: boolean }>(`${BASE}/${enc(id)}/issues/${enc(issueId)}`, json('PATCH', { user_decision: decision })),
     decideIssueType: (id: string, issueType: string, decision: string) =>

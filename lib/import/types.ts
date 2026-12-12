@@ -37,16 +37,6 @@ export interface MappingRow {
   user_overridden?: boolean;
 }
 
-export interface ValidationIssue {
-  id: string;
-  file_id: string;
-  row_number: number;
-  severity: string;
-  issue_type: string;
-  message: string;
-  user_decision: string | null;
-}
-
 export interface BookingReference {
   id: string;
   file_id?: string;
@@ -77,6 +67,9 @@ export interface ValidationSummary {
   past_not_started_rows?: number;
   /** Booking rows of names skipped on the Services and staff step. */
   rows_left_out_by_choice?: number;
+  /** Appointments ResNeo already has, and ones the old system has changed since (web review B6). */
+  already_in_resneo_rows?: number;
+  changed_in_old_system_rows?: number;
 }
 
 export interface SessionRecord {
@@ -93,6 +86,7 @@ export interface SessionRecord {
     validation_summary?: ValidationSummary;
     send_import_reminders?: boolean;
     past_not_started_outcome?: 'completed' | 'booked';
+    changed_appointments?: 'update' | 'leave';
     ambiguous_date_format?: 'dd/MM/yyyy' | 'MM/dd/yyyy' | null;
   }) | null;
 }
@@ -104,7 +98,6 @@ export interface SessionDetail {
   mappings: MappingRow[];
   /** By mapping id: a status column's values and how each is read (web `value-map-rows.ts`). */
   value_rows?: Record<string, { from: string; to: string }[]>;
-  issues: ValidationIssue[];
   booking_references: BookingReference[];
   /** By file id: the same file in an earlier import of this business (web `repeat-upload.ts`). */
   earlier_uploads?: Record<string, EarlierUpload>;
@@ -137,6 +130,39 @@ export interface ReshapePreview {
   headers: string[];
   rows: string[][];
   total_rows: number;
+}
+
+/** What a check found, by kind (web `issue-groups.ts`). Labels carry `{client}` and `{clients}`. */
+export interface IssueGroup {
+  type: string;
+  label: string;
+  count: number;
+  undecided: number;
+  decisions: ('skip' | 'import_anyway')[];
+  /** These rows are left out of the import. */
+  leaves_out: boolean;
+}
+
+export interface IssueOverview {
+  groups: IssueGroup[];
+  existing_clients: boolean;
+  existing_undecided: number;
+  invalid_emails: number;
+  ambiguous_dates: boolean;
+  setup_missing: boolean;
+}
+
+export interface IssueRowShown {
+  id: string;
+  file_id: string;
+  filename: string;
+  row_number: number | null;
+  /** The row in the owner's spreadsheet. */
+  sheet_row: number | null;
+  severity: string;
+  message: string;
+  user_decision: string | null;
+  decisions: ('skip' | 'import_anyway')[];
 }
 
 export interface ReshapeResult {
