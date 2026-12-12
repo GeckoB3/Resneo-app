@@ -95,7 +95,7 @@ describe('Import step', () => {
     expect(screen.getByText('Clients brought in: 12 (3 already in ResNeo, now updated)')).toBeTruthy();
     expect(screen.getByText('Appointments brought in: 38')).toBeTruthy();
     expect(screen.getByText('Rows left out: 2')).toBeTruthy();
-    expect(screen.getByText(/1 of the skipped rows was an exact repeat/)).toBeTruthy();
+    expect(screen.getByText(/1 of the rows left out was an exact repeat/)).toBeTruthy();
     expect(screen.getByText('We spot-checked 10 rows and all match.')).toBeTruthy();
 
     await act(async () => {
