@@ -9,10 +9,9 @@ import { importErrorMessage, useImportApi } from '@/lib/import/api';
 
 /**
  * One question about a whole group of rows, answered once and saved straight away on the import
- * (web `SettingChoice`): past appointments with no outcome (review B7, E3), and appointments that
- * changed in the old system (review B6).
+ * (web `SettingChoice`). The questions are `setting-choice-copy.ts`.
  */
-export function SettingChoiceCard<V extends string>({
+export function SettingChoiceCard({
   sessionId,
   setting,
   initial,
@@ -20,21 +19,24 @@ export function SettingChoiceCard<V extends string>({
   body,
   legend,
   options,
+  onSaved,
 }: {
   sessionId: string;
   setting: string;
-  initial: V;
+  /** Null while the owner has not answered. */
+  initial: string | null;
   title: string;
   body: string;
   legend: string;
-  options: readonly { value: V; label: string }[];
+  options: readonly { value: string; label: string }[];
+  onSaved: (setting: string, value: string) => void;
 }) {
   const api = useImportApi();
-  const [choice, setChoice] = useState<V>(initial);
+  const [choice, setChoice] = useState<string | null>(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function pick(next: V) {
+  async function pick(next: string) {
     if (next === choice || saving) return;
     const before = choice;
     setChoice(next);
@@ -42,6 +44,7 @@ export function SettingChoiceCard<V extends string>({
     setError(null);
     try {
       await api.patchSettings(sessionId, { [setting]: next });
+      onSaved(setting, next);
     } catch (e) {
       setChoice(before);
       setError(importErrorMessage(e, 'Your choice was not saved. Please try again.'));

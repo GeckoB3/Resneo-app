@@ -65,6 +65,9 @@ export interface ValidationSummary {
   overlapping_appointments?: number;
   /** Past rows with no outcome, imported as the owner chooses (web review B7, E3). */
   past_not_started_rows?: number;
+  /** Clients the old system banned or archived (web plan section 15). */
+  banned_clients?: number;
+  archived_clients?: number;
   /** Booking rows of names skipped on the Services and staff step. */
   rows_left_out_by_choice?: number;
   /** Appointments ResNeo already has, and ones the old system has changed since (web review B6). */
@@ -85,8 +88,10 @@ export interface SessionRecord {
     ai_instructions?: string | null;
     validation_summary?: ValidationSummary;
     send_import_reminders?: boolean;
-    past_not_started_outcome?: 'completed' | 'booked';
-    changed_appointments?: 'update' | 'leave';
+    past_not_started_outcome?: string;
+    changed_appointments?: string;
+    banned_clients?: string;
+    archived_clients?: string;
     ambiguous_date_format?: 'dd/MM/yyyy' | 'MM/dd/yyyy' | null;
   }) | null;
 }

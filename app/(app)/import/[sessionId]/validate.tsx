@@ -8,15 +8,16 @@ import { IssueGroups } from '@/components/import/IssueGroups';
 import { SettingChoiceCard } from '@/components/import/SettingChoiceCard';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { RowPreviewSheet } from '@/components/import/RowPreviewSheet';
-import { mapsTreatmentNotes, TreatmentNotesCard } from '@/components/import/TreatmentNotesCard';
+import { TreatmentNotesCard } from '@/components/import/TreatmentNotesCard';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { mappedNotesKinds, type NotesKinds } from '@/lib/import/notes-notice-copy';
 import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
-import { changedAppointmentsCopy, pastOutcomeCopy } from '@/lib/import/setting-choice-copy';
+import { settingChoices } from '@/lib/import/setting-choice-copy';
 import type { IssueOverview, SessionDetail, ValidationSummary } from '@/lib/import/types';
 import { canApproveImport, DATE_FORMAT_OPTIONS, plural, type DateFormatChoice } from '@/lib/import/validate-step';
 import { shareTextFile } from '@/lib/share/share-text-file';
@@ -61,9 +62,10 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const [scan, setScan] = useState<{ processed: number; total: number; percent: number } | null>(null);
   const [dateChoice, setDateChoice] = useState<DateFormatChoice | null>(null);
   const [preview, setPreview] = useState<{ fileId: string; row: number; filename: string } | null>(null);
-  const [changedChoice, setChangedChoice] = useState<'update' | 'leave'>('update');
+  /** The answers to the questions about whole groups (setting-choice-copy.ts). */
+  const [answers, setAnswers] = useState<Parameters<typeof settingChoices>[1]>(null);
   const [hasBookingFile, setHasBookingFile] = useState(false);
-  const [hasTreatmentNotes, setHasTreatmentNotes] = useState(false);
+  const [notesKinds, setNotesKinds] = useState<NotesKinds>({ notes: false, alerts: false });
   const [sendReminders, setSendReminders] = useState(false);
   const [savingReminders, setSavingReminders] = useState(false);
   const [plan, setPlan] = useState<{ headline: string; narrative: string } | null>(null);
@@ -72,7 +74,6 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const [approveError, setApproveError] = useState<string | null>(null);
   const [startedStatus, setStartedStatus] = useState<'importing' | 'complete' | 'undone' | null>(null);
   const [sharing, setSharing] = useState(false);
-  const [pastOutcome, setPastOutcome] = useState<'completed' | 'booked'>('completed');
   const [dateOrderChosen, setDateOrderChosen] = useState(false);
   const pollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const alive = useRef(true);
@@ -87,10 +88,9 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const applyLoaded = useCallback((data: SessionDetail) => {
     setSummary(data.session?.session_settings?.validation_summary ?? null);
     setHasBookingFile(Boolean(data.session?.has_booking_file));
-    setHasTreatmentNotes(mapsTreatmentNotes(data));
+    setNotesKinds(mappedNotesKinds(data));
     setSendReminders(data.session?.session_settings?.send_import_reminders === true);
-    setPastOutcome(data.session?.session_settings?.past_not_started_outcome === 'booked' ? 'booked' : 'completed');
-    setChangedChoice(data.session?.session_settings?.changed_appointments === 'leave' ? 'leave' : 'update');
+    setAnswers(data.session?.session_settings ?? null);
     setDateOrderChosen(Boolean(data.session?.session_settings?.ambiguous_date_format));
   }, []);
 
@@ -296,11 +296,10 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const hasExisting = overview?.existing_clients ?? false;
   const hasAmbiguous = overview?.ambiguous_dates ?? false;
   const hasInvalidEmails = (overview?.groups ?? []).some((g) => g.type === 'email_invalid');
-  const changedRows = summary?.changed_in_old_system_rows ?? 0;
-  const pastRows = summary?.past_not_started_rows ?? 0;
+  const groupChoices = settingChoices(summary, answers);
   /** The choices still open, counted as the web counts them. */
   const openChoices =
-    (undecided > 0 ? 1 : 0) + (hasAmbiguous && !dateOrderChosen ? 1 : 0) + ((overview?.invalid_emails ?? 0) > 0 ? 1 : 0);
+    (undecided > 0 ? 1 : 0) + (hasAmbiguous && !dateOrderChosen ? 1 : 0) + ((overview?.invalid_emails ?? 0) > 0 ? 1 : 0) + groupChoices.filter((c) => c.initial === null).length;
   // Repeats are among the rows with a problem.
   const leftOut = (blockingRows ?? 0) + (summary?.rows_left_out_by_choice ?? 0) + (summary?.already_in_resneo_rows ?? 0);
 
@@ -398,7 +397,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </Card>
       ) : null}
 
-      {!busy && !startedStatus && (hasAmbiguous || hasExisting || hasInvalidEmails || pastRows > 0 || changedRows > 0) ? (
+      {!busy && !startedStatus && (hasAmbiguous || hasExisting || hasInvalidEmails || groupChoices.length > 0) ? (
         <Text variant="subheading" accessibilityRole="header">
           Your choices
         </Text>
@@ -433,13 +432,16 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         />
       ) : null}
 
-      {!busy && !startedStatus && changedRows > 0 ? (
-        <SettingChoiceCard sessionId={sessionId} initial={changedChoice} {...changedAppointmentsCopy(changedRows)} />
-      ) : null}
-
-      {!busy && !startedStatus && pastRows > 0 ? (
-        <SettingChoiceCard sessionId={sessionId} initial={pastOutcome} {...pastOutcomeCopy(pastRows)} />
-      ) : null}
+      {!busy && !startedStatus
+        ? groupChoices.map((c) => (
+            <SettingChoiceCard
+              key={c.setting}
+              sessionId={sessionId}
+              {...c}
+              onSaved={(setting, value) => setAnswers((prev) => ({ ...prev, [setting]: value }))}
+            />
+          ))
+        : null}
 
       {!busy && !startedStatus && hasInvalidEmails ? (
         <View style={importStyles.tight}>
@@ -509,7 +511,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </ImportBanner>
       ) : null}
 
-      {!busy && !startedStatus && hasTreatmentNotes ? <TreatmentNotesCard /> : null}
+      {!busy && !startedStatus && (notesKinds.notes || notesKinds.alerts) ? <TreatmentNotesCard kinds={notesKinds} /> : null}
 
       {!busy && !startedStatus && hasBookingFile ? (
         <Card padded>
