@@ -43,7 +43,7 @@ export function elapsedLabel(progress: ImportProgress | null, startMs: number | 
 export function notStartedStep(status: string | undefined): { step: ImportStepKey; label: string } {
   if (status === 'uploading') return { step: 'upload', label: 'Back to Upload' };
   if (status === 'mapping') return { step: 'map', label: 'Back to Map' };
-  return { step: 'validate', label: 'Back to Validate' };
+  return { step: 'validate', label: 'Back to Check your files' };
 }
 
 /** A batch can take the server up to 300 seconds; wait a little less before giving up. */

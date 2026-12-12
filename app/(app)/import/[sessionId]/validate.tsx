@@ -8,6 +8,7 @@ import { IssueGroups } from '@/components/import/IssueGroups';
 import { SettingChoiceCard } from '@/components/import/SettingChoiceCard';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { RowPreviewSheet } from '@/components/import/RowPreviewSheet';
+import { mapsTreatmentNotes, TreatmentNotesCard } from '@/components/import/TreatmentNotesCard';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
@@ -25,7 +26,7 @@ import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
 /**
- * Step 5, Validate (web `ValidateStepClient`). Every row is checked on the server in the
+ * Step 5, Check your files (web `ValidateStepClient`). Every row is checked on the server in the
  * background (progress shown; safe to leave). Then: the plan in plain words, what is ready and
  * what is not, the issues by type with a decision where one is needed, the date format question,
  * the reminders choice, the report, and Review and approve, the one action that starts the import.
@@ -34,7 +35,7 @@ import { useTheme } from '@/theme/useTheme';
 export default function ValidateStepScreen() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   return (
-    <ImportStepFrame title="Validate" sessionId={sessionId} step="validate">
+    <ImportStepFrame title="Check your files" sessionId={sessionId} step="validate">
       <ValidateStep sessionId={String(sessionId)} />
     </ImportStepFrame>
   );
@@ -62,6 +63,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const [preview, setPreview] = useState<{ fileId: string; row: number; filename: string } | null>(null);
   const [changedChoice, setChangedChoice] = useState<'update' | 'leave'>('update');
   const [hasBookingFile, setHasBookingFile] = useState(false);
+  const [hasTreatmentNotes, setHasTreatmentNotes] = useState(false);
   const [sendReminders, setSendReminders] = useState(false);
   const [savingReminders, setSavingReminders] = useState(false);
   const [plan, setPlan] = useState<{ headline: string; narrative: string } | null>(null);
@@ -85,6 +87,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const applyLoaded = useCallback((data: SessionDetail) => {
     setSummary(data.session?.session_settings?.validation_summary ?? null);
     setHasBookingFile(Boolean(data.session?.has_booking_file));
+    setHasTreatmentNotes(mapsTreatmentNotes(data));
     setSendReminders(data.session?.session_settings?.send_import_reminders === true);
     setPastOutcome(data.session?.session_settings?.past_not_started_outcome === 'booked' ? 'booked' : 'completed');
     setChangedChoice(data.session?.session_settings?.changed_appointments === 'leave' ? 'leave' : 'update');
@@ -505,6 +508,8 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
           {`Up to ${rowsReady} of ${totalRows} rows can be imported. Rows with a problem are left out, and the report lists each one with the reason.`}
         </ImportBanner>
       ) : null}
+
+      {!busy && !startedStatus && hasTreatmentNotes ? <TreatmentNotesCard /> : null}
 
       {!busy && !startedStatus && hasBookingFile ? (
         <Card padded>

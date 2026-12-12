@@ -114,7 +114,7 @@ describe('Import step', () => {
     expect(mockApi.executeBatch).not.toHaveBeenCalled();
     expect(screen.getByText('This import has not started yet')).toBeTruthy();
     await act(async () => {
-      fireEvent.press(screen.getByText('Back to Validate'));
+      fireEvent.press(screen.getByText('Back to Check your files'));
     });
     expect(mockReplace).toHaveBeenCalledWith('/import/s1/validate');
   });

@@ -35,6 +35,12 @@ jest.mock('@/components/ui/Sheet', () => {
   };
 });
 
+let mockTreatment: { treatment_records_enabled: boolean } = { treatment_records_enabled: false };
+jest.mock('@/lib/queries/useTreatmentRecords', () => ({
+  useTreatmentRecordsSwitchState: () => ({ isLoading: false, data: mockTreatment, refetch: jest.fn() }),
+  useSwitchTreatmentRecords: () => ({ mutate: jest.fn(), isPending: false }),
+}));
+
 const mockApi = {
   getSession: jest.fn(),
   startValidation: jest.fn(),
@@ -63,6 +69,7 @@ const SUMMARY: Record<string, number> = { total_data_rows: 50, rows_ready: 48, r
 let mockStatus = 'mapping';
 let mockJob: string | null = null;
 let mockIssues: Record<string, unknown>[] = [];
+let mockMappings: Record<string, unknown>[] = [];
 
 async function press(el: Parameters<typeof fireEvent.press>[0]) {
   await act(async () => {
@@ -74,6 +81,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockStatus = 'mapping';
   mockJob = null;
+  mockMappings = [];
+  mockTreatment = { treatment_records_enabled: false };
   mockIssues = [
     { id: 'i1', file_id: 'f1', row_number: 4, severity: 'warning', issue_type: 'existing_client', message: 'Matches Ann Lee', user_decision: null },
     { id: 'i2', file_id: 'f1', row_number: 7, severity: 'warning', issue_type: 'date_format_ambiguous', message: '03/04/2025 could be either', user_decision: null },
@@ -86,8 +95,8 @@ beforeEach(() => {
       validation_job_status: mockJob,
       session_settings: mockJob === 'complete' ? { validation_summary: SUMMARY } : {},
     },
-    files: [{ id: 'f1', filename: 'bookings.csv' }],
-    mappings: [],
+    files: [{ id: 'f1', filename: 'bookings.csv', file_type: 'bookings' }],
+    mappings: mockMappings,
     booking_references: [],
   }));
   mockApi.issueOverview.mockImplementation(async () => {
@@ -258,5 +267,15 @@ describe('Validate step', () => {
     expect(screen.getByText('This import has finished')).toBeTruthy();
     await press(screen.getByText('See the result'));
     expect(mockReplace).toHaveBeenCalledWith('/import/s1/importing');
+  });
+
+  it('says where colour notes will go, with the switch when treatment records are off', async () => {
+    mockStatus = 'ready';
+    mockJob = 'complete';
+    mockMappings = [{ file_id: 'f1', target_field: 'colour_notes', action: 'map' }];
+    await render(<ValidateStepScreen />);
+    expect(screen.getByText(/only be kept on each booking as staff notes/)).toBeTruthy();
+    await press(screen.getByText('Switch on treatment records'));
+    expect(screen.getByText('Cancel')).toBeTruthy();
   });
 });
