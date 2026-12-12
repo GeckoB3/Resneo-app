@@ -38,7 +38,7 @@ export type SetupPromptKey =
  * blocking the card from hiding itself, so only steps that are genuinely
  * optional belong here — the snooze API rejects any other key.
  */
-export const OPTIONAL_SETUP_STEP_KEYS = ['stripe_connected', 'first_booking_made'] as const;
+export const OPTIONAL_SETUP_STEP_KEYS = ['stripe_connected', 'first_booking_made', 'import_bookings_customers'] as const;
 
 export type OptionalSetupStepKey = (typeof OPTIONAL_SETUP_STEP_KEYS)[number];
 
@@ -86,6 +86,8 @@ export interface SetupStep {
   webPath?: string;
   /** Marks the step complete once its row is tapped (kept on the server, web FR-15). */
   completeOnClick?: boolean;
+  /** A suggestion that ticks from its own status flag rather than a tap. */
+  suggestion?: boolean;
   /** The row opens the share sheet (Copy link, Share, QR code) rather than a screen (web FR-7). */
   share?: boolean;
   /**
@@ -128,7 +130,9 @@ export const POST_ONBOARDING_SETUP_STEPS: SetupStep[] = [
     // The in-app import wizard (same target as the More tab's "Import contacts").
     route: '/import' as Href,
     actionLabel: 'Import data',
-    completeOnClick: true,
+    // Opening the import is not importing: this one ticks once an import has finished (web U20).
+    suggestion: true,
+    optional: true,
   },
 ];
 
@@ -369,7 +373,7 @@ export function isStepComplete(
   clickedStepKeys?: ReadonlySet<string>,
   snoozedStepKeys?: ReadonlySet<string>,
 ): boolean {
-  if (step.optional && snoozedStepKeys?.has(step.key)) return true;
+  if (step.optional && (snoozedStepKeys?.has(step.key) || clickedStepKeys?.has(step.key))) return true;
   if (step.completeOnClick) return Boolean(clickedStepKeys?.has(step.key));
   return isStepDone(status, step.key as SetupStepKey);
 }
@@ -395,7 +399,7 @@ export type SetupStepKind = 'required' | 'optional' | 'suggestion';
  * suggestions (after onboarding) tick once tapped through. Web `stepKind`.
  */
 export function stepKind(step: SetupStep): SetupStepKind {
-  if (step.completeOnClick) return 'suggestion';
+  if (step.completeOnClick || step.suggestion) return 'suggestion';
   if (step.optional) return 'optional';
   return 'required';
 }

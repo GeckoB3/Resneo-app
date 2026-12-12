@@ -181,8 +181,8 @@ describe('snoozing optional steps', () => {
     guest_booking_ready: true,
   });
 
-  it('marks exactly the two steps a venue may never do as optional', () => {
-    expect(OPTIONAL_SETUP_STEP_KEYS).toEqual(['stripe_connected', 'first_booking_made']);
+  it('marks exactly the three steps a venue may never do as optional', () => {
+    expect(OPTIONAL_SETUP_STEP_KEYS).toEqual(['stripe_connected', 'first_booking_made', 'import_bookings_customers']);
     const optional = getSetupSteps(nearlyDone)
       .filter((s) => s.optional)
       .map((s) => s.key);

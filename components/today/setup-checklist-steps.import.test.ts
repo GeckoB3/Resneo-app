@@ -2,7 +2,8 @@
  * The setup checklist's "Import your bookings and customers" prompt opens the in-app import
  * wizard (`/import`), the same place as the More tab's "Import contacts", not the web dashboard.
  */
-import { POST_ONBOARDING_SETUP_STEPS } from '@/components/today/setup-checklist-steps';
+import { isStepComplete, POST_ONBOARDING_SETUP_STEPS } from '@/components/today/setup-checklist-steps';
+import type { SetupStatus } from '@/lib/queries/useSetupStatus';
 
 describe('setup checklist: import step', () => {
   const step = POST_ONBOARDING_SETUP_STEPS.find((s) => s.key === 'import_bookings_customers');
@@ -13,7 +14,10 @@ describe('setup checklist: import step', () => {
     expect(step?.webPath).toBeUndefined();
   });
 
-  it('still completes when tapped, as the other prompts do', () => {
-    expect(step?.completeOnClick).toBe(true);
+  it('ticks once an import has finished, or goes with Not now, not when it is opened', () => {
+    expect(step?.completeOnClick).toBeUndefined();
+    expect(isStepComplete({} as SetupStatus, step!)).toBe(false);
+    expect(isStepComplete({ import_bookings_customers: true } as SetupStatus, step!)).toBe(true);
+    expect(isStepComplete({} as SetupStatus, step!, undefined, new Set(['import_bookings_customers']))).toBe(true);
   });
 });

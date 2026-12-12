@@ -43,6 +43,8 @@ export interface SetupStatus {
   booking_link_shared?: boolean;
   /** An active service asks for a deposit, full payment or a card: payments come early. */
   takes_online_payments?: boolean;
+  /** An import has finished and was not undone: ticks that suggestion row (web import plan U20). */
+  import_bookings_customers?: boolean;
   /** The business name, for the share sheet. */
   venue_name?: string | null;
 }
