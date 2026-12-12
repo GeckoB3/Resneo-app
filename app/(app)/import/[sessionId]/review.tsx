@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
 import { ImportBanner, importStyles } from '@/components/import/ImportParts';
@@ -14,18 +14,19 @@ import { Input } from '@/components/ui/Input';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { importErrorMessage, useImportApi } from '@/lib/import/api';
-import type { SplitDraft } from '@/lib/import/mapping-edits';
-import { labelForFieldKey, targetFieldsForFileType } from '@/lib/import/schema-fields';
+import { positionalSplitParts, type SplitDraft } from '@/lib/import/mapping-edits';
+import { labelForFieldKey, offeredFieldsForFileType } from '@/lib/import/schema-fields';
 import { importStepRoute } from '@/lib/import/session-status';
 import type { ImportFile, MappingRow } from '@/lib/import/types';
-import { isValueMapTarget, valueMapFromRows, valueMapRows, type ValueMapEntry } from '@/lib/import/value-map';
+import { savedWords, useImportAutosave } from '@/lib/import/useImportAutosave';
+import { isValueMapTarget, valueMapFromRows, type ValueMapEntry } from '@/lib/import/value-map';
 import { useVenueContext } from '@/providers/VenueProvider';
 
 /**
  * Step 3, Review (web `ReviewStepClient`): how each column is used, file by file. Custom fields
  * take a name and type, split columns their parts, and a status column's own codes can be
- * matched to ResNeo's statuses. Each is saved on its own; changing which field a column goes to
- * is done on the Map step.
+ * matched to ResNeo's statuses. Every change is saved as it is made; changing which field a column
+ * goes to is done on the Map step.
  */
 export default function ReviewStepScreen() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
@@ -43,15 +44,16 @@ const ACTION_LABELS: Record<string, string> = {
   split: 'Split into fields',
 };
 
+const FILE_KIND_WORDS: Record<string, string> = { clients: 'Client list', bookings: 'Booking history', staff: 'Staff list' };
+
 const CUSTOM_TYPES = [
   { value: 'text', label: 'Text' },
-  { value: 'number', label: 'Number' },
-  { value: 'date', label: 'Date' },
+  { value: 'number', label: 'A number' },
+  { value: 'date', label: 'A date' },
   { value: 'boolean', label: 'Yes or no' },
 ];
 
 function ReviewStep({ sessionId }: { sessionId: string }) {
-  const router = useRouter();
   const api = useImportApi();
   const { terminology } = useVenueContext();
   const clientLower = terminology.client.toLowerCase();
@@ -61,12 +63,7 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
   const [valueRows, setValueRows] = useState<Record<string, ValueMapEntry[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const [customDraft, setCustomDraft] = useState<Record<string, { name: string; type: string }>>({});
   const [split, setSplit] = useState<{ mappingId: string; fileType: string; sample: string; draft: SplitDraft } | null>(null);
-  const [valueMapDraft, setValueMapDraft] = useState<Record<string, ValueMapEntry[]>>({});
-  const [valueMapSaved, setValueMapSaved] = useState<Record<string, boolean>>({});
-
   const load = useCallback(async () => {
     const data = await api.getSession(sessionId);
     setFiles((data.files ?? []).filter((f) => f.file_type !== 'ignore'));
@@ -92,62 +89,48 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
     return map;
   }, [mappings]);
 
-  async function put(mappingId: string, patch: Record<string, unknown>): Promise<boolean> {
-    setSavingId(mappingId);
-    setError(null);
-    try {
-      await api.updateMapping(sessionId, mappingId, patch);
-      await load();
-      return true;
-    } catch (e) {
-      setError(importErrorMessage(e, 'That could not be saved. Please try again.'));
-      return false;
-    } finally {
-      setSavingId(null);
+  /**
+   * An edit here shows at once and is saved straight after (web review U7): each used to need its own
+   * Save, and Continue dropped the ones without. `pending` holds what the server does not have yet.
+   */
+  const pending = useRef(new Map<string, Record<string, unknown>>());
+  const autosave = useImportAutosave<null>(async () => {
+    for (const [id, patch] of [...pending.current]) {
+      await api.updateMapping(sessionId, id, patch);
+      // Unless it was edited again while it was saving.
+      if (pending.current.get(id) === patch) pending.current.delete(id);
     }
-  }
+  });
 
-  async function saveCustom(m: MappingRow) {
+  function edit(m: MappingRow, change: Partial<MappingRow>, patch: Record<string, unknown> | null) {
     if (!m.id) return;
-    const draft = customDraft[m.id] ?? { name: m.custom_field_name ?? '', type: m.custom_field_type ?? 'text' };
-    if (!draft.name.trim()) return;
-    await put(m.id, { action: 'custom', custom_field_name: draft.name.trim(), custom_field_type: draft.type, user_overridden: true });
+    setMappings((prev) => prev.map((x) => (x.id === m.id ? { ...x, ...change } : x)));
+    if (!patch) return;
+    pending.current.set(m.id, { ...pending.current.get(m.id), ...patch });
+    autosave.queue.push(null);
   }
 
-  async function saveSplit() {
-    if (!split) return;
-    const allowed = new Set(targetFieldsForFileType(split.fileType).map((f) => f.key));
-    const parts = split.draft.parts.filter((p) => p && allowed.has(p)).map((field) => ({ field }));
-    if (!parts.length) return;
-    const ok = await put(split.mappingId, {
-      action: 'split',
-      split_config: { separator: split.draft.separator || ' ', parts },
-      user_overridden: true,
-    });
-    if (ok) setSplit(null);
+  function editCustom(m: MappingRow, change: { custom_field_name?: string; custom_field_type?: string }) {
+    const name = (change.custom_field_name ?? m.custom_field_name ?? '').trim();
+    const type = change.custom_field_type ?? m.custom_field_type ?? 'text';
+    edit(m, change, name ? { action: 'custom', custom_field_name: name, custom_field_type: type, user_overridden: true } : null);
   }
 
-  const rowsFor = (m: MappingRow) => (m.id && (valueMapDraft[m.id] ?? valueRows[m.id])) || valueMapRows(m);
+  function applySplit() {
+    const m = mappings.find((x) => x.id === split?.mappingId);
+    if (!split || !m) return;
+    // Each part keeps its place, so a skipped first part does not move the others (web review A13).
+    const split_config = { separator: split.draft.separator || ' ', parts: positionalSplitParts(split.draft.parts) };
+    if (split_config.parts.length === 0) return;
+    edit(m, { split_config }, { action: 'split', split_config, user_overridden: true });
+    setSplit(null);
+  }
 
   function editValueRows(m: MappingRow, next: (rows: ValueMapEntry[]) => ValueMapEntry[]) {
     if (!m.id) return;
-    const id = m.id;
-    setValueMapSaved((prev) => (prev[id] ? { ...prev, [id]: false } : prev));
-    setValueMapDraft((prev) => ({ ...prev, [id]: next(prev[id] ?? valueRows[id] ?? valueMapRows(m)) }));
-  }
-
-  async function saveValueMap(m: MappingRow) {
-    if (!m.id) return;
-    const id = m.id;
-    const ok = await put(id, { value_map: valueMapFromRows(rowsFor(m)) });
-    if (ok) {
-      setValueMapDraft((prev) => {
-        const next = { ...prev };
-        delete next[id];
-        return next;
-      });
-      setValueMapSaved((prev) => ({ ...prev, [id]: true }));
-    }
+    const rows = next(valueRows[m.id] ?? []);
+    setValueRows((prev) => ({ ...prev, [m.id!]: rows }));
+    edit(m, {}, { value_map: valueMapFromRows(rows) });
   }
 
   if (loading) return <ListSkeleton />;
@@ -157,10 +140,17 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
       <View style={importStyles.tight}>
         <Text variant="heading">Review</Text>
         <Text variant="bodySmall" tone="secondary">
-          Check how we read your file, and how each column is used, before we check every row.
+          Check how we read your file, and how each column is used, before we check every row. Your changes are saved as
+          you make them.
         </Text>
       </View>
-      {error ? <ImportBanner tone="danger">{error}</ImportBanner> : null}
+      {autosave.error ? (
+        <ImportBanner tone="danger" action={{ label: 'Try again', onPress: () => void autosave.queue.flush() }}>
+          {autosave.error}
+        </ImportBanner>
+      ) : error ? (
+        <ImportBanner tone="danger">{error}</ImportBanner>
+      ) : null}
 
       <ReadPreviewCard sessionId={sessionId} />
       {files.length > 0 ? (
@@ -181,13 +171,13 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
               <View style={importStyles.tight}>
                 <Text variant="subheading">{file.filename}</Text>
                 <Text variant="caption" tone="muted">
-                  {file.file_type === 'unknown' ? 'Not labelled' : file.file_type.replace(/_/g, ' ')}
+                  {FILE_KIND_WORDS[file.file_type] ?? 'Not labelled yet'}
                 </Text>
               </View>
               {(byFile.get(file.id) ?? []).map((m) => {
                 const key = m.id ?? `${m.file_id}-${m.source_column}`;
-                const custom = (m.id && customDraft[m.id]) || { name: m.custom_field_name ?? '', type: m.custom_field_type ?? 'text' };
-                const parts = (m.split_config?.parts ?? []).map((p) => p.field).filter(Boolean);
+                const fieldsInParts = (m.split_config?.parts ?? []).map((p) => p.field);
+                const parts = fieldsInParts.filter(Boolean);
                 return (
                   <Card key={key} padded testID={`import-review-${m.source_column}`}>
                     <View style={importStyles.stack}>
@@ -206,47 +196,35 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
                       {m.action === 'map' ? (
                         <Text variant="bodySmall">{`Goes to ${labelForFieldKey(m.target_field, file.file_type)}`}</Text>
                       ) : null}
-                      {m.action === 'map' && m.target_field && isValueMapTarget(m.target_field) && m.id ? (
+                      {m.action === 'map' && m.target_field && isValueMapTarget(m.target_field) && m.id && (valueRows[m.id]?.length ?? 0) > 0 ? (
                         <ValueMapPanel
                           target={m.target_field}
-                          sourceColumn={m.source_column}
-                          rows={rowsFor(m)}
-                          saving={savingId === m.id}
-                          saved={Boolean(valueMapSaved[m.id])}
+                          rows={valueRows[m.id] ?? []}
                           onChangeRow={(idx, to) => editValueRows(m, (rows) => rows.map((r, i) => (i === idx ? { ...r, to } : r)))}
-                          onRemoveRow={(idx) => editValueRows(m, (rows) => rows.filter((_, i) => i !== idx))}
-                          onAddRow={(from, to) => editValueRows(m, (rows) => [...rows, { from, to }])}
-                          onSave={() => void saveValueMap(m)}
                         />
                       ) : null}
 
                       {m.action === 'custom' && m.id ? (
                         <View style={importStyles.stack}>
                           <Text variant="caption" tone="secondary">
-                            {`Kept on the ${clientLower} profile as a custom field.`}
+                            {`Kept on the ${clientLower} as a custom field.`}
                           </Text>
                           <Input
-                            label="Label"
-                            value={custom.name}
-                            onChangeText={(name) => setCustomDraft((prev) => ({ ...prev, [m.id!]: { ...custom, name } }))}
+                            label="Name"
+                            maxLength={80}
+                            value={m.custom_field_name ?? ''}
+                            onChangeText={(name) => editCustom(m, { custom_field_name: name })}
                           />
-                          <View style={importStyles.row} accessibilityLabel="Type">
+                          <View style={importStyles.row} accessibilityLabel="What it holds">
                             {CUSTOM_TYPES.map((t) => (
                               <Chip
                                 key={t.value}
                                 label={t.label}
-                                selected={custom.type === t.value}
-                                onPress={() => setCustomDraft((prev) => ({ ...prev, [m.id!]: { ...custom, type: t.value } }))}
+                                selected={(m.custom_field_type ?? 'text') === t.value}
+                                onPress={() => editCustom(m, { custom_field_type: t.value })}
                               />
                             ))}
                           </View>
-                          <Button
-                            label={savingId === m.id ? 'Saving…' : 'Save'}
-                            size="sm"
-                            loading={savingId === m.id}
-                            disabled={savingId === m.id || !custom.name.trim()}
-                            onPress={() => void saveCustom(m)}
-                          />
                         </View>
                       ) : null}
 
@@ -269,7 +247,7 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
                                 draft: {
                                   source: m.source_column,
                                   separator: m.split_config?.separator ?? ' ',
-                                  parts: parts.length ? parts : [''],
+                                  parts: fieldsInParts.length ? fieldsInParts : [''],
                                 },
                               })
                             }
@@ -286,24 +264,30 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
       )}
 
       <Text variant="caption" tone="muted">
-        To change which field a column goes to, use the Map step. Custom and split rules you save here are used when we
-        check and import your rows.
+        To change where a column goes, use the Map step.
       </Text>
 
       <View style={importStyles.between}>
-        <Button label="Back" variant="secondary" onPress={() => router.replace(importStepRoute(sessionId, 'map'))} />
-        <Button label="Continue" onPress={() => router.push(importStepRoute(sessionId, 'references'))} />
+        <Button label="Back" variant="secondary" disabled={autosave.leaving} onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'map'))} />
+        <Button
+          label={autosave.leaving ? 'Saving…' : 'Continue'}
+          loading={autosave.leaving}
+          disabled={autosave.leaving || files.length === 0}
+          onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'references'))}
+        />
       </View>
+
+      <Text variant="caption" tone="secondary" accessibilityLiveRegion="polite">
+        {savedWords(autosave.state)}
+      </Text>
 
       <SplitEditorSheet
         visible={split !== null}
         draft={split?.draft ?? null}
-        fields={split ? targetFieldsForFileType(split.fileType) : []}
+        fields={split ? offeredFieldsForFileType(split.fileType, new Set(split.draft.parts)) : []}
         sample={split?.sample ?? ''}
-        saving={split !== null && savingId === split.mappingId}
-        applyLabel="Save split"
         onChange={(draft) => setSplit((prev) => (prev ? { ...prev, draft } : prev))}
-        onApply={() => void saveSplit()}
+        onApply={applySplit}
         onClose={() => setSplit(null)}
       />
     </View>

@@ -96,7 +96,7 @@ describe('Map step', () => {
     await render(<MapStepScreen />);
     expect(mockApi.aiMapFile).toHaveBeenCalledTimes(1);
     expect(mockApi.aiMapFile).toHaveBeenCalledWith('s1', 'f1', 'fill');
-    expect(screen.getByText(/We mapped your columns automatically/)).toBeTruthy();
+    expect(screen.getByText(/Anything under Needs attention/)).toBeTruthy();
     expect(screen.getByText('This file has everything it needs.')).toBeTruthy();
     expect(screen.getByText('Goes to Full Name')).toBeTruthy();
   });
@@ -136,8 +136,8 @@ describe('Map step', () => {
     // "Mobile" needs attention; send it to Email Address, which E-mail holds.
     await press(screen.getAllByText('Choose a field')[0]!);
     await press(screen.getByText('Email Address'));
-    expect(screen.getByText('Replace this mapping?')).toBeTruthy();
-    await press(screen.getByText('Replace'));
+    expect(screen.getByText('Use this column instead?')).toBeTruthy();
+    await press(screen.getByText('Use this one'));
     await press(screen.getByText('Continue'));
     const [, rows] = mockApi.saveMappings.mock.calls[0] as [string, Record<string, unknown>[]];
     expect(rows.find((r) => r.source_column === 'Mobile')).toEqual(expect.objectContaining({ target_field: 'email' }));
@@ -150,9 +150,22 @@ describe('Map step', () => {
     mockApi.aiMapFile.mockResolvedValue({ ok: true });
     await render(<MapStepScreen />);
     expect(screen.getByDisplayValue('Ref is our client ID')).toBeTruthy();
-    await press(screen.getByText('Save and map again'));
+    await press(screen.getByText('Save and match again'));
     expect(mockApi.patchSettings).toHaveBeenCalledWith('s1', { ai_instructions: 'Ref is our client ID' });
     expect(mockApi.aiMapFile).toHaveBeenCalledWith('s1', 'f1');
-    expect(screen.getByText(/Columns mapped again using your notes/)).toBeTruthy();
+    expect(screen.getByText(/Columns matched again using your notes/)).toBeTruthy();
+  });
+
+  it('asks before matching again over columns changed by hand', async () => {
+    mockMappings = [{ ...ai('Name', 'full_name'), user_overridden: true }];
+    mockSettings = { auto_mapped_file_ids: ['f1'] };
+    mockApi.aiMapFile.mockResolvedValue({ ok: true });
+    await render(<MapStepScreen />);
+    await press(screen.getAllByText('Match again')[0]!);
+    expect(mockApi.aiMapFile).not.toHaveBeenCalled();
+    expect(screen.getByText(/You have changed 1 column by hand/)).toBeTruthy();
+    const buttons = screen.getAllByText('Match again');
+    await press(buttons[buttons.length - 1]!);
+    expect(mockApi.aiMapFile).toHaveBeenCalledWith('s1', 'f1');
   });
 });

@@ -113,6 +113,14 @@ export function targetFieldsForFileType(fileType: string): SchemaField[] {
   return CLIENT_FIELDS;
 }
 
+/** Not offered to an appointments business, but kept and named where a column already goes to one (web review U12). */
+const NOT_OFFERED = new Set(['party_size', 'table_ref', 'room_id', 'machine_id', 'activation_state', 'external_system_id']);
+
+/** The fields to choose from for a file, with any of the rest it already uses (web parity). */
+export function offeredFieldsForFileType(fileType: string, inUse: ReadonlySet<string> = new Set()): SchemaField[] {
+  return targetFieldsForFileType(fileType).filter((f) => !NOT_OFFERED.has(f.key) || inUse.has(f.key));
+}
+
 /**
  * A field's label with the venue's word for a client, as the web's map view shows it
  * ("Client Email" reads "Member Email" at a class venue).

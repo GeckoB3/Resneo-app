@@ -121,7 +121,7 @@ export function ColumnMapper({
                     {splitSummary ? <Text variant="caption" tone="brand">{`Goes to ${splitSummary}`}</Text> : null}
                     {isCustom ? (
                       <Text variant="caption" tone="secondary">
-                        {`Kept on the ${clientLabel.toLowerCase()} profile as "${row?.custom_field_name ?? h}". Adjust its name and type on the Review step.`}
+                        {`Kept on the ${clientLabel.toLowerCase()} as "${row?.custom_field_name ?? h}". Change its name and type on the Review step.`}
                       </Text>
                     ) : null}
                     {row?.action === 'ignore' ? (
@@ -239,13 +239,13 @@ export function ColumnMapper({
 
       <ConfirmSheet
         visible={replace !== null}
-        title="Replace this mapping?"
+        title="Use this column instead?"
         message={
           replace
-            ? `${labelOf(replace.target)} already comes from "${replace.previous}". Take it from "${replace.source}" instead? "${replace.previous}" will no longer be mapped.`
+            ? `${labelOf(replace.target)} already comes from "${replace.previous}". Take it from "${replace.source}" instead? "${replace.previous}" will need a new place, or be left out.`
             : undefined
         }
-        confirmLabel="Replace"
+        confirmLabel="Use this one"
         destructive={false}
         onConfirm={() => {
           if (replace) onChange(setMappingForSource(mappings, file.id, replace.source, replace.target));

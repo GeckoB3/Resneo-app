@@ -26,6 +26,13 @@ export function canonicalValuesForTarget(field: string | null | undefined): read
   return field ? (VALUE_MAP_TARGETS[field]?.canonical ?? []) : [];
 }
 
+/** A status as the owner reads it: an arrived client is not "Seated" in a salon (web review U12). */
+export function statusChoiceWords(value: string): string {
+  if (value === 'Seated') return 'Arrived';
+  if (value === 'No-Show') return 'No-show';
+  return value;
+}
+
 /** The saved map as editable rows. */
 export function valueMapRows(mapping: Pick<MappingRow, 'value_map'>): ValueMapEntry[] {
   return Object.entries(mapping.value_map ?? {}).map(([from, to]) => ({ from, to }));

@@ -1,11 +1,11 @@
 /**
  * Review step (web `ReviewStepClient`): each column's use, file by file; a custom field's name
- * and type, a split's parts and a status column's value map are each saved with
- * `PUT mappings/[id]`; Continue opens Services and staff.
+ * and type, a split's parts and a status column's value map are each saved as it
+ * changes with `PUT mappings/[id]`; Continue opens Services and staff.
  *
  * jest hoists mock factories above imports, so every closed-over variable is prefixed `mock*`.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 const mockPush = jest.fn();
@@ -74,7 +74,7 @@ async function typeText(el: Parameters<typeof fireEvent.changeText>[0], text: st
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockApi.getSession.mockResolvedValue({ session: { id: 's1', status: 'mapping' }, files: [FILE], mappings: MAPPINGS, issues: [], booking_references: [] });
+  mockApi.getSession.mockResolvedValue({ session: { id: 's1', status: 'mapping' }, files: [FILE], mappings: MAPPINGS, value_rows: { m1: [{ from: 'CXL', to: 'Cancelled' }] }, issues: [], booking_references: [] });
   mockApi.updateMapping.mockResolvedValue({ ok: true });
 });
 
@@ -82,45 +82,63 @@ describe('Review step', () => {
   it('shows how each column is used', async () => {
     await render(<ReviewStepScreen />);
     expect(screen.getByText('Goes to Booking Status')).toBeTruthy();
-    expect(screen.getByText('How your "Status" values map to booking status')).toBeTruthy();
-    expect(screen.getByText('"CXL" becomes')).toBeTruthy();
-    expect(screen.getByText('Kept on the client profile as a custom field.')).toBeTruthy();
+    expect(screen.getByText('How we read each value')).toBeTruthy();
+    expect(screen.getByText('CXL')).toBeTruthy();
+    expect(screen.getByText('Kept on the client as a custom field.')).toBeTruthy();
     expect(screen.getByText(/split into several client fields: Client First Name \+ Client Surname/)).toBeTruthy();
   });
 
-  it("saves a custom field's name and type", async () => {
+  it("saves a custom field's name and type as they change", async () => {
     await render(<ReviewStepScreen />);
     await typeText(screen.getByDisplayValue('Allergies'), 'Allergy notes');
     await press(screen.getByText('Yes or no'));
-    await press(screen.getByText('Save'));
-    expect(mockApi.updateMapping).toHaveBeenCalledWith('s1', 'm2', {
-      action: 'custom',
-      custom_field_name: 'Allergy notes',
-      custom_field_type: 'boolean',
-      user_overridden: true,
-    });
+    await waitFor(() =>
+      expect(mockApi.updateMapping).toHaveBeenLastCalledWith('s1', 'm2', {
+        action: 'custom',
+        custom_field_name: 'Allergy notes',
+        custom_field_type: 'boolean',
+        user_overridden: true,
+      }),
+    );
   });
 
-  it('adds a value to the value map and saves it', async () => {
+  it('changes how a value is read, in plain words, and saves it', async () => {
     await render(<ReviewStepScreen />);
-    await typeText(screen.getByPlaceholderText('Value in your file'), 'NS');
-    await press(screen.getAllByText('Choose a value')[0]!);
-    await press(screen.getByText('No-Show'));
-    await press(screen.getByText('Add'));
-    await press(screen.getByText('Save value mapping'));
-    expect(mockApi.updateMapping).toHaveBeenCalledWith('s1', 'm1', { value_map: { CXL: 'Cancelled', NS: 'No-Show' } });
+    await press(screen.getByLabelText('Booking status for "CXL"'));
+    await press(screen.getByText('No-show'));
+    await waitFor(() => expect(mockApi.updateMapping).toHaveBeenCalledWith('s1', 'm1', { value_map: { CXL: 'No-Show' } }));
+  });
+
+  it('saves an edit still waiting before it continues', async () => {
+    await render(<ReviewStepScreen />);
+    await typeText(screen.getByDisplayValue('Allergies'), 'Allergy notes');
+    await press(screen.getByText('Continue'));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/import/s1/references'));
+    expect(mockApi.updateMapping).toHaveBeenCalledWith('s1', 'm2', expect.objectContaining({ custom_field_name: 'Allergy notes' }));
+  });
+
+  it('stays on the step, saying why, when an edit cannot be saved', async () => {
+    mockApi.updateMapping.mockRejectedValue(new Error('offline'));
+    await render(<ReviewStepScreen />);
+    await typeText(screen.getByDisplayValue('Allergies'), 'Allergy notes');
+    await press(screen.getByText('Continue'));
+    await waitFor(() => expect(screen.getByText('Try again')).toBeTruthy());
+    expect(mockPush).not.toHaveBeenCalled();
+    mockApi.updateMapping.mockResolvedValue({ ok: true });
   });
 
   it('edits and saves a split', async () => {
     await render(<ReviewStepScreen />);
     await press(screen.getByText('Edit split'));
     await typeText(screen.getByLabelText('Separator'), ',');
-    await press(screen.getByText('Save split'));
-    expect(mockApi.updateMapping).toHaveBeenCalledWith('s1', 'm3', {
-      action: 'split',
-      split_config: { separator: ',', parts: [{ field: 'guest_first_name' }, { field: 'guest_last_name' }] },
-      user_overridden: true,
-    });
+    await press(screen.getByText('Apply split'));
+    await waitFor(() =>
+      expect(mockApi.updateMapping).toHaveBeenCalledWith('s1', 'm3', {
+        action: 'split',
+        split_config: { separator: ',', parts: [{ field: 'guest_first_name' }, { field: 'guest_last_name' }] },
+        user_overridden: true,
+      }),
+    );
   });
 
   it('continues to Services and staff', async () => {

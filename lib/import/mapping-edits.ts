@@ -69,7 +69,6 @@ export function setMappingForSource(
   source: string,
   targetKey: string,
 ): MappingRow[] {
-  const prevRow = mappings.find((m) => m.file_id === fileId && m.source_column === source);
   let next = mappings.filter((m) => !(m.file_id === fileId && m.source_column === source));
   if (targetKey) {
     next = next.filter((m) => !(m.file_id === fileId && m.action === 'map' && m.target_field === targetKey));
@@ -81,7 +80,7 @@ export function setMappingForSource(
     action: targetKey ? 'map' : 'ignore',
     ai_confidence: targetKey ? 'high' : null,
     ai_suggested: false,
-    user_overridden: prevRow ? true : undefined,
+    user_overridden: true,
   });
   return next;
 }
@@ -105,7 +104,7 @@ export function replacedSourceFor(
 export function confirmMapping(mappings: MappingRow[], fileId: string, source: string, targetKey: string): MappingRow[] {
   return mappings.map((m) =>
     m.file_id === fileId && m.source_column === source && m.target_field === targetKey
-      ? { ...m, action: 'map', ai_confidence: 'high', ai_suggested: false }
+      ? { ...m, action: 'map', ai_confidence: 'high', ai_suggested: false, user_overridden: true }
       : m,
   );
 }
@@ -128,6 +127,7 @@ export function withCustomField(mappings: MappingRow[], fileId: string, source: 
       action: 'custom',
       custom_field_name: cleanName,
       custom_field_type: 'text',
+      user_overridden: true,
     },
   ];
 }
@@ -244,8 +244,8 @@ export function columnSections(file: Pick<ImportFile, 'id' | 'headers'>, mapping
   }
   const out: ColumnSection[] = [];
   if (custom.length) out.push({ key: 'custom', title: 'Custom and split', hint: 'Kept as a custom field, or split into several fields.', columns: custom });
-  if (mapped.length) out.push({ key: 'mapped', title: 'Mapped', hint: 'Check any marked as a guess.', columns: mapped });
-  if (attention.length) out.push({ key: 'attention', title: 'Needs attention', hint: 'Not mapped yet. Choose a field for each, or leave it out.', columns: attention });
+  if (mapped.length) out.push({ key: 'mapped', title: 'Matched', hint: 'Check these look right.', columns: mapped });
+  if (attention.length) out.push({ key: 'attention', title: 'Needs attention', hint: 'Not matched yet. Choose a field for each, or leave it out.', columns: attention });
   if (ignored.length) out.push({ key: 'ignored', title: 'Not imported', hint: 'These columns are left out.', columns: ignored });
   return out;
 }

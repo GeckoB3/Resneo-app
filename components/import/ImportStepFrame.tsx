@@ -1,4 +1,4 @@
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useRouter, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { LoadingState } from '@/components/ui/LoadingState';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { useImportApi } from '@/lib/import/api';
+import { readyToLeaveImportStep } from '@/lib/import/leave-guard';
 import { IMPORT_HUB_ROUTE, IMPORT_STEPS, importStepRoute, type ImportStepKey } from '@/lib/import/session-status';
 import { IMPORT_STEPS_LOCKED_NOTE, importStepStates } from '@/lib/import/step-states';
 import { useVenueContext } from '@/providers/VenueProvider';
@@ -85,10 +86,16 @@ export function ImportStepBar({ sessionId, step }: { sessionId: string; step: Im
     };
   }, [api, sessionId, step]);
   const states = importStepStates(step, locked);
+  /** Saves what the step has not saved yet, then goes (leave-guard.ts). The step says so if it cannot. */
+  const leave = (href: Href) => {
+    void readyToLeaveImportStep().then((ready) => {
+      if (ready) router.replace(href);
+    });
+  };
   return (
     <View style={styles.bar} accessibilityLabel="Data import steps">
       <View style={styles.barTop}>
-        <Button label="Back to imports" variant="ghost" size="sm" onPress={() => router.replace(IMPORT_HUB_ROUTE)} />
+        <Button label="Back to imports" variant="ghost" size="sm" onPress={() => leave(IMPORT_HUB_ROUTE)} />
         <Text variant="caption" tone="secondary" accessibilityLiveRegion="polite">
           {`Step ${index + 1} of ${IMPORT_STEPS.length}: ${current?.label ?? ''}`}
         </Text>
@@ -100,7 +107,7 @@ export function ImportStepBar({ sessionId, step }: { sessionId: string; step: Im
             label={`${states[s.key] === 'done' ? '✓' : states[s.key] === 'locked' ? '🔒' : `${i + 1}.`} ${s.label}`}
             selected={s.key === step}
             onPress={() => {
-              if (s.key !== step) router.replace(importStepRoute(sessionId, s.key));
+              if (s.key !== step) leave(importStepRoute(sessionId, s.key));
             }}
           />
         ))}

@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -9,6 +9,7 @@ import { SplitEditorSheet } from '@/components/import/SplitEditorSheet';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
+import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { Input } from '@/components/ui/Input';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
@@ -26,13 +27,14 @@ import {
   withSplit,
   type SplitDraft,
 } from '@/lib/import/mapping-edits';
-import { targetFieldsForFileType } from '@/lib/import/schema-fields';
+import { offeredFieldsForFileType } from '@/lib/import/schema-fields';
 import { importStepRoute } from '@/lib/import/session-status';
 import type { ImportFile, MappingRow } from '@/lib/import/types';
+import { savedWords, useImportAutosave } from '@/lib/import/useImportAutosave';
 import { useVenueContext } from '@/providers/VenueProvider';
 
 /**
- * Step 2, Map columns (web `MapStepClient`). Columns are matched to ResNeo fields automatically
+ * Step 2, Match your columns (web `MapStepClient`). Columns are matched to ResNeo fields automatically
  * on arrival (once per file, filling only what nothing maps yet); you check the result, change
  * anything, split a combined column or keep one as a custom field. Notes for the AI re-run the
  * matching on every file. Continue saves the mappings and needs every file's essentials.
@@ -47,15 +49,14 @@ export default function MapStepScreen() {
 }
 
 function MapStep({ sessionId }: { sessionId: string }) {
-  const router = useRouter();
   const api = useImportApi();
   const { terminology } = useVenueContext();
   const clientLabel = terminology.client;
   const [files, setFiles] = useState<ImportFile[]>([]);
-  const [mappings, setMappings] = useState<MappingRow[]>([]);
+  const [mappings, setMappingRows] = useState<MappingRow[]>([]);
   const [activeFileId, setActiveFileId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [askReplace, setAskReplace] = useState<{ count: number; run: () => void } | null>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
@@ -65,11 +66,30 @@ function MapStep({ sessionId }: { sessionId: string }) {
   const [instructionsBusy, setInstructionsBusy] = useState(false);
   const autoMapAttempted = useRef(false);
 
+  // Each change is saved as it is made (web review U6): Back, the step bar or the phone's Back used to
+  // drop everything done here since the screen opened.
+  const autosave = useImportAutosave<MappingRow[]>(async (rows) => {
+    await api.saveMappings(sessionId, dedupeMappings(rows));
+  });
+  const { queue } = autosave;
+  /** The rows as last changed, for a second change before the screen has drawn the first. */
+  const latest = useRef<MappingRow[]>([]);
+  const setMappings = useCallback(
+    (change: MappingRow[] | ((prev: MappingRow[]) => MappingRow[])) => {
+      const next = typeof change === 'function' ? change(latest.current) : change;
+      latest.current = next;
+      setMappingRows(next);
+      queue.push(next);
+    },
+    [queue],
+  );
+
   const load = useCallback(async () => {
     const data = await api.getSession(sessionId);
-    const loadedFiles = data.files ?? [];
+    const loadedFiles = (data.files ?? []).filter((f) => f.file_type !== 'ignore');
     setFiles(loadedFiles);
-    setMappings(data.mappings ?? []);
+    latest.current = data.mappings ?? [];
+    setMappingRows(latest.current);
     if (loadedFiles[0]?.id) setActiveFileId((prev) => prev ?? loadedFiles[0]!.id);
     const saved = data.session?.session_settings?.ai_instructions;
     if (typeof saved === 'string') {
@@ -77,7 +97,7 @@ function MapStep({ sessionId }: { sessionId: string }) {
       if (saved.trim()) setInstructionsOpen(true);
     }
     if (data.session?.ai_mapping_used) {
-      setBanner('We filled in the mappings from your column names. Check them below before you continue.');
+      setBanner('We matched your columns from their headings. Check them below.');
     }
     return {
       files: loadedFiles,
@@ -100,7 +120,7 @@ function MapStep({ sessionId }: { sessionId: string }) {
           );
           if (toMap.length > 0) {
             setAiBusy(true);
-            setBanner('Mapping your columns automatically…');
+            setBanner('Matching your columns…');
             setLoading(false);
             let anyMapped = false;
             for (const f of toMap) {
@@ -114,8 +134,8 @@ function MapStep({ sessionId }: { sessionId: string }) {
             await load();
             setBanner(
               anyMapped
-                ? 'We mapped your columns automatically. Check them below; anything marked as a guess or not yet mapped needs you.'
-                : 'Automatic mapping is not available right now. Map your columns below.',
+                ? 'We matched your columns. Check them below. Anything under Needs attention is not matched yet.'
+                : 'We could not match your columns automatically. Choose where each one goes below.',
             );
             setAiBusy(false);
           }
@@ -129,21 +149,37 @@ function MapStep({ sessionId }: { sessionId: string }) {
   }, [api, load, sessionId]);
 
   const activeFile = files.find((f) => f.id === activeFileId) ?? files[0] ?? null;
-  const fields = useMemo(() => (activeFile ? targetFieldsForFileType(activeFile.file_type) : []), [activeFile]);
+  const fields = useMemo(() => {
+    if (!activeFile) return [];
+    const inUse = new Set(
+      mappings
+        .filter((m) => m.file_id === activeFile.id)
+        .flatMap((m) => [m.target_field ?? '', ...(m.split_config?.parts ?? []).map((x) => x.field)]),
+    );
+    return offeredFieldsForFileType(activeFile.file_type, inUse);
+  }, [activeFile, mappings]);
   const requirements = useMemo(() => computeAllFileRequirements(files, mappings, clientLabel), [files, mappings, clientLabel]);
   const activeRequirements = requirements.find((r) => r.fileId === activeFile?.id) ?? null;
   const blockedFiles = requirements.filter((r) => !r.satisfied);
   const continueOpen = files.length > 0 && blockedFiles.length === 0;
 
+  /** Matching again may replace what was changed by hand, so it asks first. */
+  function replacing(fileIds: readonly string[], run: () => void) {
+    const count = mappings.filter((m) => fileIds.includes(m.file_id) && m.user_overridden).length;
+    if (count === 0) run();
+    else setAskReplace({ count, run });
+  }
+
   async function rerunForFile(fileId: string) {
     setAiBusy(true);
     setError(null);
     try {
+      await queue.flush();
       const j = await api.aiMapFile(sessionId, fileId);
       await load();
       if (j.message) setBanner(j.message);
     } catch (e) {
-      setError(importErrorMessage(e, 'The AI mapping did not finish. Please try again.'));
+      setError(importErrorMessage(e, 'We could not match your columns. Please try again.'));
     }
     setAiBusy(false);
   }
@@ -152,35 +188,30 @@ function MapStep({ sessionId }: { sessionId: string }) {
     setInstructionsBusy(true);
     setError(null);
     try {
+      await queue.flush();
       await api.patchSettings(sessionId, { ai_instructions: instructions.trim() || null });
       setAiBusy(true);
-      setBanner('Mapping your columns again with your notes…');
+      let failed = 0;
+      setBanner('Matching your columns again with your notes…');
       for (const f of files.filter((x) => DATA_FILE_TYPES.has(x.file_type))) {
         try {
           await api.aiMapFile(sessionId, f.id);
         } catch {
           // Keep going: the other files still benefit.
+          failed += 1;
         }
       }
       await load();
-      setBanner('Columns mapped again using your notes. Check the result below.');
+      setBanner(
+        failed > 0
+          ? 'We could not match every file again. Check the columns below.'
+          : 'Columns matched again using your notes. Check the result below.',
+      );
     } catch (e) {
-      setError(importErrorMessage(e, 'Your notes could not be saved. Please try again.'));
+      setError(importErrorMessage(e, 'Your notes were not saved. Please try again.'));
     }
     setAiBusy(false);
     setInstructionsBusy(false);
-  }
-
-  async function saveAndContinue() {
-    setSaving(true);
-    setError(null);
-    try {
-      await api.saveMappings(sessionId, dedupeMappings(mappings));
-      router.push(importStepRoute(sessionId, 'review'));
-    } catch (e) {
-      setError(importErrorMessage(e, 'Your mappings could not be saved. Please try again.'));
-    }
-    setSaving(false);
   }
 
   if (loading) return <ListSkeleton />;
@@ -188,20 +219,26 @@ function MapStep({ sessionId }: { sessionId: string }) {
   return (
     <View style={importStyles.stack}>
       <View style={importStyles.tight}>
-        <Text variant="heading">Map columns</Text>
+        <Text variant="heading">Match your columns</Text>
         <Text variant="bodySmall" tone="secondary">
-          We matched your columns to ResNeo fields automatically. Your job is to check the result. Choose a different
-          field for any column, or split a combined column (like a full name) into parts.
+          We matched your columns to the details ResNeo keeps. Check the result, and change any that are wrong. A column
+          that holds two things, like a full name, can be split. Your changes are saved as you make them.
         </Text>
       </View>
 
       {banner ? <ImportBanner tone="info">{banner}</ImportBanner> : null}
-      {error ? <ImportBanner tone="danger">{error}</ImportBanner> : null}
+      {autosave.error ? (
+        <ImportBanner tone="danger" action={{ label: 'Try again', onPress: () => void queue.flush() }}>
+          {autosave.error}
+        </ImportBanner>
+      ) : error ? (
+        <ImportBanner tone="danger">{error}</ImportBanner>
+      ) : null}
 
       <Card padded>
         <View style={importStyles.stack}>
           <Button
-            label={instructionsOpen ? 'Hide notes for the AI' : 'Tell the AI about your data (optional)'}
+            label={instructionsOpen ? 'Hide your notes' : 'Tell us about your file (optional)'}
             variant="ghost"
             onPress={() => setInstructionsOpen((v) => !v)}
           />
@@ -213,13 +250,13 @@ function MapStep({ sessionId }: { sessionId: string }) {
                 multiline
                 maxLength={2000}
                 placeholder={'Anything that helps us map your file, like "the No. column is our client ID", "dates are month first" or "ignore the Balance column".'}
-                accessibilityLabel="Notes for the AI"
+                accessibilityLabel="Notes about your file"
               />
               <Button
-                label={instructionsBusy ? 'Applying…' : 'Save and map again'}
+                label={instructionsBusy ? 'Matching…' : 'Save and match again'}
                 loading={instructionsBusy}
                 disabled={instructionsBusy || aiBusy}
-                onPress={() => void saveInstructionsAndRerun()}
+                onPress={() => replacing(files.map((f) => f.id), () => void saveInstructionsAndRerun())}
               />
             </>
           ) : null}
@@ -262,12 +299,12 @@ function MapStep({ sessionId }: { sessionId: string }) {
           <View style={importStyles.between}>
             <Text variant="label">{activeFile.filename}</Text>
             <Button
-              label={aiBusy ? 'Running the AI…' : 'Map again with AI'}
+              label={aiBusy ? 'Matching…' : 'Match again'}
               size="sm"
               variant="secondary"
               loading={aiBusy}
               disabled={aiBusy}
-              onPress={() => void rerunForFile(activeFile.id)}
+              onPress={() => replacing([activeFile.id], () => void rerunForFile(activeFile.id))}
             />
           </View>
           <ColumnMapper
@@ -284,9 +321,17 @@ function MapStep({ sessionId }: { sessionId: string }) {
       ) : null}
 
       <View style={importStyles.between}>
-        <Button label="Back" variant="secondary" onPress={() => router.replace(importStepRoute(sessionId, 'upload'))} />
-        <Button label={saving ? 'Saving…' : 'Continue'} loading={saving} disabled={saving || !continueOpen} onPress={() => void saveAndContinue()} />
+        <Button label="Back" variant="secondary" disabled={autosave.leaving} onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'upload'))} />
+        <Button
+          label={autosave.leaving ? 'Saving…' : 'Continue'}
+          loading={autosave.leaving}
+          disabled={autosave.leaving || aiBusy || !continueOpen}
+          onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'review'))}
+        />
       </View>
+      <Text variant="caption" tone="secondary" accessibilityLiveRegion="polite">
+        {savedWords(autosave.state)}
+      </Text>
       {!continueOpen && blockedFiles.length > 0 ? (
         <ImportBanner tone="warning" title="Almost there. These files still need something:">
           {blockedFiles.map((bf) => (
@@ -300,6 +345,19 @@ function MapStep({ sessionId }: { sessionId: string }) {
           ))}
         </ImportBanner>
       ) : null}
+
+      <ConfirmSheet
+        visible={askReplace !== null}
+        title="Match these columns again?"
+        message={`You have changed ${askReplace?.count === 1 ? '1 column' : `${askReplace?.count ?? 0} columns`} by hand. Matching again may replace ${askReplace?.count === 1 ? 'it' : 'them'}.`}
+        confirmLabel="Match again"
+        onConfirm={() => {
+          askReplace?.run();
+          setAskReplace(null);
+        }}
+        destructive={false}
+        onClose={() => setAskReplace(null)}
+      />
 
       <SplitEditorSheet
         visible={splitDraft !== null}
