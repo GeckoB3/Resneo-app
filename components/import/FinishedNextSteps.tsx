@@ -10,6 +10,7 @@ import {
   REMINDERS_OFF_BODY,
   remindersOffTitle,
   remindersOnLine,
+  FILES_DELETED_NOTE,
   undoUntilLabel,
   WHAT_NEXT_STEPS,
   type WhatNextStep,
@@ -104,7 +105,7 @@ export function FinishedNextSteps({ sessionId, undoUntil }: { sessionId: string;
 
       {undoOpen ? (
         <Text variant="caption" tone="secondary">
-          {`Changed your mind? You can undo this import from your imports until ${undoUntilLabel(undoUntil)}.`}
+          {`Changed your mind? You can undo this import from your imports until ${undoUntilLabel(undoUntil)}. ${FILES_DELETED_NOTE}`}
         </Text>
       ) : null}
     </View>

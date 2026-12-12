@@ -54,6 +54,10 @@ export function remindersOnLine(n: number): string {
     : 'Reminders are on for this import.';
 }
 
+/** Beside the Undo line: the files go when it closes (web `import-retention.ts`, review B16). */
+export const FILES_DELETED_NOTE =
+  'We delete your uploaded files then too, so save the import report first if you want to keep it.';
+
 /** "10 Dec, 14:05" for the undo line. */
 export function undoUntilLabel(iso: string): string {
   const d = new Date(iso);

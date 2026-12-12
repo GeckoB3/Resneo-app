@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
-import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { importErrorCode, importErrorMessage, useImportApi } from '@/lib/import/api';
 import type { ReportLine, ReportPage } from '@/lib/import/types';
 import { shareTextFile } from '@/lib/share/share-text-file';
 import { useToast } from '@/providers/ToastProvider';
@@ -38,6 +38,8 @@ function ImportReport({ sessionId }: { sessionId: string }) {
   const [offset, setOffset] = useState(0);
   const [leftOutOnly, setLeftOutOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The import's files have been deleted, so there is nothing to report from (web review B16). */
+  const [gone, setGone] = useState<string | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,7 +52,10 @@ function ImportReport({ sessionId }: { sessionId: string }) {
           setError(null);
         }
       } catch (e) {
-        if (live) setError(importErrorMessage(e, 'We could not build the report. Please try again.'));
+        if (!live) return;
+        const message = importErrorMessage(e, 'We could not build the report. Please try again.');
+        if (importErrorCode(e) === 'IMPORT_FILES_DELETED') setGone(message);
+        else setError(message);
       }
     })();
     return () => {
@@ -71,6 +76,15 @@ function ImportReport({ sessionId }: { sessionId: string }) {
   }
 
   const tone = (o: ReportLine['outcome']) => (o === 'Left out' ? colors.warning : o === 'Imported' ? colors.success : undefined);
+
+  if (gone) {
+    return (
+      <View style={importStyles.stack}>
+        <Text variant="heading">The import report</Text>
+        <ImportBanner tone="info">{gone}</ImportBanner>
+      </View>
+    );
+  }
 
   return (
     <View style={importStyles.stack}>

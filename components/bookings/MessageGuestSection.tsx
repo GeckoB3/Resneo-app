@@ -232,8 +232,8 @@ export function MessageGuestSection({
               <Text variant="caption" tone="muted">
                 {formatTimelineEventTime(row.created_at)}
               </Text>
-              {row.error_message && status.toLowerCase() === 'failed' ? (
-                <Text variant="caption" tone="danger">
+              {row.error_message && ['failed', 'not sent'].includes(status.toLowerCase()) ? (
+                <Text variant="caption" tone={status.toLowerCase() === 'failed' ? 'danger' : 'muted'}>
                   {row.error_message}
                 </Text>
               ) : null}

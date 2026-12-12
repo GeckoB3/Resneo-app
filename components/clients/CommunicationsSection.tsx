@@ -101,8 +101,8 @@ export function CommunicationsSection({
                 To {comm.recipient}
               </Text>
             ) : null}
-            {comm.error_message && comm.status.toLowerCase() === 'failed' ? (
-              <Text variant="caption" tone="danger">
+            {comm.error_message && ['failed', 'not sent'].includes(comm.status.toLowerCase()) ? (
+              <Text variant="caption" tone={comm.status.toLowerCase() === 'failed' ? 'danger' : 'muted'}>
                 {comm.error_message}
               </Text>
             ) : null}
