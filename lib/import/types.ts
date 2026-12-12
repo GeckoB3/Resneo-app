@@ -3,6 +3,7 @@
  * dashboard's import steps read them. Every field the app does not need is left out; the
  * server sends more.
  */
+import type { StepRef, StepService } from '@/lib/import/services-step-copy';
 
 export type ImportFileType = 'clients' | 'bookings' | 'staff' | 'unknown';
 
@@ -37,18 +38,8 @@ export interface MappingRow {
   user_overridden?: boolean;
 }
 
-export interface BookingReference {
-  id: string;
-  file_id?: string;
-  reference_type: string;
-  raw_value: string;
-  booking_count?: number;
-  is_resolved: boolean;
-  ai_suggested_entity_id?: string | null;
-  ai_suggested_entity_name?: string | null;
-  ai_confidence?: string | null;
-  resolution_action?: string | null;
-  resolved_entity_id?: string | null;
+/** A name in the file, and what was decided or suggested for it. */
+export interface BookingReference extends StepRef {
   created_entity_id?: string | null;
 }
 
@@ -198,13 +189,76 @@ export interface CatalogEntity {
 
 export interface ReferenceCatalog {
   bookingModel: string;
-  serviceItems: CatalogEntity[];
+  /** With each service's options and add-ons, which a name in the file may be. */
+  serviceItems: StepService[];
   calendars: CatalogEntity[];
-  practitioners: CatalogEntity[];
-  appointmentServices: CatalogEntity[];
   eventSessions?: CatalogEntity[];
   classInstances?: CatalogEntity[];
   resourceCalendars?: CatalogEntity[];
+}
+
+// What the Check your services step shows (web `src/lib/import/services-check.ts`). The words on a
+// card are the server's, so the web and the app say the same.
+
+export interface CheckFlag {
+  code: string;
+  text: string;
+  /** `action`: the service cannot be checked until it is settled. */
+  tone: 'action' | 'warning' | 'info';
+}
+
+export interface CheckLine {
+  label: string;
+  value: string;
+}
+
+export interface ServiceCheckCardData {
+  service_id: string;
+  name: string;
+  checked: boolean;
+  /** Checked once, and changed in ResNeo since. */
+  changed: boolean;
+  can_check: boolean;
+  fingerprint: string;
+  setup: CheckLine[];
+  file: CheckLine[];
+  flags: CheckFlag[];
+  names: { reference_id: string; name: string; count: number; option_id: string | null; addon_names: string[] }[];
+  options: { id: string; name: string }[];
+}
+
+/** A name matched to an add-on, and its rows with no appointment to join. */
+export interface AddonCheck {
+  reference_id: string;
+  name: string;
+  addon_name: string;
+  text: string;
+  alone: number;
+  orphan_action: 'book' | 'leave_out' | null;
+  orphan_service_id: string | null;
+  needs_choice: boolean;
+}
+
+/** Rows that name no service, or nobody. */
+export interface UnnamedCheck {
+  reference_id: string;
+  kind: 'service' | 'staff';
+  count: number;
+  text: string;
+  resolved: boolean;
+}
+
+export interface ServicesCheck {
+  /** False for a client-only import, and for classes, events and rooms. */
+  applies: boolean;
+  services: ServiceCheckCardData[];
+  addons: AddonCheck[];
+  unnamed: UnnamedCheck[];
+  unmatched: number;
+  checked: number;
+  total: number;
+  summary: string;
+  ready: boolean;
 }
 
 export interface ReferenceDefault {

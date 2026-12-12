@@ -14,7 +14,8 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
-import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { importErrorCode, importErrorMessage, useImportApi } from '@/lib/import/api';
+import { STEP_TITLE, settledOnServicesStep } from '@/lib/import/services-step-copy';
 import { mappedNotesKinds, type NotesKinds } from '@/lib/import/notes-notice-copy';
 import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
 import { settingChoices } from '@/lib/import/setting-choice-copy';
@@ -72,6 +73,12 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   const [showApprove, setShowApprove] = useState(false);
   const [approving, setApproving] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
+  /** The check or the approval was refused until the services are checked: that step settles it. */
+  const [servicesRefused, setServicesRefused] = useState(false);
+  const toServices = () => {
+    setShowApprove(false);
+    router.replace(importStepRoute(sessionId, 'references'));
+  };
   const [startedStatus, setStartedStatus] = useState<'importing' | 'complete' | 'undone' | null>(null);
   const [sharing, setSharing] = useState(false);
   const [dateOrderChosen, setDateOrderChosen] = useState(false);
@@ -190,6 +197,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         await waitForValidation();
       } catch (e) {
         if (alive.current) {
+          setServicesRefused(settledOnServicesStep(importErrorCode(e)));
           setError(importErrorMessage(e, 'The check could not start. Please try again.'));
           setLoading(false);
         }
@@ -204,6 +212,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
   async function runValidation(dateFormat?: DateFormatChoice) {
     setLoading(true);
     setError(null);
+    setServicesRefused(false);
     setJobError(null);
     setScan(null);
     clearPoll();
@@ -213,6 +222,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
       setSummary(null);
       await waitForValidation();
     } catch (e) {
+      setServicesRefused(settledOnServicesStep(importErrorCode(e)));
       setError(importErrorMessage(e, 'The check could not start. Please try again.'));
       setLoading(false);
       setPolling(false);
@@ -259,6 +269,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
       setShowApprove(false);
       router.push(importStepRoute(sessionId, 'importing'));
     } catch (e) {
+      setServicesRefused(settledOnServicesStep(importErrorCode(e)));
       setApproveError(importErrorMessage(e, 'The import could not be started. Please try again.'));
     }
     setApproving(false);
@@ -321,7 +332,11 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
           {plan.narrative}
         </ImportBanner>
       ) : null}
-      {error ? <ImportBanner tone="danger">{error}</ImportBanner> : null}
+      {error ? (
+        <ImportBanner tone="danger" action={servicesRefused ? { label: STEP_TITLE, onPress: toServices } : undefined}>
+          {error}
+        </ImportBanner>
+      ) : null}
 
       {startedStatus ? (
         <ImportBanner
@@ -566,7 +581,11 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
           <Text variant="caption" tone="secondary">
             {`This creates real ${clientPluralLower} and bookings in your business. You can undo the whole import for 24 hours afterwards.`}
           </Text>
-          {approveError ? <ImportBanner tone="danger">{approveError}</ImportBanner> : null}
+          {approveError ? (
+            <ImportBanner tone="danger" action={servicesRefused ? { label: STEP_TITLE, onPress: toServices } : undefined}>
+              {approveError}
+            </ImportBanner>
+          ) : null}
         </ScrollView>
         <View style={styles.sheetFooter}>
           <Button label="Not yet" variant="secondary" disabled={approving} onPress={() => setShowApprove(false)} style={styles.flex} />

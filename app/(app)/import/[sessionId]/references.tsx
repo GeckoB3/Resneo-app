@@ -1,322 +1,307 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BulkCreateSheet, type BulkResult } from '@/components/import/BulkCreateSheet';
-import { ImportBanner, OptionPickerSheet, SelectField, importStyles } from '@/components/import/ImportParts';
+import { ImportBanner, importStyles } from '@/components/import/ImportParts';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
-import { Badge } from '@/components/ui/Badge';
+import { MatchSheet } from '@/components/import/MatchSheet';
+import { NameCard } from '@/components/import/NameCard';
+import { ServiceCheckCard } from '@/components/import/ServiceCheckCard';
+import { AddonCards, UnnamedCards } from '@/components/import/ServicesLeftovers';
 import { Button } from '@/components/ui/Button';
-import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
-import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
-import { Input } from '@/components/ui/Input';
+import { CollapsibleCard } from '@/components/ui/CollapsibleCard';
+import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { Text } from '@/components/ui/Text';
-import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { importErrorMessage } from '@/lib/import/api';
 import { keptMatchLine, needsSkipConfirm, skipConfirmCopy } from '@/lib/import/kept-match-line';
 import {
+  ENTITY_TYPE,
+  REFERENCE_TABS,
   bulkCreateOperations,
-  bulkRowsFor,
-  createLabelForReference,
   createReferenceBody,
   currencySymbolFor,
   defaultCreateDraft,
-  entityTypeForReference,
-  optionsForReference,
-  referencesForTab,
-  withReopened,
-  KNOWN_REFERENCE_TYPES,
-  referenceTabLabel,
-  referenceTabs,
-  servicesLookFresh,
-  staffNounFor,
+  othersFor,
   type BulkRow,
   type CreateDraft,
+  type ReferenceTab,
 } from '@/lib/import/references';
+import { SERVICE_FORM_FOR_IMPORT, handOffToServiceForm, type ServiceFormRequest } from '@/lib/import/service-handoff';
+import {
+  ADD_ALL_NOTE,
+  SERVICE_CHANGED_NOTE,
+  STEP_INTRO,
+  STEP_TITLE,
+  UNDO_NOTE,
+  choiceFromRef,
+  choicePayload,
+  choiceWords,
+  countWords,
+  isUnnamed,
+  serviceChangedTitle,
+  stepBar,
+  suggestionLine,
+  tabWords,
+  type ServiceChoice,
+} from '@/lib/import/services-step-copy';
 import { importStepRoute } from '@/lib/import/session-status';
-import type { BookingReference, ExtractResult, ReferenceCatalog, ReferenceDefault } from '@/lib/import/types';
+import type { BookingReference, ServiceCheckCardData } from '@/lib/import/types';
+import { useServicesStep } from '@/lib/import/useServicesStep';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
+const NOT_SAVED = 'That was not saved. Please try again.';
+
 /**
- * Step 4, Services and staff (web `ReferencesStepClient`). The services and staff your files
- * name are matched to what the venue already has (the AI suggests matches); anything else can be
- * added as new here, one at a time or all at once, or skipped. Continue unlocks once every one
- * is settled.
+ * Step 4, Check your services (web `ReferencesStepClient`, plan section 6). Each name in the file is
+ * matched to a service, an option or an add-on; then each service the appointments use is checked
+ * against what the file says, and Continue opens once every one is.
  */
 export default function ReferencesStepScreen() {
-  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
-  return (
-    <ImportStepFrame title="Services and staff" sessionId={sessionId} step="references">
-      <ReferencesStep sessionId={String(sessionId)} />
-    </ImportStepFrame>
-  );
-}
-
-/** "1 appointment", "3 appointments". */
-function countWords(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
-}
-
-function ReferencesStep({ sessionId }: { sessionId: string }) {
+  const { sessionId: param } = useLocalSearchParams<{ sessionId: string }>();
+  const sessionId = String(param);
   const router = useRouter();
-  const api = useImportApi();
+  const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { venue } = useVenueContext();
-  const currencySymbol = currencySymbolFor(venue?.currency);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [extract, setExtract] = useState<ExtractResult | null>(null);
-  const [refs, setRefs] = useState<BookingReference[]>([]);
-  const [resolvedFlag, setResolvedFlag] = useState(false);
-  const [fileTypeById, setFileTypeById] = useState<Record<string, string>>({});
-  const [catalog, setCatalog] = useState<ReferenceCatalog | null>(null);
-  const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [catalogRetrying, setCatalogRetrying] = useState(false);
-  const [defaults, setDefaults] = useState<Record<string, ReferenceDefault>>({});
-  const [chosenTab, setTab] = useState('service');
-  const [busyRef, setBusyRef] = useState<string | null>(null);
-  const [acceptingAll, setAcceptingAll] = useState(false);
-  const [selectByRef, setSelectByRef] = useState<Record<string, string>>({});
-  const [pickingFor, setPickingFor] = useState<BookingReference | null>(null);
-  const [createOpen, setCreateOpen] = useState<Record<string, boolean>>({});
-  const [createDraft, setCreateDraft] = useState<Record<string, CreateDraft>>({});
-  const [bulkType, setBulkType] = useState<'service' | 'staff' | null>(null);
-  const [bulkRows, setBulkRows] = useState<BulkRow[]>([]);
-  const [bulkRunning, setBulkRunning] = useState(false);
-  const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
+  const step = useServicesStep(sessionId, venue?.current_user_role === 'admin');
+  const { api, refs, catalog, check, extract, defaults, reload, setError, setCheck, start } = step;
+  const symbol = currencySymbolFor(venue?.currency);
 
-  const loadSession = useCallback(async () => {
-    const data = await api.getSession(sessionId);
-    setRefs(data.booking_references ?? []);
-    setResolvedFlag(data.session?.references_resolved === true);
-    const ft: Record<string, string> = {};
-    for (const f of data.files ?? []) ft[f.id] = f.file_type;
-    setFileTypeById(ft);
-    return data;
-  }, [api, sessionId]);
-
-  const loadCatalog = useCallback(async () => {
-    setCatalogError(null);
-    try {
-      setCatalog(await api.referenceCatalog(sessionId));
-    } catch (e) {
-      setCatalogError(importErrorMessage(e, 'Your services and staff could not be loaded.'));
-    }
-  }, [api, sessionId]);
-
-  const loadDefaults = useCallback(async () => {
-    try {
-      const data = await api.referenceDefaults(sessionId);
-      const map: Record<string, ReferenceDefault> = {};
-      for (const s of data.suggestions ?? []) map[s.reference_id] = s;
-      setDefaults(map);
-    } catch {
-      // Suggested lengths and prices are a nicety: the forms start from 60 minutes and no price.
-    }
-  }, [api, sessionId]);
-
-  // The extraction deletes and restages the booking rows, so it runs once per visit.
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    void (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await api.extractReferences(sessionId);
-        setExtract(res);
-        const data = await loadSession();
-        if ((data.booking_references ?? []).some((r) => !r.is_resolved)) {
-          try {
-            await api.aiMapReferences(sessionId);
-          } catch {
-            // Without suggestions every item can still be matched by hand.
-          }
-          await loadSession();
-        }
-        await Promise.all([loadCatalog(), loadDefaults()]);
-      } catch (e) {
-        setError(importErrorMessage(e, 'Your booking file could not be read. Please try again.'));
-      }
-      setLoading(false);
-    })();
-  }, [api, sessionId, loadSession, loadCatalog, loadDefaults]);
-
-  const resolved = extract?.referencesResolved === true || resolvedFlag;
-  // Decided names opened again with Change (U4), and the list as the controls see it.
-  const [reopened, setReopened] = useState<Set<string>>(new Set());
+  /** What is being saved: a name's or a service's id, or 'many'. */
+  const [saving, setSaving] = useState<string | null>(null);
+  const busy = saving !== null;
+  const [pickedTab, setPickedTab] = useState<ReferenceTab | null>(null);
+  // Decided names opened again with Change (U4): their controls show until a new choice is saved.
+  const [reopened, setReopened] = useState<ReadonlySet<string>>(new Set());
+  const [matching, setMatching] = useState<BookingReference | null>(null);
+  const [creating, setCreating] = useState<{ refId: string; draft: CreateDraft } | null>(null);
   const [skipping, setSkipping] = useState<BookingReference | null>(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
-  const openRefs = useMemo(() => withReopened(refs, reopened), [refs, reopened]);
-  // Services first, then staff, each by name, so the list keeps its order between visits.
-  const typeRank = (t: string) => {
-    const i = (KNOWN_REFERENCE_TYPES as readonly string[]).indexOf(t);
-    return i === -1 ? KNOWN_REFERENCE_TYPES.length : i;
-  };
-  const decided = refs
+  const [bulk, setBulk] = useState<{ type: 'service' | 'staff'; rows: BulkRow[]; result: BulkResult | null } | null>(null);
+
+  const services = catalog?.serviceItems ?? [];
+  const named = refs.filter((r) => !isUnnamed(r));
+  const openNames = named.filter((r) => !r.is_resolved);
+  const ofType = (type: string) => named.filter((r) => r.reference_type === type);
+  const tabs = REFERENCE_TABS.filter((t) => ofType(t.type).length > 0 || (t.type === 'service' && check?.applies));
+  // The tab with names left to match, until the owner picks one.
+  const autoTab = tabs.find((t) => ofType(t.type).some((r) => !r.is_resolved))?.type ?? tabs[0]?.type ?? 'service';
+  const tab = pickedTab && tabs.some((t) => t.type === pickedTab) ? pickedTab : autoTab;
+  // The names with the most appointments first.
+  const toMatch = ofType(tab)
+    .filter((r) => !r.is_resolved || reopened.has(r.id))
+    .sort((a, b) => (b.booking_count ?? 0) - (a.booking_count ?? 0) || a.raw_value.localeCompare(b.raw_value));
+  const waiting = toMatch.filter((r) => !r.is_resolved);
+  const decided = ofType(tab)
     .filter((r) => r.is_resolved && !reopened.has(r.id))
-    .sort((a, b) => typeRank(a.reference_type) - typeRank(b.reference_type) || a.raw_value.localeCompare(b.raw_value));
-  const doneEditing = (refId: string) =>
-    setReopened((prev) => {
-      const next = new Set(prev);
-      next.delete(refId);
-      return next;
-    });
-  const tabs = useMemo(() => referenceTabs(openRefs), [openRefs]);
-  // The chosen tab, or the first one left when it has emptied (the web's effect, without a re-render).
-  const tab = tabs.length && !tabs.includes(chosenTab) ? tabs[0]! : chosenTab;
-  const listed = useMemo(() => referencesForTab(openRefs, tab, tabs.length), [openRefs, tab, tabs.length]);
-  const unmatched = openRefs.filter((r) => !r.is_resolved);
-  const showMapping = Boolean(catalog) && unmatched.length > 0;
-  const suggestions = unmatched.filter((r) => r.ai_suggested_entity_id);
-  const unmatchedServices = unmatched.filter((r) => r.reference_type === 'service').length;
-  const unmatchedStaff = unmatched.filter((r) => r.reference_type === 'staff').length;
-  const fresh = servicesLookFresh(refs, catalog);
-  const staffNoun = staffNounFor(catalog);
+    .sort((a, b) => a.raw_value.localeCompare(b.raw_value));
+  const suggestions = waiting.filter((r) => r.ai_suggested_entity_id);
+  const unsure = suggestions.filter((r) => r.ai_confidence === 'low');
+  // Most of the file's services are new here: offer to add them together first.
+  const addAllFirst = tab === 'service' && waiting.length >= 3 && services.length <= waiting.length;
+  // The cards wait until every name is matched: until then they would keep changing.
+  const matched = openNames.length === 0;
+  const changed = matched ? (check?.services ?? []).filter((s) => s.changed && !s.checked) : [];
+  const ready = check?.applies ? check.ready : step.resolved;
+  const loaded = !step.loading && catalog !== null && check !== null;
+  const refById = (id: string) => refs.find((r) => r.id === id);
 
-  async function refreshResolved() {
-    await loadSession();
-  }
+  const nameOf = (type: string, id: string | null | undefined) => othersFor(type, catalog).find((o) => o.id === id)?.name ?? null;
+  const suggestedName = (r: BookingReference) =>
+    r.reference_type === 'service'
+      ? choiceWords(choiceFromRef({ ...r, is_resolved: false }), services)
+      : nameOf(r.reference_type, r.ai_suggested_entity_id);
+  const decidedName = (r: BookingReference) =>
+    r.reference_type === 'service' ? choiceWords(choiceFromRef(r), services) : nameOf(r.reference_type, r.resolved_entity_id);
+  const detailOf = (r: BookingReference) => {
+    const count = r.file_id && step.staffFileIds.has(r.file_id) ? 'From your staff list' : countWords(r.booking_count ?? 0, 'appointment');
+    return `${count}. ${r.is_resolved ? keptMatchLine(r, decidedName(r)).text : suggestionLine(r, suggestedName(r))}`;
+  };
+  const close = (id: string) => setReopened((prev) => new Set([...prev].filter((x) => x !== id)));
 
-  async function resolveOnServer(ref: BookingReference, pick: string) {
-    await api.resolveReference(sessionId, ref.id, {
-      resolution_action: 'map',
-      resolved_entity_id: pick,
-      resolved_entity_type: entityTypeForReference(ref, catalog),
-    });
-  }
-
-  async function applyMatch(ref: BookingReference) {
-    const pick = selectByRef[ref.id] ?? ref.ai_suggested_entity_id ?? '';
-    if (!pick) return;
-    setBusyRef(ref.id);
+  /** Saves one thing and reads the step again, or says why it could not. */
+  async function save(key: string, work: () => Promise<unknown>, servicesChanged = false): Promise<boolean> {
+    setSaving(key);
     setError(null);
+    let ok = true;
     try {
-      await resolveOnServer(ref, pick);
-      await refreshResolved();
-      doneEditing(ref.id);
+      await work();
+      await reload(servicesChanged);
+      close(key);
+      // Move on to what is left once this tab's names are done.
+      if (!matched) setPickedTab(null);
     } catch (e) {
-      setError(importErrorMessage(e, 'That match could not be saved. Please try again.'));
+      ok = false;
+      setError(importErrorMessage(e, NOT_SAVED));
     }
-    setBusyRef(null);
+    setSaving(null);
+    setMatching(null);
+    return ok;
   }
 
-  /** Low-confidence picks are named before anything is accepted (U4). */
-  const unsureSuggestions = suggestions.filter((r) => r.ai_confidence === 'low');
-  function askAcceptAll() {
-    if (unsureSuggestions.length > 0) setConfirmAccept(true);
-    else void acceptAll();
+  const map = (refId: string, body: Record<string, unknown>) =>
+    void save(refId, () => api.resolveReference(sessionId, refId, { resolution_action: 'map', ...body }));
+
+  function match(ref: BookingReference, choice: ServiceChoice) {
+    map(
+      ref.id,
+      ref.reference_type === 'service' ? choicePayload(choice, ref) : { resolved_entity_id: choice.id, resolved_entity_type: ENTITY_TYPE[ref.reference_type] },
+    );
   }
 
-  async function acceptAll() {
-    setConfirmAccept(false);
-    setAcceptingAll(true);
-    setError(null);
-    let failures = 0;
-    for (const ref of suggestions) {
-      try {
-        await resolveOnServer(ref, ref.ai_suggested_entity_id!);
-      } catch {
-        failures += 1;
-      }
-    }
-    try {
-      await refreshResolved();
-    } catch {
-      // The list catches up on the next change.
-    }
-    if (failures > 0) {
-      setError(`${failures} ${failures === 1 ? 'suggestion' : 'suggestions'} could not be applied. Match ${failures === 1 ? 'it' : 'those'} below.`);
-    }
-    setAcceptingAll(false);
+  async function skip(ref: BookingReference) {
+    setSkipping(null);
+    await save(ref.id, () => api.resolveReference(sessionId, ref.id, { resolution_action: 'skip' }));
   }
 
   /** Leaving out many appointments asks first (U4). */
   function askSkip(ref: BookingReference) {
     if (needsSkipConfirm(ref)) setSkipping(ref);
-    else void applySkip(ref);
+    else void skip(ref);
   }
 
-  async function applySkip(ref: BookingReference) {
-    setSkipping(null);
-    setBusyRef(ref.id);
+  async function create(ref: BookingReference, draft: CreateDraft) {
+    const added = await save(ref.id, () => api.resolveReference(sessionId, ref.id, createReferenceBody(ref, draft, venue?.currency)), true);
+    if (added) setCreating(null);
+  }
+
+  async function looksRight(card: ServiceCheckCardData) {
+    setSaving(card.service_id);
     setError(null);
     try {
-      await api.resolveReference(sessionId, ref.id, { resolution_action: 'skip' });
-      await refreshResolved();
-      doneEditing(ref.id);
+      setCheck(await api.confirmService(sessionId, card.service_id, card.fingerprint));
     } catch (e) {
-      setError(importErrorMessage(e, 'That could not be saved. Please try again.'));
+      setError(importErrorMessage(e, NOT_SAVED));
+      await reload().catch(() => undefined);
     }
-    setBusyRef(null);
+    setSaving(null);
   }
 
-  async function applyCreate(ref: BookingReference) {
-    const draft = createDraft[ref.id] ?? defaultCreateDraft(ref, defaults[ref.id]);
-    setBusyRef(ref.id);
-    setError(null);
-    try {
-      await api.resolveReference(sessionId, ref.id, createReferenceBody(ref, draft, venue?.currency));
-      setCreateOpen((prev) => ({ ...prev, [ref.id]: false }));
-      await refreshResolved();
-      doneEditing(ref.id);
-    } catch (e) {
-      setError(importErrorMessage(e, 'That could not be created. Please try again.'));
-    }
-    setBusyRef(null);
+  function chooseOption(referenceId: string, optionId: string) {
+    const ref = refById(referenceId);
+    const choice = ref && choiceFromRef(ref);
+    if (choice) map(referenceId, choicePayload({ ...choice, variantId: optionId }));
   }
 
-  function openBulk(type: 'service' | 'staff') {
-    setBulkRows(bulkRowsFor(refs, type, defaults));
-    setBulkResult(null);
-    setBulkType(type);
+  async function acceptSuggestions() {
+    setConfirmAccept(false);
+    let failed = 0;
+    const operations = suggestions.map((r) => ({
+      reference_id: r.id,
+      action: 'map',
+      accept_suggestion: true,
+      resolved_entity_type: r.ai_suggested_entity_type ?? ENTITY_TYPE[r.reference_type],
+    }));
+    const saved = await save('many', async () => {
+      failed = (await api.bulkReferences(sessionId, operations)).errors?.length ?? 0;
+    });
+    if (saved && failed > 0) setError(`${countWords(failed, 'suggestion')} could not be used. Match ${failed === 1 ? 'it' : 'them'} below.`);
+  }
+
+  function openBulk() {
+    if (tab !== 'service' && tab !== 'staff') return;
+    setBulk({ type: tab, result: null, rows: waiting.map((r) => ({ reference_id: r.id, selected: true, ...defaultCreateDraft(r, defaults[r.id]) })) });
   }
 
   async function runBulk() {
-    if (!bulkType) return;
-    const operations = bulkCreateOperations(bulkRows, bulkType, catalog, venue?.currency);
-    if (!operations.length) return;
-    setBulkRunning(true);
-    setError(null);
-    try {
-      const res = await api.bulkReferences(sessionId, operations);
-      const errs = res.errors ?? [];
-      setBulkResult({ created: res.created ?? 0, errors: errs });
-      const failed = new Set(errs.map((e) => e.reference_id));
-      setBulkRows((prev) => prev.filter((r) => failed.has(r.reference_id)));
-      await refreshResolved();
-      await loadCatalog();
-    } catch (e) {
-      setError(importErrorMessage(e, 'Those could not be created. Please try again.'));
-    }
-    setBulkRunning(false);
+    if (!bulk) return;
+    const operations = bulkCreateOperations(bulk.rows, bulk.type, venue?.currency);
+    if (operations.length === 0) return;
+    const outcome: { result?: BulkResult } = {};
+    await save(
+      'many',
+      async () => {
+        const res = await api.bulkReferences(sessionId, operations);
+        outcome.result = { created: res.created ?? 0, errors: res.errors ?? [] };
+      },
+      true,
+    );
+    const { result } = outcome;
+    // Only the rows that failed stay, to be put right and tried again. With no result nothing was
+    // saved, and the message is on the page behind.
+    setBulk((b) => (b && result ? { ...b, result, rows: b.rows.filter((r) => result.errors.some((e) => e.reference_id === r.reference_id)) } : null));
   }
 
-  const bulkLabel = (type: 'service' | 'staff') => {
-    if (type === 'service') return `Create ${unmatchedServices} new ${unmatchedServices === 1 ? 'service' : 'services'} from your bookings`;
-    return `Add ${unmatchedStaff} new ${unmatchedStaff === 1 ? staffNoun : `${staffNoun}s`}`;
-  };
+  /** The Services screen's own form, or Set up with AI: what to read again on coming back. */
+  const wentTo = useRef<'form' | 'setup' | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const from = wentTo.current;
+      wentTo.current = null;
+      if (from === 'setup') void start();
+      if (from === 'form') void reload(true).catch(() => undefined);
+    }, [start, reload]),
+  );
+
+  function openForm(request: ServiceFormRequest) {
+    setError(null);
+    wentTo.current = 'form';
+    handOffToServiceForm(request);
+    router.push(SERVICE_FORM_FOR_IMPORT as Href);
+  }
+
+  function openFullForm(ref: BookingReference, draft: CreateDraft) {
+    openForm({
+      kind: 'create',
+      ...draft,
+      // Matched to its name, and logged so Undo removes it. This reads the step again itself.
+      onCreated: (serviceId) => {
+        wentTo.current = null;
+        setCreating(null);
+        void save(
+          ref.id,
+          async () => {
+            await api.resolveReference(sessionId, ref.id, {
+              resolution_action: 'map',
+              resolved_entity_id: serviceId,
+              resolved_entity_type: ENTITY_TYPE.service,
+            });
+            await api.recordCreatedService(sessionId, serviceId);
+          },
+          true,
+        );
+      },
+    });
+  }
+
+  const bar = check && stepBar(openNames.length, check);
+  const footer = (
+    <View style={[styles.bar, { backgroundColor: colors.surfaceRaised, borderTopColor: colors.border, paddingBottom: spacing.md + insets.bottom }]}>
+      <View style={styles.flex} accessibilityLiveRegion="polite">
+        {loaded && bar ? (
+          <>
+            <Text variant="label">{bar.text}</Text>
+            <Text variant="caption" tone="secondary">
+              {bar.note}
+            </Text>
+          </>
+        ) : null}
+      </View>
+      <Button label="Continue" disabled={!loaded || !ready || busy} onPress={() => router.push(importStepRoute(sessionId, 'validate'))} />
+    </View>
+  );
 
   return (
-    <View style={importStyles.stack}>
-      <View style={importStyles.tight}>
-        <Text variant="heading">Set up services and staff</Text>
-        <Text variant="bodySmall" tone="secondary">
-          The services and staff named in your files are matched to what you already have on ResNeo. Anything we could
-          not match can be added as new right here: a service just needs a length and a price. Finish this step before
-          we check your rows.
-        </Text>
-      </View>
-      {error ? <ImportBanner tone="danger">{error}</ImportBanner> : null}
+    <ImportStepFrame title={STEP_TITLE} sessionId={sessionId} step="references" footer={footer}>
+      <Text variant="bodySmall" tone="secondary">
+        {STEP_INTRO}
+      </Text>
+      {step.error ? (
+        <ImportBanner tone="danger" action={!step.loading && !loaded ? { label: 'Try again', onPress: () => void start() } : undefined}>
+          {step.error}
+        </ImportBanner>
+      ) : null}
 
-      {loading ? (
-        <View style={importStyles.row} accessibilityRole="progressbar" accessibilityLabel="Reading your booking file">
+      {step.loading ? (
+        <View style={importStyles.row} accessibilityRole="progressbar" accessibilityLabel="Reading your appointments and matching your services">
           <ActivityIndicator color={colors.brand} />
           <View style={styles.flex}>
-            <Text variant="bodySmall">Reading your booking file…</Text>
+            <Text variant="bodySmall">Reading your appointments and matching your services…</Text>
             <Text variant="caption" tone="muted">
               Large files can take a minute.
             </Text>
@@ -324,258 +309,190 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
         </View>
       ) : null}
 
-      {!loading && extract ? (
-        <Card padded>
-          <View style={importStyles.stack}>
-            {(extract.insertedBookingRowCount ?? 0) > 0 ? (
-              <Text variant="bodySmall">
-                {`Your files hold ${countWords(extract.insertedBookingRowCount ?? 0, 'appointment')}, ${(extract.futureRowCount ?? 0).toLocaleString('en-GB')} of them still to come.`}
-              </Text>
-            ) : null}
-            {(extract.staffReferenceCount ?? 0) > 0 ? (
-              <Text variant="caption" tone="secondary">
-                {`We found ${countWords(extract.staffReferenceCount ?? 0, 'person', 'people')} in your staff list. Match or add them under Staff below.`}
-              </Text>
-            ) : null}
-            {extract.mode === 'no_future_rows' ? (
-              <Text variant="caption" tone="secondary">
-                There are no appointments still to come, so there is nothing to set up here.
-              </Text>
-            ) : null}
-            {extract.mode === 'no_booking_date_mapping' ? (
-              <Text variant="caption" tone="secondary">
-                No column is matched to the booking date, so we could not read your services and staff. Choose one on the
-                Map step.
-              </Text>
-            ) : null}
+      {loaded ? (
+        <>
+          {extract?.mode === 'no_booking_date_mapping' ? (
+            <ImportBanner tone="warning">
+              No column is matched to the booking date, so we could not read your services and staff. Choose one on the Map step.
+            </ImportBanner>
+          ) : refs.length === 0 ? (
+            <ImportBanner tone="info">Your files have no appointments, so there are no services to check. You can continue.</ImportBanner>
+          ) : null}
 
-            {!catalog && catalogError && unmatched.length > 0 ? (
-              <ImportBanner
-                tone="warning"
-                title="We could not load your services and staff"
-                action={{
-                  label: catalogRetrying ? 'Retrying…' : 'Try again',
-                  loading: catalogRetrying,
-                  onPress: () => {
-                    setCatalogRetrying(true);
-                    void loadCatalog().finally(() => setCatalogRetrying(false));
-                  },
-                }}>
-                {`${catalogError} They are needed to match the items in your file. It is usually a brief network hiccup.`}
-              </ImportBanner>
-            ) : null}
+          {tabs.length > 0 ? (
+            <View style={importStyles.row}>
+              {tabs.map((t) => (
+                <Chip key={t.type} label={tabWords(t.label, ofType(t.type), t.type === 'service')} selected={tab === t.type} onPress={() => setPickedTab(t.type)} />
+              ))}
+            </View>
+          ) : null}
 
-            {showMapping && fresh && bulkType === null ? (
-              <ImportBanner
-                tone="info"
-                title={`We found ${unmatchedServices} ${unmatchedServices === 1 ? 'service' : 'services'} in your bookings`}
-                action={{ label: bulkLabel('service'), onPress: () => openBulk('service') }}>
-                Set them all up in one step. We filled in a suggested length and price for each from your data, and you can
-                change anything before they are created.
-              </ImportBanner>
-            ) : null}
+          {changed.map((s) => (
+            <ImportBanner key={s.service_id} tone="warning" title={serviceChangedTitle(s.name)}>
+              {SERVICE_CHANGED_NOTE}
+            </ImportBanner>
+          ))}
 
-            {showMapping ? (
+          {addAllFirst ? (
+            <ImportBanner tone="info" title={`We found ${countWords(waiting.length, 'new service')} in your appointments`}>
               <View style={importStyles.stack}>
-                {tabs.length === 0 ? (
-                  <Text variant="caption" color={colors.warning}>
-                    These items could not be grouped by type. Match or skip each one below.
-                  </Text>
-                ) : (
-                  <View style={importStyles.row}>
-                    {tabs.map((t) => (
-                      <Chip key={t} label={referenceTabLabel(t)} selected={tab === t} onPress={() => setTab(t)} />
-                    ))}
-                  </View>
-                )}
-
-                {(tab === 'service' || tab === 'staff') &&
-                bulkType === null &&
-                (tab === 'service' ? unmatchedServices : unmatchedStaff) >= 2 &&
-                !(tab === 'service' && fresh) ? (
-                  <Button label={bulkLabel(tab)} variant="secondary" onPress={() => openBulk(tab)} />
-                ) : null}
-
-                <Text variant="caption" tone="secondary">
-                  For each item: Match it to something you already have, Add it as new (a service asks for its length and
-                  price), or Skip it to leave those bookings out of the import.
-                </Text>
-                {suggestions.length > 1 ? (
-                  <Button
-                    label={acceptingAll ? 'Accepting…' : `Accept all ${suggestions.length} suggestions`}
-                    loading={acceptingAll}
-                    disabled={acceptingAll}
-                    onPress={askAcceptAll}
-                  />
-                ) : null}
-
-                {listed.map((ref) => {
-                  const opts = optionsForReference(ref, catalog);
-                  const value = selectByRef[ref.id] ?? ref.ai_suggested_entity_id ?? '';
-                  const valueName = opts.find((o) => o.id === value)?.name ?? (value === ref.ai_suggested_entity_id ? ref.ai_suggested_entity_name : null) ?? null;
-                  const fromStaffList = ref.file_id ? fileTypeById[ref.file_id] === 'staff' : false;
-                  const createLabel = createLabelForReference(ref, catalog);
-                  const open = Boolean(createOpen[ref.id]);
-                  const draft = createDraft[ref.id] ?? defaultCreateDraft(ref, defaults[ref.id]);
-                  const busy = busyRef === ref.id;
-                  const setDraft = (patch: Partial<CreateDraft>) => setCreateDraft((prev) => ({ ...prev, [ref.id]: { ...draft, ...patch } }));
-                  return (
-                    <Card key={ref.id} padded testID={`import-ref-${ref.id}`}>
-                      <View style={importStyles.stack}>
-                        <View style={importStyles.tight}>
-                          <View style={importStyles.between}>
-                            <Text variant="bodyMedium" style={styles.flex}>
-                              {ref.raw_value}
-                            </Text>
-                            {ref.is_resolved ? <Badge label="Done" tone="success" /> : null}
-                          </View>
-                          <Text variant="caption" tone="muted">
-                            {fromStaffList ? 'From your staff list' : `${ref.booking_count ?? 0} ${(ref.booking_count ?? 0) === 1 ? 'booking' : 'bookings'}`}
-                            {ref.ai_confidence && ref.ai_suggested_entity_id
-                              ? `. Suggested match: ${ref.ai_suggested_entity_name ?? 'one of yours'} (${ref.ai_confidence})`
-                              : ''}
-                          </Text>
-                        </View>
-                        {!ref.is_resolved ? (
-                          <>
-                            <SelectField
-                              value={valueName}
-                              placeholder="Choose a match"
-                              accessibilityLabel={`Match "${ref.raw_value}"`}
-                              disabled={busy}
-                              onPress={() => setPickingFor(ref)}
-                            />
-                            <View style={importStyles.row}>
-                              <Button label={busy && value ? 'Matching…' : 'Match'} size="sm" disabled={busy || !value} onPress={() => void applyMatch(ref)} />
-                              {createLabel ? (
-                                <Button
-                                  label={createLabel}
-                                  size="sm"
-                                  variant="secondary"
-                                  disabled={busy}
-                                  onPress={() => {
-                                    setCreateDraft((prev) => ({ ...prev, [ref.id]: prev[ref.id] ?? defaultCreateDraft(ref, defaults[ref.id]) }));
-                                    setCreateOpen((prev) => ({ ...prev, [ref.id]: !prev[ref.id] }));
-                                  }}
-                                />
-                              ) : null}
-                              <Button label="Skip" size="sm" variant="ghost" disabled={busy} onPress={() => askSkip(ref)} />
-                            </View>
-                            {open && createLabel ? (
-                              <View style={[styles.create, { borderColor: colors.success }]}>
-                                <Input label="Name" value={draft.name} onChangeText={(name) => setDraft({ name })} />
-                                {ref.reference_type === 'service' ? (
-                                  <View style={styles.pair}>
-                                    <Input
-                                      label="Length (minutes)"
-                                      value={draft.duration}
-                                      keyboardType="number-pad"
-                                      placeholder="60"
-                                      containerStyle={styles.flex}
-                                      onChangeText={(duration) => setDraft({ duration })}
-                                    />
-                                    <Input
-                                      label={`Price (${currencySymbol})`}
-                                      value={draft.price}
-                                      keyboardType="decimal-pad"
-                                      placeholder="0.00"
-                                      containerStyle={styles.flex}
-                                      onChangeText={(price) => setDraft({ price })}
-                                    />
-                                  </View>
-                                ) : null}
-                                <Text variant="caption" tone="secondary">
-                                  {ref.reference_type === 'service'
-                                    ? 'Creates a bookable service. Online booking, categories and deposits can be set later under Services.'
-                                    : 'Creates a bookable calendar with default working hours. Fine-tune it later under Calendars.'}
-                                </Text>
-                                <Button
-                                  label={busy ? 'Creating…' : createLabel}
-                                  loading={busy}
-                                  disabled={busy || !draft.name.trim()}
-                                  onPress={() => void applyCreate(ref)}
-                                />
-                              </View>
-                            ) : null}
-                          </>
-                        ) : null}
-                      </View>
-                    </Card>
-                  );
-                })}
-                {listed.length === 0 ? (
-                  <Text variant="caption" tone="muted">
-                    Nothing left in this list.
-                  </Text>
-                ) : null}
+                <Text variant="bodySmall">{ADD_ALL_NOTE}</Text>
+                <Button label={`Add all ${waiting.length} services`} disabled={busy} onPress={openBulk} />
+                <Button
+                  label="Set up from my old booking page"
+                  variant="secondary"
+                  disabled={busy}
+                  onPress={() => {
+                    wentTo.current = 'setup';
+                    router.push('/manage/services?setup=ai' as Href);
+                  }}
+                />
               </View>
-            ) : null}
+            </ImportBanner>
+          ) : null}
 
-            {catalog && decided.length > 0 ? (
-              <View style={importStyles.stack} testID="import-kept-matches">
-                <View style={importStyles.tight}>
-                  <Text variant="label" accessibilityRole="header">
-                    Your choices
-                  </Text>
+          {toMatch.length > 0 ? (
+            <>
+              <Text variant="heading" accessibilityRole="header">
+                {waiting.length > 0 ? `Still to match: ${countWords(waiting.length, 'name')}` : 'Change a match'}
+              </Text>
+              {suggestions.length > 1 ? (
+                <Button
+                  label={`Accept ${suggestions.length} suggestions`}
+                  variant="secondary"
+                  disabled={busy}
+                  loading={saving === 'many' && !bulk}
+                  onPress={() => (unsure.length > 0 ? setConfirmAccept(true) : void acceptSuggestions())}
+                />
+              ) : null}
+              {(tab === 'service' || tab === 'staff') && waiting.length > 1 && !addAllFirst ? (
+                <Button label={`Add all ${waiting.length} as new`} variant="secondary" disabled={busy} onPress={openBulk} />
+              ) : null}
+              {toMatch.map((ref) => (
+                <NameCard
+                  key={ref.id}
+                  nameRef={ref}
+                  detail={detailOf(ref)}
+                  suggested={ref.is_resolved || suggestedName(ref) !== null}
+                  symbol={symbol}
+                  busy={busy}
+                  saving={saving === ref.id}
+                  draft={creating?.refId === ref.id ? creating.draft : null}
+                  onDraft={(draft) => setCreating({ refId: ref.id, draft })}
+                  onToggleCreate={() => setCreating((c) => (c?.refId === ref.id ? null : { refId: ref.id, draft: defaultCreateDraft(ref, defaults[ref.id]) }))}
+                  onMatch={() => setMatching(ref)}
+                  onCreate={(draft) => void create(ref, draft)}
+                  onFullForm={(draft) => openFullForm(ref, draft)}
+                  onSkip={() => askSkip(ref)}
+                  onKeep={() => close(ref.id)}
+                />
+              ))}
+            </>
+          ) : null}
+
+          {tab === 'service' && check.applies ? (
+            <>
+              {matched ? (
+                <>
+                  {check.services.map((card) => (
+                    <ServiceCheckCard
+                      key={card.service_id}
+                      card={card}
+                      busy={busy}
+                      saving={saving === card.service_id}
+                      onLooksRight={() => void looksRight(card)}
+                      onEdit={() => openForm({ kind: 'edit', serviceId: card.service_id })}
+                      onOption={chooseOption}
+                    />
+                  ))}
+                  <AddonCards
+                    addons={check.addons}
+                    services={services}
+                    busy={busy}
+                    onAnswer={(refId, answer) =>
+                      map(refId, { resolved_entity_id: refById(refId)?.resolved_entity_id, resolved_entity_type: 'service_addon', ...answer })
+                    }
+                  />
+                </>
+              ) : null}
+              <UnnamedCards
+                rows={check.unnamed}
+                chosen={(refId) => {
+                  const ref = refById(refId);
+                  return ref?.resolution_action === 'skip' ? 'skip' : (ref?.resolved_entity_id ?? null);
+                }}
+                services={services}
+                calendars={catalog.calendars}
+                busy={busy}
+                onSave={(row, id) => map(row.reference_id, { resolved_entity_id: id, resolved_entity_type: ENTITY_TYPE[row.kind] })}
+                onLeaveOut={(row) => {
+                  const ref = refById(row.reference_id);
+                  if (ref) askSkip(ref);
+                }}
+              />
+            </>
+          ) : null}
+
+          {decided.length > 0 ? (
+            <View testID="import-kept-matches">
+              <CollapsibleCard title="Your matches" summary={String(decided.length)} animateLayout={false}>
+                <View style={importStyles.stack}>
                   <Text variant="caption" tone="secondary">
                     These are kept if you go back a step and come here again.
                   </Text>
-                </View>
-                {decided.map((ref) => {
-                  const id = ref.resolution_action === 'create' ? (ref.created_entity_id ?? ref.resolved_entity_id) : ref.resolved_entity_id;
-                  const name = optionsForReference(ref, catalog).find((o) => o.id === id)?.name ?? null;
-                  const line = keptMatchLine(ref, name);
-                  return (
-                    <View key={ref.id} style={importStyles.between}>
-                      <View style={[importStyles.tight, styles.flex]}>
-                        <Text variant="bodyMedium">{ref.raw_value}</Text>
-                        <Text variant="caption" color={line.skipped ? colors.warning : undefined} tone={line.skipped ? undefined : 'secondary'}>
-                          {line.text}
-                        </Text>
+                  {decided.map((ref) => {
+                    const line = keptMatchLine(ref, decidedName(ref));
+                    return (
+                      <View key={ref.id} style={styles.kept}>
+                        <View style={[importStyles.tight, styles.flex]}>
+                          <Text variant="bodyMedium">{ref.raw_value}</Text>
+                          <Text variant="caption" color={line.skipped ? colors.warning : undefined} tone={line.skipped ? undefined : 'secondary'}>
+                            {line.text}
+                          </Text>
+                        </View>
+                        <Button
+                          label="Change"
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy}
+                          accessibilityLabel={`Change the choice for ${ref.raw_value}`}
+                          onPress={() => {
+                            // Stay on this tab: the name opens above, with its controls, and the match sheet with it.
+                            setPickedTab(tab);
+                            setReopened((prev) => new Set(prev).add(ref.id));
+                            setMatching(ref);
+                          }}
+                        />
                       </View>
-                      <Button
-                        label="Change"
-                        size="sm"
-                        variant="secondary"
-                        accessibilityLabel={`Change the choice for ${ref.raw_value}`}
-                        onPress={() => {
-                          setReopened((prev) => new Set(prev).add(ref.id));
-                          // Show it where its controls are.
-                          setTab(ref.reference_type);
-                        }}
-                      />
-                    </View>
-                  );
-                })}
-              </View>
-            ) : null}
+                    );
+                  })}
+                </View>
+              </CollapsibleCard>
+            </View>
+          ) : null}
 
-            {resolved && reopened.size === 0 ? (
-              <ImportBanner tone="success" title="Everything is matched up">
-                Your services and staff are all set for this import. Continue when you are ready.
-              </ImportBanner>
-            ) : null}
-          </View>
-        </Card>
+          {check.applies ? (
+            <Text variant="caption" tone="secondary">
+              {UNDO_NOTE}
+            </Text>
+          ) : null}
+        </>
       ) : null}
 
-      <View style={importStyles.between}>
-        <Button label="Back" variant="secondary" onPress={() => router.replace(importStepRoute(sessionId, 'review'))} />
-        <Button label="Continue" disabled={!resolved} onPress={() => router.push(importStepRoute(sessionId, 'validate'))} />
-      </View>
+      <Button label="Back" variant="secondary" onPress={() => router.replace(importStepRoute(sessionId, 'review'))} style={styles.start} />
 
-      <OptionPickerSheet
-        visible={pickingFor !== null}
-        title={pickingFor ? `Match "${pickingFor.raw_value}"` : ''}
-        subtitle={pickingFor ? `To one of your ${referenceTabLabel(pickingFor.reference_type).toLowerCase()}` : null}
-        options={(pickingFor ? optionsForReference(pickingFor, catalog) : []).map((o) => ({ value: o.id, label: o.name }))}
-        selected={pickingFor ? (selectByRef[pickingFor.id] ?? pickingFor.ai_suggested_entity_id ?? null) : null}
-        onPick={(value) => {
-          if (pickingFor && value) setSelectByRef((prev) => ({ ...prev, [pickingFor.id]: value }));
-          setPickingFor(null);
-        }}
-        onClose={() => setPickingFor(null)}
-      />
+      {matching ? (
+        <MatchSheet
+          key={matching.id}
+          nameRef={matching}
+          services={services}
+          others={othersFor(matching.reference_type, catalog)}
+          currency={venue?.currency}
+          saving={saving === matching.id}
+          onMatch={(choice) => match(matching, choice)}
+          onClose={() => setMatching(null)}
+        />
+      ) : null}
 
       <ConfirmSheet
         visible={skipping !== null}
@@ -585,7 +502,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
         cancelLabel="Keep them"
         destructive
         onConfirm={() => {
-          if (skipping) void applySkip(skipping);
+          if (skipping) void skip(skipping);
         }}
         onClose={() => setSkipping(null)}
       />
@@ -593,38 +510,42 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
       <ConfirmSheet
         visible={confirmAccept}
         title="Check these first"
-        message={`We are less sure about ${unsureSuggestions.length === 1 ? 'this match' : 'these matches'}:\n${unsureSuggestions
-          .map((r) => `${r.raw_value} to ${r.ai_suggested_entity_name ?? 'the suggestion'}`)
+        message={`We are less sure about ${unsure.length === 1 ? 'this match' : 'these matches'}:\n${unsure
+          .map((r) => `${r.raw_value} to ${suggestedName(r) ?? 'the suggestion'}`)
           .join('\n')}\nAccept all ${suggestions.length} suggestions anyway?`}
         confirmLabel="Accept all"
         cancelLabel="Check them first"
-        onConfirm={() => void acceptAll()}
+        onConfirm={() => void acceptSuggestions()}
         onClose={() => setConfirmAccept(false)}
       />
 
       <BulkCreateSheet
-        visible={bulkType !== null}
-        type={bulkType ?? 'service'}
-        rows={bulkRows}
-        running={bulkRunning}
-        result={bulkResult}
-        currencySymbol={currencySymbol}
-        staffNoun={staffNoun}
-        onPatchRow={(id, patch) => setBulkRows((prev) => prev.map((r) => (r.reference_id === id ? { ...r, ...patch } : r)))}
-        onToggleAll={(selected) => setBulkRows((prev) => prev.map((r) => ({ ...r, selected })))}
+        visible={bulk !== null}
+        type={bulk?.type ?? 'service'}
+        rows={bulk?.rows ?? []}
+        running={saving === 'many'}
+        result={bulk?.result ?? null}
+        currencySymbol={symbol}
+        staffNoun="team member"
+        onPatchRow={(id, patch) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => (r.reference_id === id ? { ...r, ...patch } : r)) })}
+        onToggleAll={(selected) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => ({ ...r, selected })) })}
         onRun={() => void runBulk()}
-        onClose={() => {
-          setBulkType(null);
-          setBulkRows([]);
-          setBulkResult(null);
-        }}
+        onClose={() => setBulk(null)}
       />
-    </View>
+    </ImportStepFrame>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  pair: { flexDirection: 'row', gap: spacing.sm },
-  create: { borderWidth: 1, borderRadius: 12, padding: spacing.md, gap: spacing.sm },
+  start: { alignSelf: 'flex-start' },
+  kept: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.md,
+  },
 });

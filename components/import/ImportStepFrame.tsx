@@ -24,11 +24,14 @@ export function ImportStepFrame({
   title,
   sessionId,
   step,
+  footer,
   children,
 }: {
   title: string;
   sessionId?: string;
   step?: ImportStepKey;
+  /** A bar that stays at the foot of the screen. */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const { venue, isLoading } = useVenueContext();
@@ -55,7 +58,7 @@ export function ImportStepFrame({
   }
 
   return (
-    <Screen scroll keyboardAvoiding contentContainerStyle={styles.content}>
+    <Screen scroll keyboardAvoiding contentContainerStyle={styles.content} footer={footer}>
       {header}
       {sessionId && step ? <ImportStepBar sessionId={sessionId} step={step} /> : null}
       {children}

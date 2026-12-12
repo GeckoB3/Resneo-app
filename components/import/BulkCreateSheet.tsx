@@ -53,19 +53,19 @@ export function BulkCreateSheet({
   return (
     <Sheet visible={visible} onClose={close} fill maxHeight="92%" keyboardAvoidance="overlay">
       <View style={styles.header}>
-        <Text variant="heading">{isService ? 'Create your services' : `Add your ${nounPlural}`}</Text>
+        <Text variant="heading">{isService ? 'Add your services' : `Add your ${nounPlural}`}</Text>
         {!succeeded ? (
           <Text variant="bodySmall" tone="muted">
             {isService
-              ? 'We filled in a suggested length and price from your bookings. Change anything, untick any you do not want, then create them all.'
+              ? 'We filled in a suggested length and price from your bookings. Change anything, untick any you do not want, then add them all.'
               : `Check the ${nounPlural} found in your bookings. Untick anyone you do not want, then add them all.`}
           </Text>
         ) : null}
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {succeeded && result ? (
-          <ImportBanner tone="success" title={`Created ${result.created} ${result.created === 1 ? noun : nounPlural}`}>
-            They are matched to your bookings and ready to go.
+          <ImportBanner tone="success" title={`Added ${result.created} ${result.created === 1 ? noun : nounPlural}`}>
+            They are matched to the appointments in your file.
           </ImportBanner>
         ) : (
           <>
@@ -76,7 +76,7 @@ export function BulkCreateSheet({
             />
             {result && result.errors.length > 0 ? (
               <ImportBanner tone="warning">
-                {`Created ${result.created} of ${result.created + result.errors.length}. ${result.errors.length} could not be created. Fix the ${nounPlural} below and try again.`}
+                {`Added ${result.created} of ${result.created + result.errors.length}. ${result.errors.length} could not be added. Fix the ${nounPlural} below and try again.`}
               </ImportBanner>
             ) : null}
             {rows.map((row) => {
@@ -127,7 +127,7 @@ export function BulkCreateSheet({
           <>
             <Button label="Cancel" variant="secondary" onPress={close} disabled={running} style={styles.flex} />
             <Button
-              label={running ? 'Creating…' : `Create ${selectedCount} ${selectedCount === 1 ? noun : nounPlural}`}
+              label={running ? 'Adding…' : `Add ${selectedCount} ${selectedCount === 1 ? noun : nounPlural}`}
               loading={running}
               disabled={running || selectedCount === 0}
               onPress={onRun}

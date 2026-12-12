@@ -6,19 +6,16 @@
  */
 import { elapsedLabel, etaLabel, formatElapsed, formatEta, notStartedStep } from '@/lib/import/progress';
 import {
+  ENTITY_TYPE,
+  REFERENCE_TABS,
   bulkCreateOperations,
   bulkRowsFor,
-  createLabelForReference,
+  createLabelFor,
   createReferenceBody,
   currencySymbolFor,
   defaultCreateDraft,
-  entityTypeForReference,
-  optionsForReference,
-  OTHER_TAB,
+  othersFor,
   parsePriceMinor,
-  referencesForTab,
-  referenceTabs,
-  servicesLookFresh,
 } from '@/lib/import/references';
 import {
   canContinue,
@@ -77,8 +74,6 @@ const catalog = (over: Partial<ReferenceCatalog> = {}): ReferenceCatalog => ({
   bookingModel: 'unified_scheduling',
   serviceItems: [{ id: 'svc-1', name: 'Cut' }],
   calendars: [{ id: 'cal-1', name: 'Emma' }],
-  practitioners: [{ id: 'pr-1', name: 'Dr Lee' }],
-  appointmentServices: [{ id: 'as-1', name: 'Consult' }],
   ...over,
 });
 const ref = (over: Partial<BookingReference>): BookingReference => ({
@@ -90,20 +85,13 @@ const ref = (over: Partial<BookingReference>): BookingReference => ({
 });
 
 describe('references step', () => {
-  it('builds tabs in order with Other for unknown types', () => {
-    const refs = [ref({ id: 'a', reference_type: 'staff' }), ref({ id: 'b' }), ref({ id: 'c', reference_type: 'room' })];
-    expect(referenceTabs(refs)).toEqual(['service', 'staff', OTHER_TAB]);
-    expect(referencesForTab(refs, OTHER_TAB, 3).map((r) => r.id)).toEqual(['c']);
-  });
-
-  it('matches against the right catalogue for the booking model', () => {
-    expect(entityTypeForReference(ref({}), catalog())).toBe('service_item');
-    expect(optionsForReference(ref({ reference_type: 'staff' }), catalog())[0]?.name).toBe('Emma');
-    const pa = catalog({ bookingModel: 'practitioner_appointment' });
-    expect(entityTypeForReference(ref({ reference_type: 'staff' }), pa)).toBe('practitioner');
-    expect(optionsForReference(ref({}), pa)[0]?.name).toBe('Consult');
-    expect(createLabelForReference(ref({ reference_type: 'staff' }), pa)).toBe('Add as new practitioner');
-    expect(createLabelForReference(ref({ reference_type: 'event' }), pa)).toBeNull();
+  it('offers each kind of name what it can be matched to, and added as', () => {
+    expect(REFERENCE_TABS.map((t) => t.type)).toEqual(['service', 'staff', 'event', 'class', 'resource']);
+    expect(othersFor('staff', catalog())[0]?.name).toBe('Emma');
+    expect(othersFor('class', catalog())).toEqual([]);
+    expect(ENTITY_TYPE.staff).toBe('unified_calendar');
+    expect(createLabelFor('staff')).toBe('Add as bookable staff');
+    expect(createLabelFor('event')).toBeNull();
   });
 
   it('seeds the create form from the booking data, 60 minutes by default', () => {
@@ -133,17 +121,11 @@ describe('references step', () => {
       resolution_action: 'create',
       create_label: 'Emma',
     });
-    const rows = bulkRowsFor([ref({}), ref({ id: 'r2', raw_value: 'Colour' }), ref({ id: 'r3', is_resolved: true })], 'service', {});
+    const rows = bulkRowsFor([ref({}), ref({ id: 'r2', raw_value: 'Colour' }), ref({ id: 'r3', is_resolved: true }), ref({ id: 'r4', raw_value: '' })], 'service', {});
     rows[1]!.selected = false;
-    expect(bulkCreateOperations(rows, 'service', catalog())).toEqual([
-      { reference_id: 'r1', action: 'create', resolved_entity_type: 'service_item', create_label: 'Haircut', create_duration_minutes: 60, create_price_pence: null },
+    expect(bulkCreateOperations(rows, 'service')).toEqual([
+      { reference_id: 'r1', action: 'create', create_label: 'Haircut', create_duration_minutes: 60, create_price_pence: null },
     ]);
-  });
-
-  it('leads with the build-from-bookings offer for a venue with few services', () => {
-    const three = [ref({ id: 'a' }), ref({ id: 'b' }), ref({ id: 'c' })];
-    expect(servicesLookFresh(three, catalog())).toBe(true);
-    expect(servicesLookFresh(three.slice(0, 2), catalog())).toBe(false);
   });
 });
 

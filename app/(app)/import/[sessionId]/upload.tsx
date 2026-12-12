@@ -290,7 +290,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
         <View style={importStyles.stack}>
           {files.some((f) => f.file_type === 'staff') ? (
             <ImportBanner tone="info">
-              Staff lists: each person is matched to your calendars on the Services and staff step, where you can also add
+              Staff lists: each person is matched to your calendars on the Check your services step, where you can also add
               them.
             </ImportBanner>
           ) : null}

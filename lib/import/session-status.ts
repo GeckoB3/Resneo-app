@@ -13,7 +13,7 @@ export const IMPORT_STEPS: { key: ImportStepKey; label: string }[] = [
   { key: 'upload', label: 'Upload' },
   { key: 'map', label: 'Map' },
   { key: 'review', label: 'Review' },
-  { key: 'references', label: 'Services and staff' },
+  { key: 'references', label: 'Check your services' },
   { key: 'validate', label: 'Check your files' },
   { key: 'importing', label: 'Import' },
 ];

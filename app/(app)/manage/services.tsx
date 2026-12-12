@@ -95,6 +95,7 @@ import {
   normalizeBookingStartForStorage,
 } from '@/lib/appointments/booking-interval';
 import { webOrigin } from '@/lib/web/web-origin';
+import { takeServiceFormRequest, type ServiceFormRequest } from '@/lib/import/service-handoff';
 import { currencySymbol, parsePoundsToPence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { queryKeys } from '@/lib/queries/keys';
@@ -236,7 +237,7 @@ export default function ServicesScreen() {
   // `?add_from=<venue>&service=<id>` (web N25, a bell stored before 2026-10-27): the host curates
   // every venue's services on Manage Collective now, so it goes there, on that venue's suggestions.
   // A server without that view still opens "Add from another venue" with it chosen, as before.
-  const params = useLocalSearchParams<{ tab?: string; service?: string; setup?: string; add_from?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; service?: string; setup?: string; add_from?: string; for?: string }>();
   const initialTab: ActiveTab =
     params.tab === 'addons' ? 'addons' : params.tab === 'follow-ons' ? 'follow-ons' : 'services';
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
@@ -864,6 +865,45 @@ export default function ServicesScreen() {
     }, SHEET_HANDOFF_MS);
   }
 
+  /**
+   * Opened from Check your services in a data import (`?for=import`): the form for the service asked
+   * for, or a new one with the file's name, length and price. Closing it goes back to the import.
+   */
+  const importRequest = useRef<ServiceFormRequest | null>(null);
+  const importTaken = useRef(false);
+  useEffect(() => {
+    if (importTaken.current || params.for !== 'import' || !query.isSuccess) return;
+    importTaken.current = true;
+    const request = takeServiceFormRequest();
+    if (!request) return;
+    importRequest.current = request;
+    // Out of the effect, as the deep link above.
+    requestAnimationFrame(() => {
+      if (request.kind === 'create') {
+        openCreate();
+        setName(request.name);
+        setDuration(request.duration);
+        setProcessingFitDuration(Number(request.duration) || 60);
+        setPrice(request.price);
+        return;
+      }
+      const service = services.find((s) => s.id === request.serviceId);
+      if (!service) returnToImport();
+      // A member's copy of the host's service: only which calendars offer it can change here.
+      else if (isManagedByHost(service)) setViewingService(service);
+      else openEdit(service);
+    });
+    // Once, when the services have loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.for, query.isSuccess]);
+
+  /** Back to the import once this screen's sheet has left, when the import opened it. */
+  function returnToImport() {
+    if (!importRequest.current) return;
+    importRequest.current = null;
+    setTimeout(() => router.back(), SHEET_HANDOFF_MS);
+  }
+
   /** The form opened by More settings has closed: hand the result back and bring the setup back. */
   function returnToSetup(serviceId: string | null) {
     const draftKey = moreSettingsKey.current;
@@ -877,6 +917,7 @@ export default function ServicesScreen() {
 
   const closeSheet = () => {
     if (moreSettingsKey.current) returnToSetup(null);
+    returnToImport();
     setEditTarget(null);
     setCreating(false);
     setValuesStep(null);
@@ -1246,6 +1287,7 @@ export default function ServicesScreen() {
         // reported, and it stays parked, never lost. Other venues' calendars go with the offer: the
         // server gives them the service once each venue's copy exists (CQ-05).
         const createdId = created?.id ?? created?.service?.id ?? null;
+        if (createdId && importRequest.current?.kind === 'create') importRequest.current.onCreated(createdId);
         if (addingToPage && createdId && serviceCollective) {
           const memberIds = new Set(collectiveMemberVenues.map((v) => v.venue_id));
           setPageNote(null);
@@ -2329,8 +2371,14 @@ export default function ServicesScreen() {
           complianceEnabled={complianceEnabled}
           canEditValues={isAdmin}
           links={practitionerServices.filter((l) => l.service_id === viewingService.id)}
-          onClose={() => setViewingService(null)}
-          onSaved={() => setViewingService(null)}
+          onClose={() => {
+            setViewingService(null);
+            returnToImport();
+          }}
+          onSaved={() => {
+            setViewingService(null);
+            returnToImport();
+          }}
         />
       ) : null}
 

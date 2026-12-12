@@ -13,6 +13,7 @@ import { pickedFileSize, putToStorage } from '@/lib/import/put-to-storage';
 import type {
   AcceptableField,
   ReportPage,
+  ServicesCheck,
   ExistingClientDecision,
   ExistingClientPage,
   ReadPreview,
@@ -36,6 +37,8 @@ import type {
 import { currentAccessToken, useAccessToken } from '@/lib/queries/useAccessToken';
 
 const BASE = '/api/import/sessions';
+/** Says this app has the Check your services step, so the server answers with what to check. */
+const HAS_SERVICES_CHECK = { 'x-import-services-check': '1' };
 const enc = encodeURIComponent;
 
 /** A minute or two: the AI mapping and reference stages. */
@@ -144,9 +147,21 @@ export function createImportApi(token: string | null | (() => string | null)) {
     bulkReferences: (id: string, operations: Record<string, unknown>[]) =>
       call<BulkCreateResult>(`${BASE}/${enc(id)}/references/bulk`, { ...json('POST', { operations }), timeoutMs: SLOW_TIMEOUT_MS }),
 
+    servicesCheck: (id: string) => call<ServicesCheck>(`${BASE}/${enc(id)}/services-check`, { timeoutMs: SLOW_TIMEOUT_MS }),
+    /** "Looks right": answers the cards as they are now. */
+    confirmService: (id: string, serviceId: string, fingerprint: string) =>
+      call<ServicesCheck>(`${BASE}/${enc(id)}/services-check`, {
+        ...json('POST', { service_id: serviceId, fingerprint }),
+        timeoutMs: SLOW_TIMEOUT_MS,
+      }),
+    /** A service added with the full form for this import: logged, so Undo removes it. */
+    recordCreatedService: (id: string, serviceId: string) =>
+      call<{ ok: boolean }>(`${BASE}/${enc(id)}/record-created-entity`, json('POST', { entity_id: serviceId, entity_type: 'service_item' })),
+
     startValidation: (id: string, settings?: Record<string, unknown>) =>
       call<{ jobId?: string; message?: string }>(`${BASE}/${enc(id)}/validate`, {
         ...json('POST', settings ? { session_settings: settings } : {}),
+        headers: HAS_SERVICES_CHECK,
         timeoutMs: SLOW_TIMEOUT_MS,
       }),
     validationJob: (id: string) => call<ValidationJob>(`${BASE}/${enc(id)}/validate`),
@@ -166,7 +181,11 @@ export function createImportApi(token: string | null | (() => string | null)) {
     plan: (id: string) => call<ImportPlan>(`${BASE}/${enc(id)}/plan`, { timeoutMs: AI_TIMEOUT_MS }),
 
     approve: (id: string) =>
-      call<ExecuteResult>(`${BASE}/${enc(id)}/execute`, { ...json('POST', { approve: true }), timeoutMs: EXECUTE_TIMEOUT_MS }),
+      call<ExecuteResult>(`${BASE}/${enc(id)}/execute`, {
+        ...json('POST', { approve: true }),
+        headers: HAS_SERVICES_CHECK,
+        timeoutMs: EXECUTE_TIMEOUT_MS,
+      }),
     executeBatch: (id: string) =>
       call<ExecuteResult>(`${BASE}/${enc(id)}/execute`, { ...json('POST', {}), timeoutMs: EXECUTE_TIMEOUT_MS }),
     progress: (id: string) => call<ImportProgress>(`${BASE}/${enc(id)}/progress`),

@@ -32,7 +32,7 @@ export function keptMatchLine(ref: KeptMatchRef, entityName: string | null): { t
 }
 
 /** The question before skipping a name with many appointments (U4). */
-export function skipConfirmCopy(ref: { raw_value: string; booking_count?: number }): {
+export function skipConfirmCopy(ref: { raw_value: string; reference_type?: string; booking_count?: number }): {
   title: string;
   message: string;
   confirmLabel: string;
@@ -40,7 +40,7 @@ export function skipConfirmCopy(ref: { raw_value: string; booking_count?: number
   const n = ref.booking_count ?? 0;
   return {
     title: `Leave out ${appointments(n)}?`,
-    message: `Every appointment for "${ref.raw_value}" is left out of the import. You can change this until you approve the import.`,
+    message: `Every appointment ${ref.raw_value.trim() ? `for "${ref.raw_value}"` : `with no ${ref.reference_type === 'staff' ? 'staff member' : 'service name'}`} is left out of the import. You can change this until you approve the import.`,
     confirmLabel: 'Leave them out',
   };
 }
