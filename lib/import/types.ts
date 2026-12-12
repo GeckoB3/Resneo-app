@@ -225,6 +225,8 @@ export interface ServiceCheckCardData {
   flags: CheckFlag[];
   names: { reference_id: string; name: string; count: number; option_id: string | null; addon_names: string[] }[];
   options: { id: string; name: string }[];
+  /** Calendars the file books for it that do not offer it yet. Absent from an older server. */
+  offer_on?: { calendar_ids: string[]; label: string } | null;
 }
 
 /** A name matched to an add-on, and its rows with no appointment to join. */
@@ -234,6 +236,8 @@ export interface AddonCheck {
   addon_name: string;
   text: string;
   alone: number;
+  /** Services its rows' appointments are for, which do not offer it yet. Absent from an older server. */
+  offer?: { count: number; service_ids: string[]; label: string; note: string } | null;
   orphan_action: 'book' | 'leave_out' | null;
   orphan_service_id: string | null;
   needs_choice: boolean;
@@ -265,6 +269,8 @@ export interface ReferenceDefault {
   reference_id: string;
   suggested_duration_minutes: number | null;
   suggested_price_pence: number | null;
+  /** Who the file books for it, as it writes their names. Absent from an older server. */
+  staff_names?: string[];
   sample_count: number;
 }
 

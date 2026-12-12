@@ -43,8 +43,8 @@ describe('useServiceFormForImport', () => {
 
   it('reports a new service, with the form filled in from the file', async () => {
     const onCreated = jest.fn();
-    const request = { kind: 'create' as const, name: 'Scalp Ritual', duration: '75', price: '40.00', onCreated };
-    expect(importFormValues(request)).toEqual({ name: 'Scalp Ritual', duration: '75', processingFitDuration: 75, price: '40.00' });
+    const request = { kind: 'create' as const, name: 'Scalp Ritual', duration: '75', price: '40.00', calendarIds: ['cal-1'], onCreated };
+    expect(importFormValues(request)).toEqual({ name: 'Scalp Ritual', duration: '75', processingFitDuration: 75, price: '40.00', practitionerIds: ['cal-1'] });
     handOffToServiceForm(request);
     const { hook } = await open(true);
     hook.result.current.created('new-1');

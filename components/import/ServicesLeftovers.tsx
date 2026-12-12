@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { OptionPickerSheet, SelectField, importStyles } from '@/components/import/ImportParts';
@@ -6,28 +6,51 @@ import { ChoiceRow } from '@/components/linked/setup/ChoiceRow';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
-import { ORPHAN_BOOK, ORPHAN_LEAVE_OUT, orphanQuestion } from '@/lib/import/services-step-copy';
+import type { CreateDraft } from '@/lib/import/references';
+import { ORPHAN_BOOK, ORPHAN_LEAVE_OUT, notAnAddon, orphanJoin, orphanNewService, orphanQuestion } from '@/lib/import/services-step-copy';
 import type { AddonCheck, CatalogEntity, UnnamedCheck } from '@/lib/import/types';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
+
+export type OrphanAnswer = { orphan_action: 'book' | 'leave_out'; orphan_service_id: string | null };
+/** The few boxes for a new service, for the rows of one name; `onAdd` is told what was typed. */
+export type RenderNewService = (referenceId: string, onAdd: (draft: CreateDraft) => void, orphans: boolean) => ReactNode;
 
 /** Names that are add-ons: which rows joined an appointment, and what becomes of the rest (web `AddonsSection`). */
 export function AddonCards({
   addons,
   services,
   busy,
+  newService,
   onAnswer,
+  onOffer,
+  onNewService,
+  onChangeMatch,
 }: {
   addons: AddonCheck[];
   services: CatalogEntity[];
   busy: boolean;
-  onAnswer: (referenceId: string, answer: { orphan_action: 'book' | 'leave_out'; orphan_service_id: string | null }) => void;
+  newService: RenderNewService;
+  onAnswer: (referenceId: string, answer: OrphanAnswer) => void;
+  /** Offers the add-on with the services its rows go with. */
+  onOffer: (addon: AddonCheck) => void;
+  onNewService: (referenceId: string, draft: CreateDraft) => void;
+  onChangeMatch: (referenceId: string) => void;
 }) {
   return (
     <>
       {addons.map((a) => (
         // Answered: the saved answer is where it starts again.
-        <AddonCard key={`${a.reference_id}-${a.orphan_action}-${a.orphan_service_id}`} addon={a} services={services} busy={busy} onAnswer={(x) => onAnswer(a.reference_id, x)} />
+        <AddonCard
+          key={`${a.reference_id}-${a.orphan_action}-${a.orphan_service_id}-${a.alone}`}
+          addon={a}
+          services={services}
+          busy={busy}
+          newService={newService(a.reference_id, (draft) => onNewService(a.reference_id, draft), true)}
+          onAnswer={(x) => onAnswer(a.reference_id, x)}
+          onOffer={() => onOffer(a)}
+          onChangeMatch={() => onChangeMatch(a.reference_id)}
+        />
       ))}
     </>
   );
@@ -37,14 +60,22 @@ function AddonCard({
   addon,
   services,
   busy,
+  newService,
   onAnswer,
+  onOffer,
+  onChangeMatch,
 }: {
   addon: AddonCheck;
   services: CatalogEntity[];
   busy: boolean;
-  onAnswer: (answer: { orphan_action: 'book' | 'leave_out'; orphan_service_id: string | null }) => void;
+  newService: ReactNode;
+  onAnswer: (answer: OrphanAnswer) => void;
+  onOffer: () => void;
+  onChangeMatch: () => void;
 }) {
-  const [pick, setPick] = useState(addon.orphan_action);
+  // Where the rows have an appointment to join, joining it is the likely answer.
+  const [pick, setPick] = useState<'join' | 'book' | 'leave_out' | null>(addon.orphan_action ?? (addon.offer ? 'join' : null));
+  const [adding, setAdding] = useState(false);
   const [picking, setPicking] = useState(false);
   return (
     <Card padded testID={`addon-${addon.reference_id}`}>
@@ -61,18 +92,37 @@ function AddonCard({
           </Text>
         </View>
         {addon.alone > 0 ? (
-          <View style={importStyles.tight} accessibilityRole="radiogroup" accessibilityLabel={orphanQuestion(addon.name)}>
-            <Text variant="label">{orphanQuestion(addon.name)}</Text>
+          <View style={importStyles.tight} accessibilityRole="radiogroup" accessibilityLabel={orphanQuestion(addon.alone)}>
+            <Text variant="label">{orphanQuestion(addon.alone)}</Text>
+            {addon.offer ? (
+              <ChoiceRow title={orphanJoin(addon.addon_name, addon.offer.count)} selected={pick === 'join'} disabled={busy} onPress={() => setPick('join')} />
+            ) : null}
+            {addon.offer && pick === 'join' ? (
+              <View style={[styles.indent, importStyles.tight]}>
+                <Text variant="bodySmall" tone="secondary">
+                  {addon.offer.note}
+                </Text>
+                <Button label={addon.offer.label} disabled={busy} onPress={onOffer} />
+              </View>
+            ) : null}
             <ChoiceRow title={ORPHAN_BOOK} selected={pick === 'book'} disabled={busy} onPress={() => setPick('book')} />
             {pick === 'book' ? (
-              <View style={styles.indent}>
+              <View style={[styles.indent, importStyles.tight]}>
                 <SelectField
-                  label="Service to book it as"
+                  label="Service to book them as"
                   value={services.find((s) => s.id === addon.orphan_service_id)?.name ?? null}
                   placeholder="Choose a service"
                   disabled={busy}
                   onPress={() => setPicking(true)}
                 />
+                <Button
+                  label={orphanNewService(addon.name)}
+                  variant="secondary"
+                  disabled={busy}
+                  accessibilityState={{ expanded: adding, disabled: busy }}
+                  onPress={() => setAdding((v) => !v)}
+                />
+                {adding ? newService : null}
               </View>
             ) : null}
             <ChoiceRow
@@ -86,10 +136,11 @@ function AddonCard({
             />
           </View>
         ) : null}
+        <Button label={notAnAddon(addon.name)} variant="ghost" size="sm" disabled={busy} onPress={onChangeMatch} style={styles.start} />
       </View>
       <OptionPickerSheet
         visible={picking}
-        title="Service to book it as"
+        title="Service to book them as"
         options={services.map((s) => ({ value: s.id, label: s.name }))}
         selected={addon.orphan_service_id}
         onPick={(id) => {
@@ -109,6 +160,8 @@ export function UnnamedCards({
   services,
   calendars,
   busy,
+  newService,
+  onNewService,
   onSave,
   onLeaveOut,
 }: {
@@ -118,12 +171,15 @@ export function UnnamedCards({
   services: CatalogEntity[];
   calendars: CatalogEntity[];
   busy: boolean;
+  newService: RenderNewService;
+  onNewService: (referenceId: string, draft: CreateDraft) => void;
   onSave: (row: UnnamedCheck, id: string) => void;
   onLeaveOut: (row: UnnamedCheck) => void;
 }) {
   const { colors } = useTheme();
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [picking, setPicking] = useState<UnnamedCheck | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const optionsOf = (row: UnnamedCheck) => (row.kind === 'service' ? services : calendars);
   const labelOf = (row: UnnamedCheck) => (row.kind === 'service' ? 'Book them as' : 'Book them with');
   const savedOf = (row: UnnamedCheck) => {
@@ -167,6 +223,16 @@ export function UnnamedCards({
                   style={styles.flex}
                 />
               </View>
+              {row.kind === 'service' ? (
+                <Button
+                  label="Add a new service"
+                  variant="secondary"
+                  disabled={busy}
+                  accessibilityState={{ expanded: adding === row.reference_id, disabled: busy }}
+                  onPress={() => setAdding((id) => (id === row.reference_id ? null : row.reference_id))}
+                />
+              ) : null}
+              {adding === row.reference_id ? newService(row.reference_id, (draft) => onNewService(row.reference_id, draft), false) : null}
             </View>
           </Card>
         );
@@ -191,4 +257,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pair: { flexDirection: 'row', gap: spacing.sm },
   indent: { paddingLeft: spacing.xl },
+  start: { alignSelf: 'flex-start' },
 });

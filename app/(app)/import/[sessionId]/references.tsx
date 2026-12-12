@@ -8,8 +8,9 @@ import { ImportBanner, importStyles } from '@/components/import/ImportParts';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { MatchSheet } from '@/components/import/MatchSheet';
 import { NameCard } from '@/components/import/NameCard';
+import { NewServiceDraft } from '@/components/import/NewServiceForm';
 import { ServiceCheckCard } from '@/components/import/ServiceCheckCard';
-import { AddonCards, UnnamedCards } from '@/components/import/ServicesLeftovers';
+import { AddonCards, UnnamedCards, type RenderNewService } from '@/components/import/ServicesLeftovers';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { CollapsibleCard } from '@/components/ui/CollapsibleCard';
@@ -24,6 +25,7 @@ import {
   createReferenceBody,
   currencySymbolFor,
   defaultCreateDraft,
+  newServiceFields,
   othersFor,
   type BulkRow,
   type CreateDraft,
@@ -36,6 +38,15 @@ import {
   STEP_INTRO,
   STEP_TITLE,
   UNDO_NOTE,
+  SERVICES_INTRO,
+  STAFF_FIRST_INTRO,
+  addRows,
+  agreeTogether,
+  agreesWithFile,
+  calendarsForNewService,
+  canAdd,
+  leftToAdd,
+  servicesMade,
   choiceFromRef,
   choicePayload,
   choiceWords,
@@ -85,25 +96,28 @@ export default function ReferencesStepScreen() {
   const [bulk, setBulk] = useState<{ type: 'service' | 'staff'; rows: BulkRow[]; result: BulkResult | null } | null>(null);
 
   const services = catalog?.serviceItems ?? [];
+  const calendars = catalog?.calendars ?? [];
   const named = refs.filter((r) => !isUnnamed(r));
   const openNames = named.filter((r) => !r.is_resolved);
   const ofType = (type: string) => named.filter((r) => r.reference_type === type);
   const tabs = REFERENCE_TABS.filter((t) => ofType(t.type).length > 0 || (t.type === 'service' && check?.applies));
   // The tab with names left to match, until the owner picks one.
-  const autoTab = tabs.find((t) => ofType(t.type).some((r) => !r.is_resolved))?.type ?? tabs[0]?.type ?? 'service';
+  const autoTab = tabs.find((t) => ofType(t.type).some((r) => !r.is_resolved))?.type ?? tabs.find((t) => t.type === 'service')?.type ?? tabs[0]?.type ?? 'service';
   const tab = pickedTab && tabs.some((t) => t.type === pickedTab) ? pickedTab : autoTab;
   // The names with the most appointments first.
   const toMatch = ofType(tab)
     .filter((r) => !r.is_resolved || reopened.has(r.id))
     .sort((a, b) => (b.booking_count ?? 0) - (a.booking_count ?? 0) || a.raw_value.localeCompare(b.raw_value));
   const waiting = toMatch.filter((r) => !r.is_resolved);
+  const staffToMatch = ofType('staff').some((r) => !r.is_resolved);
   const decided = ofType(tab)
     .filter((r) => r.is_resolved && !reopened.has(r.id))
     .sort((a, b) => a.raw_value.localeCompare(b.raw_value));
   const suggestions = waiting.filter((r) => r.ai_suggested_entity_id);
+  const allNew = waiting.filter((r) => !r.ai_suggested_entity_id);
   const unsure = suggestions.filter((r) => r.ai_confidence === 'low');
   // Most of the file's services are new here: offer to add them together first.
-  const addAllFirst = tab === 'service' && waiting.length >= 3 && services.length <= waiting.length;
+  const addAllFirst = tab === 'service' && allNew.length >= 3 && allNew.length > suggestions.length;
   // The cards wait until every name is matched: until then they would keep changing.
   const matched = openNames.length === 0;
   const changed = matched ? (check?.services ?? []).filter((s) => s.changed && !s.checked) : [];
@@ -122,6 +136,8 @@ export default function ReferencesStepScreen() {
     const count = r.file_id && step.staffFileIds.has(r.file_id) ? 'From your staff list' : countWords(r.booking_count ?? 0, 'appointment');
     return `${count}. ${r.is_resolved ? keptMatchLine(r, decidedName(r)).text : suggestionLine(r, suggestedName(r))}`;
   };
+  const draftFor = (r: BookingReference) =>
+    defaultCreateDraft(r, defaults[r.id], r.reference_type === 'service' ? calendarsForNewService(defaults[r.id]?.staff_names, refs, calendars) : []);
   const close = (id: string) => setReopened((prev) => new Set([...prev].filter((x) => x !== id)));
 
   /** Saves one thing and reads the step again, or says why it could not. */
@@ -205,7 +221,8 @@ export default function ReferencesStepScreen() {
 
   function openBulk() {
     if (tab !== 'service' && tab !== 'staff') return;
-    setBulk({ type: tab, result: null, rows: waiting.map((r) => ({ reference_id: r.id, selected: true, ...defaultCreateDraft(r, defaults[r.id]) })) });
+    const rows = waiting.map((r) => ({ reference_id: r.id, looksLike: r.ai_suggested_entity_id ? suggestedName(r) : null, ...draftFor(r) }));
+    setBulk({ type: tab, result: null, rows: addRows(rows) });
   }
 
   async function runBulk() {
@@ -217,14 +234,16 @@ export default function ReferencesStepScreen() {
       'many',
       async () => {
         const res = await api.bulkReferences(sessionId, operations);
-        outcome.result = { created: res.created ?? 0, errors: res.errors ?? [] };
+        const errors = res.errors ?? [];
+        const all = bulk.type === 'service' ? servicesMade(bulk.rows) : bulk.rows.filter(canAdd).length;
+        outcome.result = { created: errors.length === 0 ? all : (res.created ?? 0), errors };
       },
       true,
     );
     const { result } = outcome;
     // Only the rows that failed stay, to be put right and tried again. With no result nothing was
     // saved, and the message is on the page behind.
-    setBulk((b) => (b && result ? { ...b, result, rows: b.rows.filter((r) => result.errors.some((e) => e.reference_id === r.reference_id)) } : null));
+    setBulk((b) => (b && result ? { ...b, result, rows: leftToAdd(b.rows, result.errors) } : null));
   }
 
   /** The Services screen's own form, or Set up with AI: what to read again on coming back. */
@@ -245,7 +264,7 @@ export default function ReferencesStepScreen() {
     router.push(SERVICE_FORM_FOR_IMPORT as Href);
   }
 
-  function openFullForm(ref: BookingReference, draft: CreateDraft) {
+  function openFullForm(ref: BookingReference, draft: CreateDraft, orphans = false) {
     openForm({
       kind: 'create',
       ...draft,
@@ -256,11 +275,13 @@ export default function ReferencesStepScreen() {
         void save(
           ref.id,
           async () => {
-            await api.resolveReference(sessionId, ref.id, {
-              resolution_action: 'map',
-              resolved_entity_id: serviceId,
-              resolved_entity_type: ENTITY_TYPE.service,
-            });
+            await api.resolveReference(
+              sessionId,
+              ref.id,
+              orphans
+                ? addonAnswer(ref.id, { orphan_action: 'book', orphan_service_id: serviceId })
+                : { resolution_action: 'map', resolved_entity_id: serviceId, resolved_entity_type: ENTITY_TYPE.service },
+            );
             await api.recordCreatedService(sessionId, serviceId);
           },
           true,
@@ -269,6 +290,66 @@ export default function ReferencesStepScreen() {
     });
   }
 
+  /** What an add-on's rows with no appointment become. The name stays matched to its add-on. */
+  const addonAnswer = (refId: string, answer: Record<string, unknown>) => ({
+    resolution_action: 'map',
+    resolved_entity_id: refById(refId)?.resolved_entity_id,
+    resolved_entity_type: 'service_addon',
+    ...answer,
+  });
+  const answerAddon = (refId: string, answer: Record<string, unknown>, servicesChanged = false) =>
+    void save(refId, () => api.resolveReference(sessionId, refId, addonAnswer(refId, answer)), servicesChanged);
+
+  const newService: RenderNewService = (refId, onAdd, orphans) => {
+    const ref = refById(refId);
+    return ref ? (
+      <NewServiceDraft
+        key={refId}
+        first={draftFor(ref)}
+        calendars={calendars}
+        staffToMatch={staffToMatch}
+        symbol={symbol}
+        busy={busy}
+        saving={saving === refId}
+        onAdd={onAdd}
+        onFullForm={(draft) => openFullForm(ref, draft, orphans)}
+      />
+    ) : null;
+  };
+
+  /** Opens a decided name above, with its controls and the match sheet, staying on this tab. */
+  function reopen(ref: BookingReference) {
+    setPickedTab(tab);
+    setReopened((prev) => new Set(prev).add(ref.id));
+    setMatching(ref);
+  }
+
+  async function allLookRight(cards: ServiceCheckCardData[]) {
+    setSaving('many');
+    setError(null);
+    try {
+      setCheck(await api.confirmServices(sessionId, cards.map((c) => ({ service_id: c.service_id, fingerprint: c.fingerprint }))));
+    } catch (e) {
+      setError(importErrorMessage(e, NOT_SAVED));
+      await reload().catch(() => undefined);
+    }
+    setSaving(null);
+  }
+
+  const cardFor = (card: ServiceCheckCardData) => (
+    <ServiceCheckCard
+      key={card.service_id}
+      card={card}
+      busy={busy}
+      saving={saving === card.service_id}
+      onLooksRight={() => void looksRight(card)}
+      onEdit={() => openForm({ kind: 'edit', serviceId: card.service_id })}
+      onOption={chooseOption}
+      onOffer={(calendarIds) => void save(card.service_id, () => api.offerServiceOn(card.service_id, calendarIds), true)}
+    />
+  );
+
+  const together = check && agreeTogether(check.services);
   const bar = check && stepBar(openNames.length, check);
   const footer = (
     <View style={[styles.bar, { backgroundColor: colors.surfaceRaised, borderTopColor: colors.border, paddingBottom: spacing.md + insets.bottom }]}>
@@ -334,10 +415,10 @@ export default function ReferencesStepScreen() {
           ))}
 
           {addAllFirst ? (
-            <ImportBanner tone="info" title={`We found ${countWords(waiting.length, 'new service')} in your appointments`}>
+            <ImportBanner tone="info" title={`We found ${countWords(allNew.length, 'new service')} in your appointments`}>
               <View style={importStyles.stack}>
                 <Text variant="bodySmall">{ADD_ALL_NOTE}</Text>
-                <Button label={`Add all ${waiting.length} services`} disabled={busy} onPress={openBulk} />
+                <Button label={`Add all ${allNew.length} services`} disabled={busy} onPress={openBulk} />
                 <Button
                   label="Set up from my old booking page"
                   variant="secondary"
@@ -356,6 +437,11 @@ export default function ReferencesStepScreen() {
               <Text variant="heading" accessibilityRole="header">
                 {waiting.length > 0 ? `Still to match: ${countWords(waiting.length, 'name')}` : 'Change a match'}
               </Text>
+              {waiting.length > 0 && (tab === 'staff' || tab === 'service') ? (
+                <Text variant="bodySmall" tone="secondary">
+                  {tab === 'staff' ? STAFF_FIRST_INTRO : SERVICES_INTRO}
+                </Text>
+              ) : null}
               {suggestions.length > 1 ? (
                 <Button
                   label={`Accept ${suggestions.length} suggestions`}
@@ -365,8 +451,8 @@ export default function ReferencesStepScreen() {
                   onPress={() => (unsure.length > 0 ? setConfirmAccept(true) : void acceptSuggestions())}
                 />
               ) : null}
-              {(tab === 'service' || tab === 'staff') && waiting.length > 1 && !addAllFirst ? (
-                <Button label={`Add all ${waiting.length} as new`} variant="secondary" disabled={busy} onPress={openBulk} />
+              {(tab === 'service' || tab === 'staff') && allNew.length > 1 && !addAllFirst ? (
+                <Button label={allNew.length === waiting.length ? `Add all ${waiting.length} as new` : `Add the ${allNew.length} with no match`} variant="secondary" disabled={busy} onPress={openBulk} />
               ) : null}
               {toMatch.map((ref) => (
                 <NameCard
@@ -378,8 +464,10 @@ export default function ReferencesStepScreen() {
                   busy={busy}
                   saving={saving === ref.id}
                   draft={creating?.refId === ref.id ? creating.draft : null}
+                  calendars={calendars}
+                  staffToMatch={staffToMatch}
                   onDraft={(draft) => setCreating({ refId: ref.id, draft })}
-                  onToggleCreate={() => setCreating((c) => (c?.refId === ref.id ? null : { refId: ref.id, draft: defaultCreateDraft(ref, defaults[ref.id]) }))}
+                  onToggleCreate={() => setCreating((c) => (c?.refId === ref.id ? null : { refId: ref.id, draft: draftFor(ref) }))}
                   onMatch={() => setMatching(ref)}
                   onCreate={(draft) => void create(ref, draft)}
                   onFullForm={(draft) => openFullForm(ref, draft)}
@@ -392,28 +480,27 @@ export default function ReferencesStepScreen() {
 
           {tab === 'service' && check.applies ? (
             <>
+              {/* The questions first: their answers change what the services below say. */}
               {matched ? (
-                <>
-                  {check.services.map((card) => (
-                    <ServiceCheckCard
-                      key={card.service_id}
-                      card={card}
-                      busy={busy}
-                      saving={saving === card.service_id}
-                      onLooksRight={() => void looksRight(card)}
-                      onEdit={() => openForm({ kind: 'edit', serviceId: card.service_id })}
-                      onOption={chooseOption}
-                    />
-                  ))}
-                  <AddonCards
-                    addons={check.addons}
-                    services={services}
-                    busy={busy}
-                    onAnswer={(refId, answer) =>
-                      map(refId, { resolved_entity_id: refById(refId)?.resolved_entity_id, resolved_entity_type: 'service_addon', ...answer })
-                    }
-                  />
-                </>
+                <AddonCards
+                  addons={check.addons}
+                  services={services}
+                  busy={busy}
+                  newService={newService}
+                  onAnswer={answerAddon}
+                  onOffer={(addon) => answerAddon(addon.reference_id, { offer_with_service_ids: addon.offer?.service_ids ?? [] }, true)}
+                  onNewService={(refId, draft) =>
+                    answerAddon(
+                      refId,
+                      { orphan_action: 'book', orphan_create: true, create_label: draft.name.trim(), ...newServiceFields(draft, venue?.currency) },
+                      true,
+                    )
+                  }
+                  onChangeMatch={(refId) => {
+                    const ref = refById(refId);
+                    if (ref) reopen(ref);
+                  }}
+                />
               ) : null}
               <UnnamedCards
                 rows={check.unnamed}
@@ -422,14 +509,33 @@ export default function ReferencesStepScreen() {
                   return ref?.resolution_action === 'skip' ? 'skip' : (ref?.resolved_entity_id ?? null);
                 }}
                 services={services}
-                calendars={catalog.calendars}
+                calendars={calendars}
                 busy={busy}
+                newService={newService}
+                onNewService={(refId, draft) => {
+                  const ref = refById(refId);
+                  if (ref) void create(ref, draft);
+                }}
                 onSave={(row, id) => map(row.reference_id, { resolved_entity_id: id, resolved_entity_type: ENTITY_TYPE[row.kind] })}
                 onLeaveOut={(row) => {
                   const ref = refById(row.reference_id);
                   if (ref) askSkip(ref);
                 }}
               />
+              {matched ? (
+                <>
+                  {check.services.filter((c) => !agreesWithFile(c)).map(cardFor)}
+                  {together ? (
+                    <ImportBanner tone="info" title={together.title}>
+                      <View style={importStyles.stack}>
+                        <Text variant="bodySmall">{together.note}</Text>
+                        <Button label={together.button} disabled={busy} loading={saving === 'many'} onPress={() => void allLookRight(together.cards)} />
+                      </View>
+                    </ImportBanner>
+                  ) : null}
+                  {check.services.filter(agreesWithFile).map(cardFor)}
+                </>
+              ) : null}
             </>
           ) : null}
 
@@ -456,12 +562,7 @@ export default function ReferencesStepScreen() {
                           variant="secondary"
                           disabled={busy}
                           accessibilityLabel={`Change the choice for ${ref.raw_value}`}
-                          onPress={() => {
-                            // Stay on this tab: the name opens above, with its controls, and the match sheet with it.
-                            setPickedTab(tab);
-                            setReopened((prev) => new Set(prev).add(ref.id));
-                            setMatching(ref);
-                          }}
+                          onPress={() => reopen(ref)}
                         />
                       </View>
                     );
@@ -527,7 +628,10 @@ export default function ReferencesStepScreen() {
         result={bulk?.result ?? null}
         currencySymbol={symbol}
         staffNoun="team member"
+        calendars={calendars}
+        staffToMatch={staffToMatch}
         onPatchRow={(id, patch) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => (r.reference_id === id ? { ...r, ...patch } : r)) })}
+        onPatchSet={(set, patch) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => (r.set === set ? { ...r, ...patch } : r)) })}
         onToggleAll={(selected) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => ({ ...r, selected })) })}
         onRun={() => void runBulk()}
         onClose={() => setBulk(null)}

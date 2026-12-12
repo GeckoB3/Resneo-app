@@ -22,6 +22,7 @@ export function ServiceCheckCard({
   onLooksRight,
   onEdit,
   onOption,
+  onOffer,
 }: {
   card: ServiceCheckCardData;
   busy: boolean;
@@ -29,6 +30,8 @@ export function ServiceCheckCard({
   onLooksRight: () => void;
   onEdit: () => void;
   onOption: (referenceId: string, optionId: string) => void;
+  /** Offers it on the calendars the file books for it. */
+  onOffer: (calendarIds: string[]) => void;
 }) {
   const [shown, setShown] = useState(false);
   const [picking, setPicking] = useState<ServiceCheckCardData['names'][number] | null>(null);
@@ -124,6 +127,15 @@ export function ServiceCheckCard({
             style={styles.flex}
           />
         </View>
+        {card.offer_on && !card.checked ? (
+          <Button
+            label={card.offer_on.label}
+            variant="secondary"
+            accessibilityLabel={`${card.offer_on.label}: ${card.name}`}
+            disabled={busy}
+            onPress={() => onOffer(card.offer_on!.calendar_ids)}
+          />
+        ) : null}
       </View>
       <OptionPickerSheet
         visible={picking !== null}

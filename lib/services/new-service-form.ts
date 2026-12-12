@@ -30,12 +30,13 @@ export function setupFormValues(draftKey: string, form: SetupServiceForm): Parti
   };
 }
 
-/** The same from a data import: the file's name for the service, with its usual length and price. */
+/** The same from a data import: the file's name for the service, with its usual length, price and who offers it. */
 export function importFormValues(request: Extract<ServiceFormRequest, { kind: 'create' }>): Partial<ServiceFormValues> {
   return {
     name: request.name,
     duration: request.duration,
     processingFitDuration: Number(request.duration) || 60,
     price: request.price,
+    practitionerIds: [...request.calendarIds],
   };
 }

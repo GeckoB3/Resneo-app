@@ -4,13 +4,13 @@
  * is matched, is `services-step-copy.ts`.
  */
 import { parseCurrencyPence } from '@/lib/import/money';
-import { isUnnamed } from '@/lib/import/services-step-copy';
+import { addedAs, canAdd, type AddRow } from '@/lib/import/services-step-copy';
 import type { BookingReference, CatalogEntity, ReferenceCatalog, ReferenceDefault } from '@/lib/import/types';
 
-/** The tabs, in the web's order. */
+/** The tabs, in the web's order: staff first, since a new service is offered on their calendars. */
 export const REFERENCE_TABS = [
-  { type: 'service', label: 'Services' },
   { type: 'staff', label: 'Staff' },
+  { type: 'service', label: 'Services' },
   { type: 'event', label: 'Events' },
   { type: 'class', label: 'Classes' },
   { type: 'resource', label: 'Resources' },
@@ -40,14 +40,16 @@ export function createLabelFor(type: string): string | null {
   return type === 'service' ? 'Add as new service' : type === 'staff' ? 'Add as bookable staff' : null;
 }
 
-export type CreateDraft = { name: string; duration: string; price: string };
+/** `calendarIds`: services only, who offers the new one. */
+export type CreateDraft = { name: string; duration: string; price: string; calendarIds: string[] };
 
 /** A create form seeded from the booking data: its name, a suggested length (60 by default) and price. */
-export function defaultCreateDraft(ref: Pick<BookingReference, 'raw_value'>, suggestion: ReferenceDefault | undefined): CreateDraft {
+export function defaultCreateDraft(ref: Pick<BookingReference, 'raw_value'>, suggestion: ReferenceDefault | undefined, calendarIds: string[] = []): CreateDraft {
   return {
     name: ref.raw_value,
     duration: suggestion?.suggested_duration_minutes ? String(suggestion.suggested_duration_minutes) : '60',
     price: suggestion?.suggested_price_pence != null ? (suggestion.suggested_price_pence / 100).toFixed(2) : '',
+    calendarIds,
   };
 }
 
@@ -66,46 +68,39 @@ export function parsePriceMinor(text: string, currency?: string | null): number 
   return value !== null && value >= 0 ? value : null;
 }
 
+/** What a new service is made from, for the routes that add one. */
+export function newServiceFields(draft: Pick<CreateDraft, 'duration' | 'price' | 'calendarIds'>, currency?: string | null) {
+  return {
+    create_duration_minutes: parseDurationMinutes(draft.duration),
+    create_price_pence: parsePriceMinor(draft.price, currency),
+    create_calendar_ids: draft.calendarIds,
+  };
+}
+
 /** The PATCH body for "Add as new" on one reference. */
 export function createReferenceBody(ref: Pick<BookingReference, 'reference_type' | 'raw_value'>, draft: CreateDraft, currency?: string | null): Record<string, unknown> {
-  const body: Record<string, unknown> = {
+  return {
     resolution_action: 'create',
     create_label: draft.name.trim() || ref.raw_value,
+    ...(ref.reference_type === 'service' ? newServiceFields(draft, currency) : {}),
   };
-  if (ref.reference_type === 'service') {
-    const duration = parseDurationMinutes(draft.duration);
-    if (duration) body.create_duration_minutes = duration;
-    const price = parsePriceMinor(draft.price, currency);
-    if (price != null) body.create_price_pence = price;
-  }
-  return body;
 }
 
-export type BulkRow = { reference_id: string; selected: boolean; name: string; duration: string; price: string };
+export type BulkRow = AddRow & CreateDraft;
 
-export function bulkRowsFor(refs: BookingReference[], type: 'service' | 'staff', defaults: Record<string, ReferenceDefault>): BulkRow[] {
-  return refs
-    .filter((r) => !r.is_resolved && r.reference_type === type && !isUnnamed(r))
-    .map((r) => ({ reference_id: r.id, selected: true, ...defaultCreateDraft(r, defaults[r.id]) }));
-}
-
-/** The `references/bulk` operations for the ticked rows. */
+/** The `references/bulk` operations for the ticked rows. Names sharing a service go in as its options. */
 export function bulkCreateOperations(rows: BulkRow[], type: 'service' | 'staff', currency?: string | null): Record<string, unknown>[] {
-  const isService = type === 'service';
-  return rows
-    .filter((r) => r.selected && r.name.trim())
-    .map((row) => {
-      const op: Record<string, unknown> = {
-        reference_id: row.reference_id,
-        action: 'create',
-        create_label: row.name.trim(),
-      };
-      if (isService) {
-        op.create_duration_minutes = parseDurationMinutes(row.duration);
-        op.create_price_pence = parsePriceMinor(row.price, currency);
-      }
-      return op;
-    });
+  const chosen = rows.filter(canAdd);
+  return chosen.map((row) =>
+    type === 'service'
+      ? {
+          reference_id: row.reference_id,
+          action: 'create',
+          ...addedAs(row, chosen),
+          ...newServiceFields(row, currency),
+        }
+      : { reference_id: row.reference_id, action: 'create', create_label: row.name.trim() },
+  );
 }
 
 /** The symbol shown beside a price box (GBP, EUR and USD by symbol, any other by its code). */

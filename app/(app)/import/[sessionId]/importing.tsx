@@ -220,7 +220,7 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
     if (pollError) return 'Could not refresh the progress';
     if (progress?.status === 'complete') return 'Finished';
     if (progress?.status === 'failed') return 'Stopped';
-    if (executing) return 'Importing a batch on the server…';
+    if (executing) return 'Importing…';
     if (progress?.status === 'importing') return 'Import in progress…';
     if (!progress) return 'Loading the import…';
     return null;
@@ -230,11 +230,12 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
   return (
     <View style={importStyles.stack}>
       <View style={importStyles.tight}>
-        <Text variant="heading">Importing</Text>
-        <Text variant="bodySmall" tone="secondary">
-          Large imports run in batches, and progress is saved. You can leave this screen: the import carries on, and we
-          email you when it finishes.
-        </Text>
+        <Text variant="heading">{progress?.status === 'complete' ? 'Import finished' : 'Importing'}</Text>
+        {progress?.status !== 'complete' ? (
+          <Text variant="bodySmall" tone="secondary">
+            Progress is saved as it goes. You can leave this screen: the import carries on, and we email you when it finishes.
+          </Text>
+        ) : null}
       </View>
 
       {error ? (

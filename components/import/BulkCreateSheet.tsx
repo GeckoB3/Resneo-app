@@ -1,14 +1,17 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { CalendarChips } from '@/components/import/CalendarChips';
 import { ImportBanner, TickRow } from '@/components/import/ImportParts';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import type { BulkRow } from '@/lib/import/references';
+import { CALENDAR_LIMIT_HELP, STAFF_FIRST_NOTE, canAdd, servicesMade } from '@/lib/import/services-step-copy';
+import type { CatalogEntity } from '@/lib/import/types';
 import { spacing } from '@/theme/index';
 
-export type BulkResult = { created: number; errors: { reference_id: string; error: string }[] };
+export type BulkResult = { created: number; errors: { reference_id: string; error: string; code?: string }[] };
 
 /**
  * Create every unmatched service or team member in one go (the web's `BulkCreatePanel`): each
@@ -23,7 +26,10 @@ export function BulkCreateSheet({
   result,
   currencySymbol,
   staffNoun,
+  calendars,
+  staffToMatch,
   onPatchRow,
+  onPatchSet,
   onToggleAll,
   onRun,
   onClose,
@@ -35,7 +41,11 @@ export function BulkCreateSheet({
   result: BulkResult | null;
   currencySymbol: string;
   staffNoun: string;
+  calendars: CatalogEntity[];
+  staffToMatch: boolean;
   onPatchRow: (refId: string, patch: Partial<BulkRow>) => void;
+  /** The same change to every name of a set. */
+  onPatchSet: (set: string, patch: Partial<BulkRow>) => void;
   onToggleAll: (selected: boolean) => void;
   onRun: () => void;
   onClose: () => void;
@@ -43,7 +53,11 @@ export function BulkCreateSheet({
   const isService = type === 'service';
   const noun = isService ? 'service' : staffNoun;
   const nounPlural = isService ? 'services' : `${staffNoun}s`;
-  const selectedCount = rows.filter((r) => r.selected && r.name.trim()).length;
+  // A set added as options is one service.
+  const addCount = isService ? servicesMade(rows) : rows.filter(canAdd).length;
+  const ticked = rows.filter((r) => r.selected).length;
+  // Every one refused for the same reason: no calendar left on the plan. Trying again cannot help.
+  const planFull = result !== null && result.errors.length > 0 && result.errors.every((e) => e.code === 'PLAN_CALENDAR_LIMIT');
   const allSelected = rows.length > 0 && rows.every((r) => r.selected);
   const succeeded = Boolean(result && result.errors.length === 0);
   const close = () => {
@@ -57,7 +71,7 @@ export function BulkCreateSheet({
         {!succeeded ? (
           <Text variant="bodySmall" tone="muted">
             {isService
-              ? 'We filled in a suggested length and price from your bookings. Change anything, untick any you do not want, then add them all.'
+              ? 'We filled in the length, price and who offers each one from your file. Change anything, untick any you do not want, then add them all.'
               : `Check the ${nounPlural} found in your bookings. Untick anyone you do not want, then add them all.`}
           </Text>
         ) : null}
@@ -70,25 +84,50 @@ export function BulkCreateSheet({
         ) : (
           <>
             <TickRow
-              label={`Select all (${selectedCount} of ${rows.length} selected)`}
+              label={`Select all (${ticked} of ${rows.length} selected)`}
               checked={allSelected}
               onChange={onToggleAll}
             />
+            {isService && staffToMatch && calendars.length > 0 ? <ImportBanner tone="info">{STAFF_FIRST_NOTE}</ImportBanner> : null}
             {result && result.errors.length > 0 ? (
               <ImportBanner tone="warning">
-                {`Added ${result.created} of ${result.created + result.errors.length}. ${result.errors.length} could not be added. Fix the ${nounPlural} below and try again.`}
+                {planFull
+                  ? [result.created > 0 ? `Added ${result.created}.` : '', result.errors[0]!.error, CALENDAR_LIMIT_HELP].filter(Boolean).join(' ')
+                  : `Added ${result.created} of ${result.created + result.errors.length}. ${result.errors.length} could not be added. Fix the ${nounPlural} below and try again.`}
               </ImportBanner>
             ) : null}
-            {rows.map((row) => {
-              const rowError = result?.errors.find((e) => e.reference_id === row.reference_id)?.error;
+            {rows.map((row, i) => {
+              const rowError = planFull ? undefined : result?.errors.find((e) => e.reference_id === row.reference_id)?.error;
+              const set = isService ? row.set : null;
+              const grouped = set !== null && row.asOptions;
+              const last = !grouped || rows[i + 1]?.set !== set;
               return (
                 <View key={row.reference_id} style={[styles.row, !row.selected && styles.dim]}>
+                  {set !== null && rows[i - 1]?.set !== set ? (
+                    <>
+                      <TickRow
+                        label={`Add these ${rows.filter((r) => r.set === set).length} as options of one service`}
+                        checked={row.asOptions}
+                        onChange={(asOptions) => onPatchSet(set, { asOptions })}
+                      />
+                      {row.asOptions ? <Input label="Service name" value={row.service} onChangeText={(service) => onPatchSet(set, { service })} /> : null}
+                    </>
+                  ) : null}
                   <TickRow
-                    label={row.name || 'No name'}
+                    label={(grouped ? row.option : row.name) || 'No name'}
                     checked={row.selected}
                     onChange={(selected) => onPatchRow(row.reference_id, { selected })}
                   />
-                  <Input label="Name" value={row.name} onChangeText={(name) => onPatchRow(row.reference_id, { name })} />
+                  {row.looksLike ? (
+                    <Text variant="bodySmall" tone="secondary">
+                      {`Looks like ${row.looksLike}, which you have. Tick it only if it is different.`}
+                    </Text>
+                  ) : null}
+                  <Input
+                    label={grouped ? 'Option' : 'Name'}
+                    value={grouped ? row.option : row.name}
+                    onChangeText={(text) => onPatchRow(row.reference_id, grouped ? { option: text } : { name: text })}
+                  />
                   {isService ? (
                     <View style={styles.pair}>
                       <Input
@@ -109,6 +148,14 @@ export function BulkCreateSheet({
                       />
                     </View>
                   ) : null}
+                  {isService && last && (row.selected || grouped) ? (
+                    <CalendarChips
+                      calendars={calendars}
+                      chosen={row.calendarIds}
+                      staffToMatch={false}
+                      onChange={(calendarIds) => (grouped ? onPatchSet(set!, { calendarIds }) : onPatchRow(row.reference_id, { calendarIds }))}
+                    />
+                  ) : null}
                   {rowError ? (
                     <Text variant="caption" tone="danger">
                       {rowError}
@@ -127,9 +174,9 @@ export function BulkCreateSheet({
           <>
             <Button label="Cancel" variant="secondary" onPress={close} disabled={running} style={styles.flex} />
             <Button
-              label={running ? 'Adding…' : `Add ${selectedCount} ${selectedCount === 1 ? noun : nounPlural}`}
+              label={running ? 'Adding…' : `Add ${addCount} ${addCount === 1 ? noun : nounPlural}`}
               loading={running}
-              disabled={running || selectedCount === 0}
+              disabled={running || addCount === 0}
               onPress={onRun}
               style={styles.flex}
             />

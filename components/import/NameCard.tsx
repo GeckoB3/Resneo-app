@@ -1,13 +1,13 @@
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { importStyles } from '@/components/import/ImportParts';
+import { NewServiceForm } from '@/components/import/NewServiceForm';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import { createLabelFor, type CreateDraft } from '@/lib/import/references';
-import type { BookingReference } from '@/lib/import/types';
-import { spacing } from '@/theme/index';
+import type { BookingReference, CatalogEntity } from '@/lib/import/types';
 
 /** One name from the file still to place: match it, add it as new, or skip it (web `MatchNameRow`). */
 export function NameCard({
@@ -18,6 +18,8 @@ export function NameCard({
   busy,
   saving,
   draft,
+  calendars,
+  staffToMatch,
   onDraft,
   onToggleCreate,
   onMatch,
@@ -34,6 +36,8 @@ export function NameCard({
   saving: boolean;
   /** Open while it is being added as new. */
   draft: CreateDraft | null;
+  calendars: CatalogEntity[];
+  staffToMatch: boolean;
   onDraft: (draft: CreateDraft) => void;
   onToggleCreate: () => void;
   onMatch: () => void;
@@ -80,51 +84,29 @@ export function NameCard({
             <Button label="Keep as it is" size="sm" variant="ghost" disabled={busy} accessibilityLabel={`Keep ${ref.raw_value} as it is`} onPress={onKeep} />
           ) : null}
         </View>
-        {draft ? (
+        {draft && isService ? (
+          <NewServiceForm
+            draft={draft}
+            calendars={calendars}
+            staffToMatch={staffToMatch}
+            symbol={symbol}
+            busy={busy}
+            saving={saving}
+            onDraft={onDraft}
+            onAdd={() => onCreate(draft)}
+            onFullForm={() => onFullForm(draft)}
+          />
+        ) : null}
+        {draft && !isService ? (
           <View style={importStyles.stack}>
             <Input label="Name" value={draft.name} onChangeText={(name) => onDraft({ ...draft, name })} />
-            {isService ? (
-              <View style={styles.pair}>
-                <Input
-                  label="Length (minutes)"
-                  value={draft.duration}
-                  keyboardType="number-pad"
-                  placeholder="60"
-                  containerStyle={styles.flex}
-                  onChangeText={(duration) => onDraft({ ...draft, duration })}
-                />
-                <Input
-                  label={`Price (${symbol})`}
-                  value={draft.price}
-                  keyboardType="decimal-pad"
-                  placeholder="0.00"
-                  containerStyle={styles.flex}
-                  onChangeText={(price) => onDraft({ ...draft, price })}
-                />
-              </View>
-            ) : (
-              <Text variant="caption" tone="secondary">
-                Adds a bookable calendar with default working hours. You can change them later under Calendars.
-              </Text>
-            )}
+            <Text variant="caption" tone="secondary">
+              Adds a bookable calendar with default working hours. You can change them later under Calendars.
+            </Text>
             <Button label="Add" loading={saving} disabled={busy || !draft.name.trim()} onPress={() => onCreate(draft)} />
-            {isService ? (
-              <View style={importStyles.tight}>
-                <Text variant="caption" tone="secondary">
-                  Need options, development time or a deposit?
-                </Text>
-                <Button label="Use the full service form" variant="secondary" size="sm" disabled={busy} onPress={() => onFullForm(draft)} style={styles.start} />
-              </View>
-            ) : null}
           </View>
         ) : null}
       </View>
     </Card>
   );
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  start: { alignSelf: 'flex-start' },
-  pair: { flexDirection: 'row', gap: spacing.sm },
-});

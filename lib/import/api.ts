@@ -154,6 +154,12 @@ export function createImportApi(token: string | null | (() => string | null)) {
         ...json('POST', { service_id: serviceId, fingerprint }),
         timeoutMs: SLOW_TIMEOUT_MS,
       }),
+    /** Several services that agree with the file, at once. Any that changed stay to check. */
+    confirmServices: (id: string, services: { service_id: string; fingerprint: string }[]) =>
+      call<ServicesCheck>(`${BASE}/${enc(id)}/services-check`, { ...json('POST', { services }), timeoutMs: SLOW_TIMEOUT_MS }),
+    /** Offers a service on more calendars, as its own form would. */
+    offerServiceOn: (serviceId: string, calendarIds: string[]) =>
+      call<unknown>('/api/venue/appointment-services', json('PATCH', { id: serviceId, calendars: { add: calendarIds, remove: [] } })),
     /** A service added with the full form for this import: logged, so Undo removes it. */
     recordCreatedService: (id: string, serviceId: string) =>
       call<{ ok: boolean }>(`${BASE}/${enc(id)}/record-created-entity`, json('POST', { entity_id: serviceId, entity_type: 'service_item' })),

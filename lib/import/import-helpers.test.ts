@@ -9,7 +9,6 @@ import {
   ENTITY_TYPE,
   REFERENCE_TABS,
   bulkCreateOperations,
-  bulkRowsFor,
   createLabelFor,
   createReferenceBody,
   currencySymbolFor,
@@ -28,6 +27,7 @@ import {
 } from '@/lib/import/session-status';
 import type { BookingReference, ImportProgress, ReferenceCatalog } from '@/lib/import/types';
 import { describeImportUndoKept } from '@/lib/import/undo-summary';
+import { addRows } from '@/lib/import/services-step-copy';
 import { canContinueUpload, importFileAllowed, importFileMimeType, sampleCsv } from '@/lib/import/upload';
 import {
   canApproveImport,
@@ -86,7 +86,7 @@ const ref = (over: Partial<BookingReference>): BookingReference => ({
 
 describe('references step', () => {
   it('offers each kind of name what it can be matched to, and added as', () => {
-    expect(REFERENCE_TABS.map((t) => t.type)).toEqual(['service', 'staff', 'event', 'class', 'resource']);
+    expect(REFERENCE_TABS.map((t) => t.type)).toEqual(['staff', 'service', 'event', 'class', 'resource']);
     expect(othersFor('staff', catalog())[0]?.name).toBe('Emma');
     expect(othersFor('class', catalog())).toEqual([]);
     expect(ENTITY_TYPE.staff).toBe('unified_calendar');
@@ -95,10 +95,10 @@ describe('references step', () => {
   });
 
   it('seeds the create form from the booking data, 60 minutes by default', () => {
-    expect(defaultCreateDraft(ref({}), undefined)).toEqual({ name: 'Haircut', duration: '60', price: '' });
+    expect(defaultCreateDraft(ref({}), undefined)).toEqual({ name: 'Haircut', duration: '60', price: '', calendarIds: [] });
     expect(
       defaultCreateDraft(ref({}), { reference_id: 'r1', suggested_duration_minutes: 45, suggested_price_pence: 3500, sample_count: 3 }),
-    ).toEqual({ name: 'Haircut', duration: '45', price: '35.00' });
+    ).toEqual({ name: 'Haircut', duration: '45', price: '35.00', calendarIds: [] });
   });
 
   it('reads prices with any symbol, a decimal comma or a thousands comma', () => {
@@ -111,20 +111,28 @@ describe('references step', () => {
   });
 
   it('sends the create body and the bulk operations the server takes', () => {
-    expect(createReferenceBody(ref({}), { name: ' Cut ', duration: '30', price: '20' })).toEqual({
+    expect(createReferenceBody(ref({}), { name: ' Cut ', duration: '30', price: '20', calendarIds: ['cal-1'] })).toEqual({
       resolution_action: 'create',
       create_label: 'Cut',
       create_duration_minutes: 30,
       create_price_pence: 2000,
+      create_calendar_ids: ['cal-1'],
     });
-    expect(createReferenceBody(ref({ reference_type: 'staff', raw_value: 'Emma' }), { name: '', duration: '30', price: '20' })).toEqual({
+    expect(createReferenceBody(ref({ reference_type: 'staff', raw_value: 'Emma' }), { name: '', duration: '30', price: '20', calendarIds: [] })).toEqual({
       resolution_action: 'create',
       create_label: 'Emma',
     });
-    const rows = bulkRowsFor([ref({}), ref({ id: 'r2', raw_value: 'Colour' }), ref({ id: 'r3', is_resolved: true }), ref({ id: 'r4', raw_value: '' })], 'service', {});
-    rows[1]!.selected = false;
+    const draft = { duration: '60', price: '', calendarIds: [] };
+    const rows = addRows([
+      { reference_id: 'r1', name: 'Haircut', looksLike: null, ...draft },
+      { reference_id: 'r2', name: 'Colour', looksLike: 'Full Colour', ...draft },
+      { reference_id: 'r5', name: 'Balayage (Long hair)', looksLike: null, ...draft, duration: '180', price: '160' },
+      { reference_id: 'r6', name: 'Balayage (Short hair)', looksLike: null, ...draft, duration: '120', price: '100' },
+    ]);
     expect(bulkCreateOperations(rows, 'service')).toEqual([
-      { reference_id: 'r1', action: 'create', create_label: 'Haircut', create_duration_minutes: 60, create_price_pence: null },
+      { reference_id: 'r1', action: 'create', create_label: 'Haircut', create_duration_minutes: 60, create_price_pence: null, create_calendar_ids: [] },
+      { reference_id: 'r6', action: 'create', create_label: 'Short hair', create_option_of: 'Balayage', create_duration_minutes: 120, create_price_pence: 10000, create_calendar_ids: [] },
+      { reference_id: 'r5', action: 'create', create_label: 'Long hair', create_option_of: 'Balayage', create_duration_minutes: 180, create_price_pence: 16000, create_calendar_ids: [] },
     ]);
   });
 });

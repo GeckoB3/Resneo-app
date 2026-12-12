@@ -5,7 +5,7 @@
  */
 export type ServiceFormRequest =
   | { kind: 'edit'; serviceId: string }
-  | { kind: 'create'; name: string; duration: string; price: string; onCreated: (serviceId: string) => void };
+  | { kind: 'create'; name: string; duration: string; price: string; calendarIds: string[]; onCreated: (serviceId: string) => void };
 
 /** The route that opens the form for the request waiting here. */
 export const SERVICE_FORM_FOR_IMPORT = '/manage/services?for=import';

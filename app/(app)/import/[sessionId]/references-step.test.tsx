@@ -45,6 +45,8 @@ const mockApi = {
   bulkReferences: jest.fn(),
   servicesCheck: jest.fn(),
   confirmService: jest.fn(),
+  confirmServices: jest.fn(),
+  offerServiceOn: jest.fn(),
   recordCreatedService: jest.fn(),
   progress: jest.fn(),
 };
@@ -115,9 +117,9 @@ beforeEach(() => {
   mockRefs = [
     name({ id: 'r1', raw_value: 'Ladies Cut Long', booking_count: 7, ai_suggested_entity_id: 'cut', ai_suggested_entity_type: 'service_item', ai_suggested_variant_id: 'long', ai_confidence: 'high' }),
     name({ id: 'r2', raw_value: 'Fringe trim', booking_count: 2 }),
-    name({ id: 'r3', reference_type: 'staff', raw_value: 'Emma', booking_count: 6, ai_suggested_entity_id: 'cal-1', ai_suggested_entity_type: 'unified_calendar', ai_confidence: 'medium' }),
+    name({ id: 'r3', reference_type: 'staff', raw_value: 'Emma', booking_count: 6, is_resolved: true, resolution_action: 'map', resolved_entity_id: 'cal-1', resolved_entity_type: 'unified_calendar' }),
   ];
-  mockCheck = check({ unmatched: 3 });
+  mockCheck = check({ unmatched: 2 });
   mockApi.extractReferences.mockResolvedValue({ ok: true, mode: 'ready' });
   mockApi.getSession.mockImplementation(async () => ({
     session: { id: 's1', status: 'mapping', references_resolved: mockRefs.every((r) => r.is_resolved) },
@@ -133,9 +135,9 @@ beforeEach(() => {
   mockApi.referenceCatalog.mockResolvedValue({
     bookingModel: 'unified_scheduling',
     serviceItems: [CUT, ...['tint', 'b', 'c'].map((id) => ({ id, name: `Service ${id}`, options: [], addons: [] }))],
-    calendars: [{ id: 'cal-1', name: 'Emma B' }],
+    calendars: [{ id: 'cal-1', name: 'Emma B' }, { id: 'cal-2', name: 'Tom' }],
   });
-  mockApi.referenceDefaults.mockResolvedValue({ suggestions: [{ reference_id: 'r2', suggested_duration_minutes: 15, suggested_price_pence: 800, sample_count: 2 }] });
+  mockApi.referenceDefaults.mockResolvedValue({ suggestions: [{ reference_id: 'r2', suggested_duration_minutes: 15, suggested_price_pence: 800, staff_names: ['Emma'], sample_count: 2 }] });
   mockApi.bulkReferences.mockResolvedValue({ ok: true, created: 0, errors: [] });
   mockApi.resolveReference.mockImplementation(async (_s: string, id: string) => {
     mockRefs = mockRefs.map((r) => (r.id === id ? { ...r, is_resolved: true, resolution_action: 'map' } : r));
@@ -148,7 +150,7 @@ describe('matching names', () => {
     await open();
     expect(mockApi.extractReferences).toHaveBeenCalledTimes(1);
     expect(mockApi.aiMapReferences).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('3 names still to match')).toBeTruthy();
+    expect(screen.getByText('2 names still to match')).toBeTruthy();
     expect(screen.getByText('7 appointments. Suggested: Cut & Finish, Long hair (sure)')).toBeTruthy();
     expect(screen.queryByText('Looks right')).toBeNull();
     await press(screen.getByText('Continue'));
@@ -184,12 +186,16 @@ describe('matching names', () => {
     expect(screen.getByText('Price (€)')).toBeTruthy();
     expect(screen.getByDisplayValue('15')).toBeTruthy();
     expect(screen.getByDisplayValue('8.00')).toBeTruthy();
+    // Emma does it in the file, so her calendar is chosen to begin with. Tom is added.
+    expect(named('✓ Emma B').props.accessibilityState).toMatchObject({ selected: true });
+    await press(named('Tom'));
     await press(named('Add'));
     expect(mockApi.resolveReference).toHaveBeenCalledWith('s1', 'r2', {
       resolution_action: 'create',
       create_label: 'Fringe trim',
       create_duration_minutes: 15,
       create_price_pence: 800,
+      create_calendar_ids: ['cal-1', 'cal-2'],
     });
   });
 
@@ -199,12 +205,21 @@ describe('matching names', () => {
     await press(named('Use the full service form'));
     expect(mockPush).toHaveBeenCalledWith('/manage/services?for=import');
     const request = takeServiceFormRequest();
-    expect(request).toMatchObject({ kind: 'create', name: 'Fringe trim', duration: '15', price: '8.00' });
+    expect(request).toMatchObject({ kind: 'create', name: 'Fringe trim', duration: '15', price: '8.00', calendarIds: ['cal-1'] });
     await act(async () => {
       if (request?.kind === 'create') request.onCreated('new-1');
     });
     expect(mockApi.resolveReference).toHaveBeenCalledWith('s1', 'r2', { resolution_action: 'map', resolved_entity_id: 'new-1', resolved_entity_type: 'service_item' });
     expect(mockApi.recordCreatedService).toHaveBeenCalledWith('s1', 'new-1');
+  });
+
+  it('opens on the staff while any are still to match', async () => {
+    mockRefs = mockRefs.map((r) => (r.id === 'r3' ? { ...r, is_resolved: false, resolution_action: null, resolved_entity_id: null } : r));
+    await open();
+    expect(named('Staff: 1 to match').props.accessibilityState).toMatchObject({ selected: true });
+    await press(named('Services: 2 to match'));
+    await press(named('Add as new service: Fringe trim'));
+    expect(screen.getByText(/Match them first to see their calendars here/)).toBeTruthy();
   });
 
   it('accepts the suggestions together, option and add-ons included', async () => {
@@ -232,7 +247,7 @@ describe('matching names', () => {
     await press(named('Add 3 services'));
     const [, ops] = mockApi.bulkReferences.mock.calls[0] as [string, Record<string, unknown>[]];
     expect(ops).toHaveLength(3);
-    expect(ops[0]).toEqual({ reference_id: 'n0', action: 'create', create_label: 'A', create_duration_minutes: 60, create_price_pence: null });
+    expect(ops[0]).toEqual({ reference_id: 'n0', action: 'create', create_label: 'A', create_duration_minutes: 60, create_price_pence: null, create_calendar_ids: [] });
     expect(screen.getByText('Added 3 services')).toBeTruthy();
   });
 });
@@ -284,8 +299,8 @@ describe('checking services', () => {
     // The add-ons the name already includes are kept.
     expect(mockApi.resolveReference).toHaveBeenLastCalledWith('s1', 'r1', expect.objectContaining({ resolved_entity_id: 'cut', resolved_variant_id: 'long', resolved_addon_ids: ['fringe'] }));
 
-    await press(screen.getByRole('radio', { name: 'Book it as its own appointment' }));
-    await press(named('Service to book it as'));
+    await press(screen.getByRole('radio', { name: 'Book them as appointments of their own' }));
+    await press(named('Service to book them as'));
     await press(named('Service b'));
     expect(mockApi.resolveReference).toHaveBeenLastCalledWith('s1', 'r3', { resolution_action: 'map', resolved_entity_id: 'toner', resolved_entity_type: 'service_addon', orphan_action: 'book', orphan_service_id: 'b' });
 
@@ -293,6 +308,50 @@ describe('checking services', () => {
     await press(named('Emma B'));
     await press(named('Save'));
     expect(mockApi.resolveReference).toHaveBeenLastCalledWith('s1', 'r4', { resolution_action: 'map', resolved_entity_id: 'cal-1', resolved_entity_type: 'unified_calendar' });
+  });
+
+  const toner = { reference_id: 'r3', name: 'Toner', addon_name: 'Toner', text: '', orphan_action: null, orphan_service_id: null, needs_choice: true };
+  const withToner = () => [decided(), decided({ id: 'r3', raw_value: 'Toner', resolved_entity_id: 'toner', resolved_entity_type: 'service_addon' })];
+
+  it('puts an add-on on the services its rows go with, in one go', async () => {
+    mockRefs = withToner();
+    mockCheck = check({ addons: [{ ...toner, alone: 17, offer: { count: 17, service_ids: ['tint'], label: 'Offer Toner with Root Tint', note: 'This offers Toner with Root Tint.' } }] });
+    await open();
+    expect(screen.getByRole('radio', { name: 'Add Toner to the 17 appointments they go with' }).props.accessibilityState).toMatchObject({ selected: true });
+    await press(named('Offer Toner with Root Tint'));
+    expect(mockApi.resolveReference).toHaveBeenLastCalledWith('s1', 'r3', { resolution_action: 'map', resolved_entity_id: 'toner', resolved_entity_type: 'service_addon', offer_with_service_ids: ['tint'] });
+  });
+
+  it('adds a new service for an add-on’s rows that have no appointment', async () => {
+    mockRefs = withToner();
+    mockCheck = check({ addons: [{ ...toner, alone: 2 }] });
+    await open();
+    await press(screen.getByRole('radio', { name: 'Book them as appointments of their own' }));
+    await press(named('Add Toner as a new service'));
+    await press(named('Add'));
+    expect(mockApi.resolveReference).toHaveBeenLastCalledWith('s1', 'r3', {
+      resolution_action: 'map', resolved_entity_id: 'toner', resolved_entity_type: 'service_addon', orphan_action: 'book', orphan_create: true,
+      create_label: 'Toner', create_duration_minutes: 60, create_price_pence: null, create_calendar_ids: ['cal-1', 'cal-2'],
+    });
+  });
+
+  it('agrees the services that match the file together, and offers one on a calendar without opening it', async () => {
+    mockRefs = [decided()];
+    mockCheck = check({
+      services: [
+        card(),
+        card({ service_id: 'gel', name: 'Gel Manicure', fingerprint: 'f2' }),
+        card({ service_id: 'cut', name: 'Cut & Finish', flags: [{ code: 'not_offered', tone: 'warning', text: 'Nobody offers it.' }], offer_on: { calendar_ids: ['cal-2'], label: 'Offer it on Tom' } }),
+      ],
+      total: 3,
+    });
+    mockApi.confirmServices.mockResolvedValue(mockCheck);
+    mockApi.offerServiceOn.mockResolvedValue({});
+    await open();
+    await press(named('Both look right'));
+    expect(mockApi.confirmServices).toHaveBeenCalledWith('s1', [{ service_id: 'tint', fingerprint: 'f1' }, { service_id: 'gel', fingerprint: 'f2' }]);
+    await press(named('Offer it on Tom: Cut & Finish'));
+    expect(mockApi.offerServiceOn).toHaveBeenCalledWith('cut', ['cal-2']);
   });
 
   it('lets a client-only import straight on', async () => {

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { ColumnMapper } from '@/components/import/ColumnMapper';
 import { ImportBanner, importStyles } from '@/components/import/ImportParts';
-import { ImportStepFrame } from '@/components/import/ImportStepFrame';
+import { ImportStepFooter, ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { SplitEditorSheet } from '@/components/import/SplitEditorSheet';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -323,18 +323,14 @@ function MapStep({ sessionId }: { sessionId: string }) {
         </>
       ) : null}
 
-      <View style={importStyles.between}>
-        <Button label="Back" variant="secondary" disabled={autosave.leaving} onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'upload'))} />
-        <Button
-          label={autosave.leaving ? 'Saving…' : 'Continue'}
-          loading={autosave.leaving}
-          disabled={autosave.leaving || aiBusy || !continueOpen}
-          onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'review'))}
-        />
-      </View>
-      <Text variant="caption" tone="secondary" accessibilityLiveRegion="polite">
-        {savedWords(autosave.state)}
-      </Text>
+      <ImportStepFooter
+        note={savedWords(autosave.state)}
+        onBack={() => void autosave.leaveTo(importStepRoute(sessionId, 'upload'))}
+        onContinue={() => void autosave.leaveTo(importStepRoute(sessionId, 'review'))}
+        continueLabel={autosave.leaving ? 'Saving…' : 'Continue'}
+        loading={autosave.leaving}
+        disabled={aiBusy || !continueOpen}
+      />
       {!continueOpen && blockedFiles.length > 0 ? (
         <ImportBanner tone="warning" title="Almost there. These files still need something:">
           {blockedFiles.map((bf) => (

@@ -1,6 +1,7 @@
 import { Stack, useRouter, type Href } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
@@ -14,6 +15,7 @@ import { IMPORT_HUB_ROUTE, IMPORT_STEPS, importStepRoute, type ImportStepKey } f
 import { IMPORT_STEPS_LOCKED_NOTE, importStepStates } from '@/lib/import/step-states';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
+import { useTheme } from '@/theme/useTheme';
 
 /**
  * The page every import screen sits in: the header, the admin check the web's import layout
@@ -35,6 +37,7 @@ export function ImportStepFrame({
   children: ReactNode;
 }) {
   const { venue, isLoading } = useVenueContext();
+  const [pinned, setPinned] = useState<ReactNode>(null);
   const header = <Stack.Screen options={{ headerShown: true, title }} />;
 
   if (!venue && isLoading) {
@@ -58,11 +61,41 @@ export function ImportStepFrame({
   }
 
   return (
-    <Screen scroll keyboardAvoiding contentContainerStyle={styles.content} footer={footer}>
+    <Screen scroll keyboardAvoiding contentContainerStyle={styles.content} footer={footer ?? pinned}>
       {header}
       {sessionId && step ? <ImportStepBar sessionId={sessionId} step={step} /> : null}
-      {children}
+      <PinnedFooter.Provider value={setPinned}>{children}</PinnedFooter.Provider>
     </Screen>
+  );
+}
+
+const PinnedFooter = createContext<(node: ReactNode) => void>(() => undefined);
+
+/** Back, Continue and whether changes are saved, kept at the foot of a step with a long list above them. */
+export function ImportStepFooter({ note, onBack, onContinue, continueLabel, loading, disabled }: FooterProps) {
+  const pin = useContext(PinnedFooter);
+  // Drawn by the frame, outside the scrolling part. The frame's children keep their identity, so
+  // handing it a new bar does not draw this step again.
+  useLayoutEffect(() => {
+    pin(<FooterBar {...{ note, onBack, onContinue, continueLabel, loading, disabled }} />);
+  });
+  useLayoutEffect(() => () => pin(null), [pin]);
+  return null;
+}
+
+type FooterProps = { note: string; onBack: () => void; onContinue: () => void; continueLabel?: string; loading: boolean; disabled: boolean };
+
+function FooterBar({ note, onBack, onContinue, continueLabel = 'Continue', loading, disabled }: FooterProps) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.footer, { backgroundColor: colors.surfaceRaised, borderTopColor: colors.border, paddingBottom: spacing.md + insets.bottom }]}>
+      <Button label="Back" variant="secondary" disabled={loading} onPress={onBack} />
+      <Text variant="caption" tone="secondary" accessibilityLiveRegion="polite" style={styles.footerNote}>
+        {note}
+      </Text>
+      <Button label={continueLabel} loading={loading} disabled={loading || disabled} onPress={onContinue} />
+    </View>
   );
 }
 
@@ -130,6 +163,15 @@ export function ImportStepBar({ sessionId, step }: { sessionId: string; step: Im
 }
 
 const styles = StyleSheet.create({
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.base,
+    paddingTop: spacing.md,
+  },
+  footerNote: { flex: 1, textAlign: 'right' },
   content: { gap: spacing.base, paddingBottom: spacing['3xl'] },
   bar: { gap: spacing.sm },
   barTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' },

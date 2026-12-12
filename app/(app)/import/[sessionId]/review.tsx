@@ -4,7 +4,7 @@ import { View } from 'react-native';
 
 import { ImportBanner, importStyles } from '@/components/import/ImportParts';
 import { ReadPreviewCard } from '@/components/import/ReadPreviewCard';
-import { ImportStepFrame } from '@/components/import/ImportStepFrame';
+import { ImportStepFooter, ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { SplitEditorSheet } from '@/components/import/SplitEditorSheet';
 import { ValueMapPanel } from '@/components/import/ValueMapPanel';
 import { Button } from '@/components/ui/Button';
@@ -267,19 +267,14 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
         To change where a column goes, use the Map step.
       </Text>
 
-      <View style={importStyles.between}>
-        <Button label="Back" variant="secondary" disabled={autosave.leaving} onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'map'))} />
-        <Button
-          label={autosave.leaving ? 'Saving…' : 'Continue'}
-          loading={autosave.leaving}
-          disabled={autosave.leaving || files.length === 0}
-          onPress={() => void autosave.leaveTo(importStepRoute(sessionId, 'references'))}
-        />
-      </View>
-
-      <Text variant="caption" tone="secondary" accessibilityLiveRegion="polite">
-        {savedWords(autosave.state)}
-      </Text>
+      <ImportStepFooter
+        note={savedWords(autosave.state)}
+        onBack={() => void autosave.leaveTo(importStepRoute(sessionId, 'map'))}
+        onContinue={() => void autosave.leaveTo(importStepRoute(sessionId, 'references'))}
+        continueLabel={autosave.leaving ? 'Saving…' : 'Continue'}
+        loading={autosave.leaving}
+        disabled={files.length === 0}
+      />
 
       <SplitEditorSheet
         visible={split !== null}

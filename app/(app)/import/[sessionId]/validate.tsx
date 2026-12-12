@@ -555,9 +555,7 @@ function ValidateStep({ sessionId }: { sessionId: string }) {
         </View>
         <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
           {plan ? (
-            <ImportBanner tone="info" title={plan.headline}>
-              {plan.narrative}
-            </ImportBanner>
+            <ImportBanner tone="info" title={plan.headline} />
           ) : null}
           <Text variant="label">What happens when you approve:</Text>
           {rowsReady != null ? <Text variant="bodySmall">{`✓ ${rowsReady} ${plural(rowsReady, 'row', 'rows')} ready to import.`}</Text> : null}
