@@ -139,7 +139,9 @@ export interface ReshapePreview {
 
 export interface ReshapeResult {
   ok?: boolean;
+  /** `pending`: a long report; call again to carry it on (`percent` done). */
   status?: string;
+  percent?: number;
   message?: string;
   notes?: string[];
   preview?: ReshapePreview;
@@ -228,6 +230,8 @@ export interface ExecuteResult {
   started?: boolean;
   alreadyStarted?: boolean;
   alreadyComplete?: boolean;
+  /** The database was out of reach: nothing moved, and the next try should wait. */
+  stalled?: boolean;
 }
 
 export interface QaReport {

@@ -70,6 +70,8 @@ export const BOOKING_FIELDS: SchemaField[] = [
   { key: 'group_booking_id', label: 'Group booking ID', required: false, type: 'text' },
   { key: 'service_name', label: 'Service Name', required: false, type: 'text' },
   { key: 'staff_name', label: 'Staff Member', required: false, type: 'text' },
+  { key: 'staff_first_name', label: 'Staff First Name', required: false, type: 'text' },
+  { key: 'staff_last_name', label: 'Staff Surname', required: false, type: 'text' },
   { key: 'booking_date', label: 'Booking Date', required: true, type: 'date' },
   { key: 'booking_time', label: 'Booking Time', required: true, type: 'time' },
   { key: 'booking_end_time', label: 'End Time', required: false, type: 'time' },

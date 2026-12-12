@@ -12,10 +12,11 @@ import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { importErrorCode, importErrorMessage, useImportApi } from '@/lib/import/api';
+import { batchRetryWaitMs } from '@/lib/import/batch-retry';
 import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
 import { ExportGuide } from '@/components/import/ExportGuide';
 import { earlierUploadMessage } from '@/lib/import/export-guide-copy';
-import type { EarlierUpload, ImportFile, KindDetection, ReshapePreview } from '@/lib/import/types';
+import type { EarlierUpload, ImportFile, KindDetection, ReshapePreview, ReshapeResult } from '@/lib/import/types';
 import {
   canContinueUpload,
   FILE_TYPE_OPTIONS,
@@ -45,6 +46,9 @@ export default function UploadStepScreen() {
   );
 }
 
+/** Dropped connections in a row before a reorganisation stops asking. */
+const RESHAPE_MAX_FAILURES = 4;
+
 type ReshapeShown = ReshapePreview & { notes: string[] };
 
 function UploadStep({ sessionId }: { sessionId: string }) {
@@ -61,6 +65,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
   const [reshaping, setReshaping] = useState<Set<string>>(new Set());
   const [reshapePreview, setReshapePreview] = useState<Record<string, ReshapeShown>>({});
   const [reshapeFailed, setReshapeFailed] = useState<Record<string, string>>({});
+  const [reshapePercent, setReshapePercent] = useState<Record<string, number>>({});
   const [expanded, setExpanded] = useState(false);
   const [removing, setRemoving] = useState<ImportFile | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -91,7 +96,22 @@ function UploadStep({ sessionId }: { sessionId: string }) {
     async (fileId: string) => {
       setReshaping((prev) => new Set(prev).add(fileId));
       try {
-        const j = await api.reshapeFile(sessionId, fileId);
+        let failures = 0;
+        let j: ReshapeResult;
+        for (;;) {
+          try {
+            j = await api.reshapeFile(sessionId, fileId);
+            failures = 0;
+          } catch (e) {
+            // A dropped connection: the server keeps its place, so ask again (web review A8).
+            if (importErrorCode(e) || (failures += 1) >= RESHAPE_MAX_FAILURES) throw e;
+            await new Promise((r) => setTimeout(r, batchRetryWaitMs(failures)));
+            continue;
+          }
+          if (j.status !== 'pending') break;
+          const percent = j.percent ?? 0;
+          setReshapePercent((prev) => ({ ...prev, [fileId]: percent }));
+        }
         if (j.preview) {
           const preview = j.preview;
           setReshapePreview((prev) => ({ ...prev, [fileId]: { ...preview, notes: j.notes ?? [] } }));
@@ -108,7 +128,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
           ...prev,
           [fileId]: limited
             ? importErrorMessage(e, 'We could not reorganise this file. Please try again.')
-            : 'We could not reorganise this file. Please try again.',
+            : 'We lost the connection while reorganising this file. Open this step again to carry on from where it stopped.',
         }));
         if (limited) await load();
       } finally {
@@ -278,6 +298,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
               isReshaping={reshaping.has(f.id) || f.reshape_status === 'pending'}
               preview={reshapePreview[f.id]}
               reshapeError={reshapeFailed[f.id]}
+              reshapePercent={reshapePercent[f.id] ?? 0}
               onType={(t) => void setType(f.id, t)}
               onRemove={() => setRemoving(f)}
               onUndoReshape={() => void undoReshape(f.id)}
@@ -349,6 +370,7 @@ function FileCard({
   isReshaping,
   preview,
   reshapeError,
+  reshapePercent,
   onType,
   onRemove,
   onUndoReshape,
@@ -359,6 +381,7 @@ function FileCard({
   isReshaping: boolean;
   preview: ReshapeShown | undefined;
   reshapeError: string | undefined;
+  reshapePercent: number;
   onType: (fileType: string) => void;
   onRemove: () => void;
   onUndoReshape: () => void;
@@ -374,7 +397,12 @@ function FileCard({
           <Text variant="caption" tone="muted">
             {`${f.row_count ?? 0} rows, ${f.column_count ?? 0} columns`}
           </Text>
-          {det?.applied && f.file_type === det.detected_kind ? (
+          {det?.applied && f.file_type === 'ignore' ? (
+            <Text variant="caption" tone="secondary">
+              {det.reason}
+            </Text>
+          ) : null}
+          {det?.applied && f.file_type !== 'ignore' && f.file_type === det.detected_kind ? (
             <Text variant="caption" tone="success">
               {`We worked out this is a ${(KIND_LABELS[det.detected_kind] ?? det.detected_kind).toLowerCase()}. Change it below if that is wrong.`}
             </Text>
@@ -400,8 +428,7 @@ function FileCard({
           <View style={[importStyles.row, styles.reshaping, { backgroundColor: colors.infoSurface }]}>
             <ActivityIndicator color={colors.brand} />
             <Text variant="caption" style={styles.flex}>
-              Reorganising this file into a table, reading the dates, times and staff. This can take several minutes for
-              large files, so keep this screen open.
+              {`Reorganising this file into a table, reading the dates, times and staff.${reshapePercent ? ` ${reshapePercent}% done.` : ''} Large files take several minutes, so keep this screen open.`}
             </Text>
           </View>
         ) : null}

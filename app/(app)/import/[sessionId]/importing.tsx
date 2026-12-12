@@ -8,7 +8,9 @@ import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
+import { ApiError } from '@/lib/api/client';
 import { importErrorCode, importErrorMessage, useImportApi } from '@/lib/import/api';
+import { BATCH_NOTICE_AFTER, BATCH_RETRY_NOTICE, batchAnswerIsFinal, batchRetryWaitMs } from '@/lib/import/batch-retry';
 import { elapsedLabel, etaLabel, notStartedStep, POLL_FAILURE_THRESHOLD } from '@/lib/import/progress';
 import { IMPORT_HUB_ROUTE, importReportRoute, importStepRoute } from '@/lib/import/session-status';
 import type { ImportProgress, QaReport } from '@/lib/import/types';
@@ -54,6 +56,8 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
   const [runKey, setRunKey] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
+  /** The last tries at a batch did not get through, and another is coming. */
+  const [retryNotice, setRetryNotice] = useState(false);
 
   /** Try again on an import that stopped part way: carries on from its saved place (web review U15). */
   async function tryAgain() {
@@ -111,12 +115,13 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
         }
       }
       setProgress(data);
-      if (data.status === 'complete' || data.status === 'failed') stopPolling();
+      if (data.status === 'complete' || data.status === 'failed' || data.status === 'undone') stopPolling();
       return data;
     };
 
     void (async () => {
       setError(null);
+      setRetryNotice(false);
       setNotStarted(false);
       try {
         timer = setInterval(() => {
@@ -140,17 +145,17 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
           return;
         }
 
-        let driving = true;
-        while (driving && !cancelled) {
+        let failures = 0;
+        while (!cancelled) {
           if (startMs.current === null) {
             startMs.current = Date.now();
             setStartedAt(startMs.current);
           }
+          let through = false;
           setExecuting(true);
-          let done = false;
           try {
             const body = await api.executeBatch(sessionId);
-            done = body.done === true;
+            through = body.stalled !== true;
           } catch (e) {
             const code = importErrorCode(e);
             if (code === 'IMPORT_NOT_APPROVED' || code === 'IMPORT_NOT_READY') {
@@ -158,19 +163,18 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
               if (!cancelled) setNotStarted(true);
               return;
             }
-            throw e;
+            // Anything else a later try may get past: the connection dropped, or the server was busy.
+            if (batchAnswerIsFinal(e instanceof ApiError ? e.status : null, code)) throw e;
           } finally {
             if (!cancelled) setExecuting(false);
           }
-          await pollOnce();
-          if (done) {
-            for (let spins = 0; !cancelled && spins < 400; spins += 1) {
-              const d = await pollOnce();
-              if (d.status === 'complete' || d.status === 'failed') break;
-              await new Promise((r) => setTimeout(r, 200));
-            }
-            driving = false;
-          }
+          // Where the import is now, whatever this batch answered: it may have finished or stopped.
+          const at = await pollOnce().catch(() => null);
+          if (cancelled || (at && at.status !== 'importing')) return;
+
+          failures = through ? 0 : failures + 1;
+          setRetryNotice(failures >= BATCH_NOTICE_AFTER);
+          await new Promise((r) => setTimeout(r, batchRetryWaitMs(failures)));
         }
       } catch (e) {
         if (!cancelled) {
@@ -237,6 +241,10 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
         <ImportBanner tone="danger" action={{ label: 'Check again', onPress: () => setRunKey((k) => k + 1) }}>
           {error}
         </ImportBanner>
+      ) : null}
+
+      {retryNotice && !error && progress?.status === 'importing' ? (
+        <ImportBanner tone="warning">{BATCH_RETRY_NOTICE}</ImportBanner>
       ) : null}
 
       {pollError && !error ? (

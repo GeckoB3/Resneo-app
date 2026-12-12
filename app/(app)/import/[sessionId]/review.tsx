@@ -67,7 +67,7 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
 
   const load = useCallback(async () => {
     const data = await api.getSession(sessionId);
-    setFiles(data.files ?? []);
+    setFiles((data.files ?? []).filter((f) => f.file_type !== 'ignore'));
     setMappings(data.mappings ?? []);
   }, [api, sessionId]);
 

@@ -54,6 +54,7 @@ export const FILE_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'clients', label: 'Client list' },
   { value: 'bookings', label: 'Booking history' },
   { value: 'staff', label: 'Staff list' },
+  { value: 'ignore', label: "Don't import" },
 ];
 
 /** Continue unlocks once every file has a label and nothing is being reorganised. */
@@ -62,7 +63,12 @@ export function canContinueUpload(
   reshapingCount: number,
 ): boolean {
   const anyReshaping = reshapingCount > 0 || files.some((f) => f.reshape_status === 'pending');
-  return files.length > 0 && files.every((f) => f.file_type !== 'unknown') && !anyReshaping;
+  return (
+    files.length > 0 &&
+    files.every((f) => f.file_type !== 'unknown') &&
+    files.some((f) => f.file_type !== 'ignore') &&
+    !anyReshaping
+  );
 }
 
 const SAMPLE_ROWS = {
