@@ -256,7 +256,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
     setBusyRef(ref.id);
     setError(null);
     try {
-      await api.resolveReference(sessionId, ref.id, createReferenceBody(ref, draft));
+      await api.resolveReference(sessionId, ref.id, createReferenceBody(ref, draft, venue?.currency));
       setCreateOpen((prev) => ({ ...prev, [ref.id]: false }));
       await refreshResolved();
       doneEditing(ref.id);
@@ -287,7 +287,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
 
   async function runBulk() {
     if (!bulkType) return;
-    const operations = bulkCreateOperations(bulkRows, bulkType, catalog);
+    const operations = bulkCreateOperations(bulkRows, bulkType, catalog, venue?.currency);
     if (!operations.length) return;
     setBulkRunning(true);
     setError(null);

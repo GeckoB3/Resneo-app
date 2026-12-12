@@ -3,6 +3,7 @@
  * `ReferencesStepClient` decides: which tabs show, what a reference can be matched to, what
  * "Add as new" sends, and what the bulk create sends.
  */
+import { parseCurrencyPence } from '@/lib/import/money';
 import type { BookingReference, ReferenceCatalog, ReferenceDefault, CatalogEntity } from '@/lib/import/types';
 
 export const KNOWN_REFERENCE_TYPES = ['service', 'staff', 'event', 'class', 'resource'] as const;
@@ -124,21 +125,16 @@ export function parseDurationMinutes(text: string): number | null {
 }
 
 /**
- * A typed price in the minor unit (pence, cents), or null when the box is empty or not a
- * price. Any currency sign or space is ignored, as on the web, and a decimal comma ("12,50")
- * is read as a decimal point; a thousands comma ("1,200") is dropped.
+ * A typed price in the minor unit (pence, cents), or null when the box is empty or not a price.
+ * Read as the web reads it (money.ts): any currency sign, a decimal comma ("12,50"), and thousands.
  */
-export function parsePriceMinor(text: string): number | null {
-  let clean = text.replace(/[^\d.,]/g, '');
-  if (!clean.includes('.') && /,\d{1,2}$/.test(clean)) clean = clean.replace(',', '.');
-  clean = clean.replace(/,/g, '');
-  if (clean === '' || !/\d/.test(clean)) return null;
-  const value = Number.parseFloat(clean);
-  return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
+export function parsePriceMinor(text: string, currency?: string | null): number | null {
+  const value = parseCurrencyPence(text, currency);
+  return value !== null && value >= 0 ? value : null;
 }
 
 /** The PATCH body for "Add as new" on one reference. */
-export function createReferenceBody(ref: Pick<BookingReference, 'reference_type' | 'raw_value'>, draft: CreateDraft): Record<string, unknown> {
+export function createReferenceBody(ref: Pick<BookingReference, 'reference_type' | 'raw_value'>, draft: CreateDraft, currency?: string | null): Record<string, unknown> {
   const body: Record<string, unknown> = {
     resolution_action: 'create',
     create_label: draft.name.trim() || ref.raw_value,
@@ -146,7 +142,7 @@ export function createReferenceBody(ref: Pick<BookingReference, 'reference_type'
   if (ref.reference_type === 'service') {
     const duration = parseDurationMinutes(draft.duration);
     if (duration) body.create_duration_minutes = duration;
-    const price = parsePriceMinor(draft.price);
+    const price = parsePriceMinor(draft.price, currency);
     if (price != null) body.create_price_pence = price;
   }
   return body;
@@ -161,7 +157,7 @@ export function bulkRowsFor(refs: BookingReference[], type: 'service' | 'staff',
 }
 
 /** The `references/bulk` operations for the ticked rows. */
-export function bulkCreateOperations(rows: BulkRow[], type: 'service' | 'staff', catalog: ReferenceCatalog | null): Record<string, unknown>[] {
+export function bulkCreateOperations(rows: BulkRow[], type: 'service' | 'staff', catalog: ReferenceCatalog | null, currency?: string | null): Record<string, unknown>[] {
   const isService = type === 'service';
   const resolved_entity_type = entityTypeForReference({ reference_type: type }, catalog);
   return rows
@@ -175,7 +171,7 @@ export function bulkCreateOperations(rows: BulkRow[], type: 'service' | 'staff',
       };
       if (isService) {
         op.create_duration_minutes = parseDurationMinutes(row.duration);
-        op.create_price_pence = parsePriceMinor(row.price);
+        op.create_price_pence = parsePriceMinor(row.price, currency);
       }
       return op;
     });

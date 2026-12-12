@@ -57,6 +57,8 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
   const clientLower = terminology.client.toLowerCase();
   const [files, setFiles] = useState<ImportFile[]>([]);
   const [mappings, setMappings] = useState<MappingRow[]>([]);
+  /** Each status column's values and how the import reads them, by mapping id (from the server). */
+  const [valueRows, setValueRows] = useState<Record<string, ValueMapEntry[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -69,6 +71,7 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
     const data = await api.getSession(sessionId);
     setFiles((data.files ?? []).filter((f) => f.file_type !== 'ignore'));
     setMappings(data.mappings ?? []);
+    setValueRows(data.value_rows ?? {});
   }, [api, sessionId]);
 
   useEffect(() => {
@@ -124,13 +127,13 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
     if (ok) setSplit(null);
   }
 
-  const rowsFor = (m: MappingRow) => (m.id && valueMapDraft[m.id]) || valueMapRows(m);
+  const rowsFor = (m: MappingRow) => (m.id && (valueMapDraft[m.id] ?? valueRows[m.id])) || valueMapRows(m);
 
   function editValueRows(m: MappingRow, next: (rows: ValueMapEntry[]) => ValueMapEntry[]) {
     if (!m.id) return;
     const id = m.id;
     setValueMapSaved((prev) => (prev[id] ? { ...prev, [id]: false } : prev));
-    setValueMapDraft((prev) => ({ ...prev, [id]: next(prev[id] ?? valueMapRows(m)) }));
+    setValueMapDraft((prev) => ({ ...prev, [id]: next(prev[id] ?? valueRows[id] ?? valueMapRows(m)) }));
   }
 
   async function saveValueMap(m: MappingRow) {

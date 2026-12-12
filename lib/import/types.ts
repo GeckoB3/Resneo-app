@@ -102,6 +102,8 @@ export interface SessionDetail {
   session: SessionRecord;
   files: ImportFile[];
   mappings: MappingRow[];
+  /** By mapping id: a status column's values and how each is read (web `value-map-rows.ts`). */
+  value_rows?: Record<string, { from: string; to: string }[]>;
   issues: ValidationIssue[];
   booking_references: BookingReference[];
   /** By file id: the same file in an earlier import of this business (web `repeat-upload.ts`). */
