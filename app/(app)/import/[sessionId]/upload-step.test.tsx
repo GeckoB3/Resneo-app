@@ -97,17 +97,18 @@ describe('Upload step', () => {
     await render(<UploadStepScreen />);
     await press(screen.getByText('Choose files'));
 
-    expect(mockApi.uploadFile).toHaveBeenNthCalledWith(1, 's1', { uri: 'file:///a.csv', name: 'a.csv', mimeType: 'text/csv' });
+    expect(mockApi.uploadFile).toHaveBeenNthCalledWith(1, 's1', { uri: 'file:///a.csv', name: 'a.csv', mimeType: 'text/csv', size: 100 });
     expect(mockApi.uploadFile).toHaveBeenNthCalledWith(2, 's1', {
       uri: 'file:///b.xlsx',
       name: 'b.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      size: 100,
     });
     expect(screen.getByText('• a.csv: 2 blank rows skipped')).toBeTruthy();
-    expect(screen.getByText(/We worked out this is a client list/)).toBeTruthy();
+    expect(screen.getByText(/We think this is a client list/)).toBeTruthy();
     expect(screen.getByText(/Our best guess: Booking history\. It has dates and times\./)).toBeTruthy();
     // b.xlsx has no label yet, so Continue waits.
-    expect(screen.getByText(/Confirm a label for each file/)).toBeTruthy();
+    expect(screen.getByText(/Say what each file is/)).toBeTruthy();
   });
 
   it('refuses a file that is not CSV or Excel before uploading', async () => {

@@ -9,6 +9,7 @@ import { ApiError, apiFetch, apiRawFetch, getApiErrorMessage, refreshExpiredAcce
 import { FRIENDLY_OFFLINE_ERROR } from '@/lib/api/friendly-errors';
 import { formDataFile } from '@/lib/api/form-data-file';
 import { EXECUTE_TIMEOUT_MS } from '@/lib/import/progress';
+import { pickedFileSize, putToStorage } from '@/lib/import/put-to-storage';
 import type {
   AcceptableField,
   ReportPage,
@@ -41,6 +42,8 @@ const enc = encodeURIComponent;
 const AI_TIMEOUT_MS = 150_000;
 /** The reshape can run for the server's full 300 seconds. */
 const RESHAPE_TIMEOUT_MS = 300_000;
+/** The largest file that fits through our own server (the web's `IMPORT_SMALL_UPLOAD_BYTES`). */
+const SMALL_UPLOAD_BYTES = 4 * 1024 * 1024;
 /** Uploads and the background starts. */
 const SLOW_TIMEOUT_MS = 120_000;
 
@@ -50,8 +53,11 @@ const SLOW_TIMEOUT_MS = 120_000;
  */
 export function importErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    const body = error.body as { message?: unknown } | undefined;
+    const body = error.body as { message?: unknown; error?: unknown } | undefined;
     if (body && typeof body.message === 'string' && body.message.trim()) return body.message;
+    // The app's general words for a server error hide what went wrong. The import routes say it in a
+    // sentence, so that is shown (web review U14).
+    if (error.status >= 500 && typeof body?.error === 'string' && /\s.*[.!?]$/.test(body.error.trim())) return body.error.trim();
     return error.message || fallback;
   }
   return error instanceof Error && error.message ? error.message : fallback;
@@ -83,7 +89,24 @@ export function createImportApi(token: string | null | (() => string | null)) {
     patchSettings: (id: string, settings: Record<string, unknown>) =>
       call<{ session?: unknown }>(`${BASE}/${enc(id)}`, json('PATCH', { session_settings: settings })),
 
-    uploadFile: (id: string, file: { uri: string; name: string; mimeType: string }) => {
+    /**
+     * The file goes straight to storage and the server then reads it (web QA CLI-F14), because the
+     * host refuses a request over about 4.5 MB. When storage will not take it, a small file still
+     * fits through the server.
+     */
+    uploadFile: async (id: string, file: { uri: string; name: string; mimeType: string; size?: number | null }) => {
+      const size = await pickedFileSize(file.uri, file.size);
+      const signed = await call<{ signed_url: string; path: string; content_type?: string }>(
+        `${BASE}/${enc(id)}/files/upload-url`,
+        json('POST', { file_name: file.name, file_size_bytes: size }),
+      );
+      if (await putToStorage(signed.signed_url, file.uri, signed.content_type || file.mimeType)) {
+        return call<UploadResult>(`${BASE}/${enc(id)}/files/register`, {
+          ...json('POST', { path: signed.path, file_name: file.name, file_type: 'unknown' }),
+          timeoutMs: SLOW_TIMEOUT_MS,
+        });
+      }
+      if (size > SMALL_UPLOAD_BYTES) throw new Error('The upload did not finish. Check your connection, then try again.');
       const fd = new FormData();
       fd.append('file', formDataFile(file.uri, file.name, file.mimeType));
       fd.append('file_type', 'unknown');
@@ -120,8 +143,6 @@ export function createImportApi(token: string | null | (() => string | null)) {
       call<{ ok: boolean }>(`${BASE}/${enc(id)}/references/${enc(referenceId)}`, json('PATCH', body)),
     bulkReferences: (id: string, operations: Record<string, unknown>[]) =>
       call<BulkCreateResult>(`${BASE}/${enc(id)}/references/bulk`, { ...json('POST', { operations }), timeoutMs: SLOW_TIMEOUT_MS }),
-    confirmTableUnassigned: (id: string) =>
-      call<{ ok: boolean }>(`${BASE}/${enc(id)}/confirm-table-unassigned`, { method: 'POST' }),
 
     startValidation: (id: string, settings?: Record<string, unknown>) =>
       call<{ jobId?: string; message?: string }>(`${BASE}/${enc(id)}/validate`, {

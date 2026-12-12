@@ -149,7 +149,7 @@ describe('Data import hub', () => {
     expect(screen.getByText(/1 client was kept.*Ann Lee/)).toBeTruthy();
   });
 
-  it('asks before deleting, and says it keeps what was imported', async () => {
+  it('asks before deleting an import that added nothing', async () => {
     mockSessions.data = { sessions: [session({ status: 'mapping', imported_clients: 0, imported_bookings: 0, undo_available_until: null })] };
     mockDelete.mockResolvedValue({ ok: true });
     await render(<ImportHubScreen />);
@@ -157,9 +157,16 @@ describe('Data import hub', () => {
     await press('Continue');
     expect(mockPush).toHaveBeenCalledWith('/import/sess-1/upload');
     await press('Delete');
-    expect(screen.getByText(/does not remove clients or bookings it already added/)).toBeTruthy();
+    expect(screen.getByText(/Nothing in your business changes/)).toBeTruthy();
     await press('Remove');
     expect(mockDelete).toHaveBeenCalledWith('sess-1');
+  });
+
+  it('names its files, and offers no Delete for an import that added something', async () => {
+    mockSessions.data = { sessions: [session({ filenames: ['clients.csv', 'visits.csv', 'staff.csv'], delete_allowed: false })] };
+    await render(<ImportHubScreen />);
+    expect(screen.getByText('clients.csv, visits.csv and 1 more')).toBeTruthy();
+    expect(screen.queryByText('Delete')).toBeNull();
   });
 
   it('offers Resume for a running import and flags an unfinished Undo', async () => {

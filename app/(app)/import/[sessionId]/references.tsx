@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { BulkCreateSheet, type BulkResult } from '@/components/import/BulkCreateSheet';
-import { ImportBanner, OptionPickerSheet, SelectField, TickRow, importStyles } from '@/components/import/ImportParts';
+import { ImportBanner, OptionPickerSheet, SelectField, importStyles } from '@/components/import/ImportParts';
 import { ImportStepFrame } from '@/components/import/ImportStepFrame';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -54,6 +54,11 @@ export default function ReferencesStepScreen() {
   );
 }
 
+/** "1 appointment", "3 appointments". */
+function countWords(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
+}
+
 function ReferencesStep({ sessionId }: { sessionId: string }) {
   const router = useRouter();
   const api = useImportApi();
@@ -71,8 +76,6 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
   const [catalogRetrying, setCatalogRetrying] = useState(false);
   const [defaults, setDefaults] = useState<Record<string, ReferenceDefault>>({});
   const [chosenTab, setTab] = useState('service');
-  const [ack, setAck] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   const [busyRef, setBusyRef] = useState<string | null>(null);
   const [acceptingAll, setAcceptingAll] = useState(false);
   const [selectByRef, setSelectByRef] = useState<Record<string, string>>({});
@@ -167,7 +170,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
   const tab = tabs.length && !tabs.includes(chosenTab) ? tabs[0]! : chosenTab;
   const listed = useMemo(() => referencesForTab(openRefs, tab, tabs.length), [openRefs, tab, tabs.length]);
   const unmatched = openRefs.filter((r) => !r.is_resolved);
-  const showMapping = !extract?.requiresTableConfirmation && Boolean(catalog) && unmatched.length > 0;
+  const showMapping = Boolean(catalog) && unmatched.length > 0;
   const suggestions = unmatched.filter((r) => r.ai_suggested_entity_id);
   const unmatchedServices = unmatched.filter((r) => r.reference_type === 'service').length;
   const unmatchedStaff = unmatched.filter((r) => r.reference_type === 'staff').length;
@@ -266,19 +269,6 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
     setBusyRef(null);
   }
 
-  async function confirmTable() {
-    setConfirming(true);
-    setError(null);
-    try {
-      await api.confirmTableUnassigned(sessionId);
-      setExtract((prev) => (prev ? { ...prev, referencesResolved: true, requiresTableConfirmation: false } : prev));
-      setResolvedFlag(true);
-    } catch (e) {
-      setError(importErrorMessage(e, 'That could not be saved. Please try again.'));
-    }
-    setConfirming(false);
-  }
-
   function openBulk(type: 'service' | 'staff') {
     setBulkRows(bulkRowsFor(refs, type, defaults));
     setBulkResult(null);
@@ -337,48 +327,29 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
       {!loading && extract ? (
         <Card padded>
           <View style={importStyles.stack}>
-            <Text variant="bodySmall">{`Future booking rows: ${(extract.futureRowCount ?? 0).toLocaleString()}`}</Text>
             {(extract.insertedBookingRowCount ?? 0) > 0 ? (
-              <Text variant="caption" tone="secondary">{`${extract.insertedBookingRowCount} rows are ready for the import.`}</Text>
+              <Text variant="bodySmall">
+                {`Your files hold ${countWords(extract.insertedBookingRowCount ?? 0, 'appointment')}, ${(extract.futureRowCount ?? 0).toLocaleString('en-GB')} of them still to come.`}
+              </Text>
             ) : null}
             {(extract.staffReferenceCount ?? 0) > 0 ? (
               <Text variant="caption" tone="secondary">
-                {`We found ${extract.staffReferenceCount} staff ${extract.staffReferenceCount === 1 ? 'member' : 'members'} in your staff list. Match or add them under Staff below.`}
+                {`We found ${countWords(extract.staffReferenceCount ?? 0, 'person', 'people')} in your staff list. Match or add them under Staff below.`}
               </Text>
             ) : null}
             {extract.mode === 'no_future_rows' ? (
               <Text variant="caption" tone="secondary">
-                No future-dated rows, so there is nothing to set up here.
+                There are no appointments still to come, so there is nothing to set up here.
               </Text>
             ) : null}
             {extract.mode === 'no_booking_date_mapping' ? (
               <Text variant="caption" tone="secondary">
-                No column is mapped to Booking date, so matching was skipped. Map one on the Map step if you need it.
+                No column is matched to the booking date, so we could not read your services and staff. Choose one on the
+                Map step.
               </Text>
             ) : null}
 
-            {extract.requiresTableConfirmation ? (
-              <View style={importStyles.stack}>
-                <Text variant="label">Table reservations</Text>
-                <Text variant="bodySmall" tone="secondary">
-                  Imported reservations use your default dining area. Table names in the file are not matched to your
-                  floor plan; you can note them by hand after the import.
-                </Text>
-                <TickRow
-                  label="I understand that table assignments from the file are not applied automatically."
-                  checked={ack}
-                  onChange={setAck}
-                />
-                <Button
-                  label={confirming ? 'Saving…' : 'Confirm and continue'}
-                  loading={confirming}
-                  disabled={!ack || confirming || resolved}
-                  onPress={() => void confirmTable()}
-                />
-              </View>
-            ) : null}
-
-            {!extract.requiresTableConfirmation && !catalog && catalogError && unmatched.length > 0 ? (
+            {!catalog && catalogError && unmatched.length > 0 ? (
               <ImportBanner
                 tone="warning"
                 title="We could not load your services and staff"
@@ -540,7 +511,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
               </View>
             ) : null}
 
-            {catalog && !extract.requiresTableConfirmation && decided.length > 0 ? (
+            {catalog && decided.length > 0 ? (
               <View style={importStyles.stack} testID="import-kept-matches">
                 <View style={importStyles.tight}>
                   <Text variant="label" accessibilityRole="header">
@@ -579,7 +550,7 @@ function ReferencesStep({ sessionId }: { sessionId: string }) {
               </View>
             ) : null}
 
-            {resolved && reopened.size === 0 && !extract.requiresTableConfirmation ? (
+            {resolved && reopened.size === 0 ? (
               <ImportBanner tone="success" title="Everything is matched up">
                 Your services and staff are all set for this import. Continue when you are ready.
               </ImportBanner>

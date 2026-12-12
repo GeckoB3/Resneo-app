@@ -102,8 +102,6 @@ function ImportHub() {
     setPending(null);
   }
 
-
-
   const list = sessions.data?.sessions ?? [];
 
   return (
@@ -174,7 +172,6 @@ function ImportHub() {
             session={s}
             clientWord={clientWord}
             clientLabel={terminology.client}
-            sharing={false}
             deleting={remove.isPending && pending?.session.id === s.id}
             onContinue={() => router.push(importStepRoute(s.id, continueStep(s)))}
             onResume={() => router.push(importStepRoute(s.id, 'importing'))}
@@ -191,7 +188,7 @@ function ImportHub() {
         message={
           pending?.kind === 'undo'
             ? `This takes out what the import added and puts back any ${clientWord}s it updated. A ${clientWord} who has bookings, forms or files that did not come from this import is kept, and you will be told who.`
-            : `Its uploaded files are deleted. This does not remove ${clientWord}s or bookings it already added to your business. Use Undo on a finished import if you need to take those out.`
+            : 'Its uploaded files are deleted too. Nothing in your business changes.'
         }
         confirmLabel={pending?.kind === 'undo' ? 'Undo import' : 'Remove'}
         destructive
@@ -209,7 +206,6 @@ function SessionCard({
   session: s,
   clientWord,
   clientLabel,
-  sharing,
   deleting,
   onContinue,
   onResume,
@@ -220,7 +216,6 @@ function SessionCard({
   session: ImportSessionRow;
   clientWord: string;
   clientLabel: string;
-  sharing: boolean;
   deleting: boolean;
   onContinue: () => void;
   onResume: () => void;
@@ -230,6 +225,7 @@ function SessionCard({
 }) {
   const { colors } = useTheme();
   const complete = isComplete(s);
+  const files = s.filenames ?? [];
   const showCounts = complete && !s.undone_at && !s.undo_incomplete;
   const undoOpen = canUndo(s);
   const undoWindowOpen = undoOpen && (s.undo_kind ?? 'window') === 'window' && Boolean(s.undo_available_until);
@@ -237,6 +233,11 @@ function SessionCard({
     <Card padded testID={`import-session-${s.id}`}>
       <View style={importStyles.tight}>
         <Text variant="bodyMedium">{formatImportDateTime(s.created_at)}</Text>
+        {files.length > 0 ? (
+          <Text variant="bodySmall" tone="secondary" numberOfLines={2}>
+            {`${files.slice(0, 2).join(', ')}${files.length > 2 ? ` and ${files.length - 2} more` : ''}`}
+          </Text>
+        ) : null}
         <View style={importStyles.row}>
           <Badge label={statusLabel(s)} tone={statusTone(s)} />
           {showCounts ? (
@@ -264,9 +265,11 @@ function SessionCard({
       <View style={[importStyles.row, styles.actions]}>
         {canContinue(s) ? <Button label="Continue" size="sm" variant="secondary" onPress={onContinue} /> : null}
         {canResume(s) ? <Button label="Resume import" size="sm" onPress={onResume} /> : null}
-        {complete ? <Button label="Report" size="sm" variant="secondary" loading={sharing} onPress={onReport} /> : null}
+        {complete || (s.status === 'failed' && s.undo_available_until) ? (
+          <Button label="Report" size="sm" variant="secondary" onPress={onReport} />
+        ) : null}
         {undoOpen ? <Button label={undoLabel(s)} size="sm" variant="secondary" onPress={onUndo} /> : null}
-        <Button label="Delete" size="sm" variant="ghost" loading={deleting} onPress={onDelete} />
+        {s.delete_allowed !== false ? <Button label="Delete" size="sm" variant="ghost" loading={deleting} onPress={onDelete} /> : null}
       </View>
     </Card>
   );

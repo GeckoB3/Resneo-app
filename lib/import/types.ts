@@ -182,7 +182,6 @@ export interface ExtractResult {
   extractedReferenceCount?: number;
   insertedBookingRowCount?: number;
   staffReferenceCount?: number;
-  requiresTableConfirmation?: boolean;
   bookingModel?: string;
   mode?: string;
 }

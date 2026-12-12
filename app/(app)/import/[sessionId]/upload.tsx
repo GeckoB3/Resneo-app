@@ -20,10 +20,10 @@ import type { EarlierUpload, ImportFile, KindDetection, ReshapePreview, ReshapeR
 import {
   canContinueUpload,
   FILE_TYPE_OPTIONS,
-  IMPORT_MAX_FILE_BYTES,
   IMPORT_PICKER_TYPES,
   importFileAllowed,
   importFileMimeType,
+  importFileTooLargeMessage,
   KIND_LABELS,
   sampleCsv,
 } from '@/lib/import/upload';
@@ -176,10 +176,14 @@ function UploadStep({ sessionId }: { sessionId: string }) {
         if (!importFileAllowed(name)) {
           throw new Error(`"${name}" is not a CSV or Excel file. Choose a .csv, .xlsx, .xls, .tsv or .txt file.`);
         }
-        if ((asset.size ?? 0) > IMPORT_MAX_FILE_BYTES) {
-          throw new Error(`"${name}" is larger than 20 MB. Split the export and upload the parts separately.`);
-        }
-        const res = await api.uploadFile(sessionId, { uri: asset.uri, name, mimeType: importFileMimeType(name, asset.mimeType) });
+        const tooLarge = importFileTooLargeMessage(name, asset.size);
+        if (tooLarge) throw new Error(tooLarge);
+        const res = await api.uploadFile(sessionId, {
+          uri: asset.uri,
+          name,
+          mimeType: importFileMimeType(name, asset.mimeType),
+          size: asset.size,
+        });
         if (Array.isArray(res.warnings)) collected.push(...res.warnings);
         if (Array.isArray(res.kind_detections)) {
           const found = res.kind_detections;
@@ -200,6 +204,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
 
   async function setType(fileId: string, fileType: string) {
     setFiles((prev) => prev.map((f) => (f.id === fileId ? { ...f, file_type: fileType } : f)));
+    setError(null);
     try {
       await api.setFileType(sessionId, fileId, fileType);
     } catch (e) {
@@ -267,7 +272,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
         fullWidth
       />
       <Text variant="caption" tone="muted">
-        You can choose several files. Each sheet in a workbook is read separately. Up to 20 MB a file.
+        You can choose several files. Each sheet in a workbook is read on its own. Up to 20 MB a file, or 5 MB for Excel.
       </Text>
 
       {error ? <ImportBanner tone="danger">{error}</ImportBanner> : null}
@@ -285,8 +290,8 @@ function UploadStep({ sessionId }: { sessionId: string }) {
         <View style={importStyles.stack}>
           {files.some((f) => f.file_type === 'staff') ? (
             <ImportBanner tone="info">
-              Staff lists: each staff member is matched to your calendars on the Services and staff step, where you can
-              also add them as new bookable staff.
+              Staff lists: each person is matched to your calendars on the Services and staff step, where you can also add
+              them.
             </ImportBanner>
           ) : null}
           {files.map((f) => (
@@ -317,7 +322,7 @@ function UploadStep({ sessionId }: { sessionId: string }) {
           <View style={importStyles.stack}>
             <Text variant="label">Supported files</Text>
             <Text variant="bodySmall" tone="secondary">
-              Excel workbooks (.xlsx, .xls) and CSV exports from your old booking system all work,
+              Spreadsheets from your old booking system all work (Excel or CSV),
               including files with title rows, several sheets or unusual characters. On the next step your columns are
               matched to ResNeo fields automatically and you check the result, so we do not need to recognise your old
               system.
@@ -343,15 +348,17 @@ function UploadStep({ sessionId }: { sessionId: string }) {
       {!continueOpen && files.length > 0 ? (
         <Text variant="caption" tone="secondary">
           {anyReshaping
-            ? 'Hang on, we are reorganising a report-style file into a table. Continue unlocks when it is done.'
-            : 'Confirm a label for each file: Client list, Booking history or Staff list. We fill in the ones we can work out.'}
+            ? "We're still turning a report into a table. You can continue when it's done."
+            : files.every((f) => f.file_type === 'ignore')
+              ? "Every file is marked Don't import. Choose what at least one of them is."
+              : 'Say what each file is: a client list, booking history or staff list.'}
         </Text>
       ) : null}
 
       <ConfirmSheet
         visible={removing !== null}
         title="Remove this file?"
-        message={removing ? `"${removing.filename}" is taken out of this import.` : undefined}
+        message={removing ? `"${removing.filename}" is taken out of this import. You can upload it again later.` : undefined}
         confirmLabel="Remove"
         loading={removeBusy}
         onConfirm={() => void confirmRemove()}
@@ -395,7 +402,7 @@ function FileCard({
         <View style={importStyles.tight}>
           <Text variant="bodyMedium">{f.filename}</Text>
           <Text variant="caption" tone="muted">
-            {`${f.row_count ?? 0} rows, ${f.column_count ?? 0} columns`}
+            {`${(f.row_count ?? 0).toLocaleString('en-GB')} rows, ${f.column_count ?? 0} columns`}
           </Text>
           {det?.applied && f.file_type === 'ignore' ? (
             <Text variant="caption" tone="secondary">
@@ -404,12 +411,12 @@ function FileCard({
           ) : null}
           {det?.applied && f.file_type !== 'ignore' && f.file_type === det.detected_kind ? (
             <Text variant="caption" tone="success">
-              {`We worked out this is a ${(KIND_LABELS[det.detected_kind] ?? det.detected_kind).toLowerCase()}. Change it below if that is wrong.`}
+              {`We think this is a ${(KIND_LABELS[det.detected_kind] ?? det.detected_kind).toLowerCase()}. Change it if that's wrong.`}
             </Text>
           ) : null}
           {det && !det.applied && det.detected_kind !== 'unknown' && f.file_type === 'unknown' ? (
             <Text variant="caption" color={colors.warning}>
-              {`Our best guess: ${KIND_LABELS[det.detected_kind] ?? det.detected_kind}. ${det.reason} Please confirm below.`}
+              {`Our best guess: ${KIND_LABELS[det.detected_kind] ?? det.detected_kind}. ${det.reason} Please say what it is.`}
             </Text>
           ) : null}
           {earlier ? (

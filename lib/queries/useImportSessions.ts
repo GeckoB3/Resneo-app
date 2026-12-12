@@ -36,6 +36,10 @@ export interface ImportSessionRow {
   undo_kind?: string;
   /** Upcoming appointments of this finished import with reminders off (web review B8). */
   reminders_off?: number;
+  /** The files it was made from (web review U24). */
+  filenames?: string[];
+  /** Whether Delete will be accepted: an import that added anything stays until it is undone. */
+  delete_allowed?: boolean;
 }
 
 export interface ImportSessionsResponse {

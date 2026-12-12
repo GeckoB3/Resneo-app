@@ -4,8 +4,19 @@
  * the label words, and the two example files the web offers to download.
  */
 
-/** The server's limit per file (20 MB). */
-export const IMPORT_MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** The server's limits per file: 20 MB, and 5 MB for an Excel workbook (web `upload-size.ts`). */
+const MAX_FILE_MB = 20;
+const MAX_EXCEL_MB = 5;
+
+/** Why a file of this name and size will not be taken, or null. */
+export function importFileTooLargeMessage(name: string, size: number | null | undefined): string | null {
+  const excel = /\.(xlsx|xls)$/i.test(name.trim());
+  const limit = excel ? MAX_EXCEL_MB : MAX_FILE_MB;
+  if ((size ?? 0) <= limit * 1024 * 1024) return null;
+  return excel
+    ? `"${name}" is too large. The limit for Excel files is ${MAX_EXCEL_MB} MB. Save it as a CSV file (up to ${MAX_FILE_MB} MB) or split it, then upload it again.`
+    : `"${name}" is too large. The limit is ${MAX_FILE_MB} MB, so split the export and upload the parts separately.`;
+}
 
 const EXTENSION_TYPES: Record<string, string> = {
   '.csv': 'text/csv',

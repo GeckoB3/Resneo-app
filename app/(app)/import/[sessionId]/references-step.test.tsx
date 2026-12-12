@@ -39,7 +39,6 @@ const mockApi = {
   referenceDefaults: jest.fn(),
   resolveReference: jest.fn(),
   bulkReferences: jest.fn(),
-  confirmTableUnassigned: jest.fn(),
 };
 jest.mock('@/lib/import/api', () => {
   const actual = jest.requireActual('@/lib/import/api');
@@ -95,7 +94,7 @@ describe('Services and staff step', () => {
     await render(<ReferencesStepScreen />);
     expect(mockApi.extractReferences).toHaveBeenCalledTimes(1);
     expect(mockApi.aiMapReferences).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Future booking rows: 12')).toBeTruthy();
+    expect(screen.getByText('Your files hold 12 appointments, 12 of them still to come.')).toBeTruthy();
     expect(screen.getByText(/Suggested match: Cut \(high\)/)).toBeTruthy();
     await press(screen.getByText('Continue'));
     expect(mockPush).not.toHaveBeenCalled();

@@ -13,6 +13,11 @@ jest.mock('@/lib/queries/useAccessToken', () => ({
   useAccessToken: () => mockToken,
   currentAccessToken: () => mockToken,
 }));
+const mockPut = jest.fn();
+jest.mock('@/lib/import/put-to-storage', () => ({
+  putToStorage: (...args: unknown[]) => mockPut(...args),
+  pickedFileSize: async (_uri: string, stated?: number) => stated ?? 0,
+}));
 jest.mock('@/lib/api/form-data-file', () => ({
   formDataFile: (uri: string, name: string, type: string) => ({ uri, name, type, marker: 'part' }),
 }));
@@ -32,6 +37,7 @@ import { currentAccessToken } from '@/lib/queries/useAccessToken';
 beforeEach(() => {
   mockApiFetch.mockReset().mockResolvedValue({ ok: true });
   mockRefresh.mockReset();
+  mockPut.mockReset();
   mockToken = 'token-A';
 });
 
@@ -77,7 +83,26 @@ describe('import API', () => {
     expect(lastCall().opts.timeoutMs).toBe(300_000);
   });
 
-  it('uploads one file as multipart with the type left for the server to detect', async () => {
+  it('sends a file straight to storage, then asks the server to read it', async () => {
+    mockApiFetch.mockResolvedValueOnce({ signed_url: 'https://store.example/put', path: 'v/s1/a.csv', content_type: 'text/csv' });
+    mockPut.mockResolvedValueOnce(true);
+    await createImportApi('t').uploadFile('s1', { uri: 'file:///c.csv', name: 'c.csv', mimeType: 'text/plain', size: 120 });
+    expect(mockPut).toHaveBeenCalledWith('https://store.example/put', 'file:///c.csv', 'text/csv');
+    expect(lastCall()).toEqual({
+      path: '/api/import/sessions/s1/files/register',
+      opts: expect.objectContaining({ method: 'POST', body: JSON.stringify({ path: 'v/s1/a.csv', file_name: 'c.csv', file_type: 'unknown' }) }),
+    });
+  });
+
+  it('refuses to push a large file through the server when storage will not take it', async () => {
+    mockApiFetch.mockResolvedValueOnce({ signed_url: 'https://store.example/put', path: 'v/s1/a.csv' });
+    mockPut.mockResolvedValueOnce(false);
+    await expect(
+      createImportApi('t').uploadFile('s1', { uri: 'file:///c.csv', name: 'c.csv', mimeType: 'text/csv', size: 9_000_000 }),
+    ).rejects.toThrow('The upload did not finish');
+  });
+
+  it('sends a small file through the server as multipart when storage will not take it', async () => {
     class RecordingFormData {
       parts: [string, unknown][] = [];
       append(key: string, value: unknown) {
@@ -86,9 +111,10 @@ describe('import API', () => {
     }
     const original = globalThis.FormData;
     globalThis.FormData = RecordingFormData as unknown as typeof FormData;
+    mockApiFetch.mockResolvedValueOnce({ signed_url: 'https://store.example/put', path: 'v/s1/a.csv' });
+    mockPut.mockResolvedValueOnce(false);
     try {
-      const api = createImportApi('t');
-      await api.uploadFile('s1', { uri: 'file:///c.csv', name: 'c.csv', mimeType: 'text/csv' });
+      await createImportApi('t').uploadFile('s1', { uri: 'file:///c.csv', name: 'c.csv', mimeType: 'text/csv', size: 120 });
       const { path, opts } = lastCall();
       expect(path).toBe('/api/import/sessions/s1/files');
       expect(opts.method).toBe('POST');
@@ -131,6 +157,8 @@ describe('import errors', () => {
     expect(importErrorMessage(withMessage, 'x')).toBe('This import is already running, so it cannot be checked again.');
     expect(importErrorCode(withMessage)).toBe('IMPORT_ALREADY_STARTED');
     expect(importErrorMessage(new ApiError('Not found', 404, { error: 'Not found' }), 'x')).toBe('Not found');
+    const server = new ApiError('Something went wrong on our side.', 500, { error: 'We could not remove this import. Please try again.' });
+    expect(importErrorMessage(server, 'x')).toBe('We could not remove this import. Please try again.');
     expect(importErrorMessage('nope', 'Fallback')).toBe('Fallback');
     expect(importErrorCode(new Error('x'))).toBeNull();
   });
