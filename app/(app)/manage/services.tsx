@@ -885,6 +885,9 @@ export default function ServicesScreen() {
         setDuration(request.duration);
         setProcessingFitDuration(Number(request.duration) || 60);
         setPrice(request.price);
+        // Going on the collective page reaches the other venues, which undoing an import does not
+        // take back: the owner's to tick here, not the import's to start with.
+        setAddToPage(false);
         return;
       }
       const service = services.find((s) => s.id === request.serviceId);

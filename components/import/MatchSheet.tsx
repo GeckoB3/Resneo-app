@@ -58,10 +58,12 @@ export function MatchSheet({
   const what = isService ? 'Service' : ref.reference_type === 'staff' ? 'Calendar' : 'Match to';
   const addonCount = allAddons(services).length;
   const tall = picking || (service?.options?.length ?? 0) + addons.length > 5;
+  // The sheet pads its own sides unless it fills the screen.
+  const inset = tall ? styles.inset : undefined;
 
   return (
     <Sheet visible onClose={saving ? () => undefined : onClose} fill={tall} maxHeight="88%" keyboardAvoidance="overlay">
-      <View style={styles.head}>
+      <View style={[styles.head, inset]}>
         <Text variant="heading">{`Match "${ref.raw_value}"`}</Text>
         {picking ? (
           <>
@@ -76,7 +78,7 @@ export function MatchSheet({
       </View>
 
       {picking ? (
-        <ScrollView style={styles.flex} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.flex} contentContainerStyle={[styles.body, inset]} keyboardShouldPersistTaps="handled">
           {shown.map((t) => (
             <Row
               key={t.id}
@@ -96,7 +98,7 @@ export function MatchSheet({
           ) : null}
         </ScrollView>
       ) : (
-        <ScrollView style={tall ? styles.flex : undefined} contentContainerStyle={styles.body}>
+        <ScrollView style={tall ? styles.flex : undefined} contentContainerStyle={[styles.body, inset]}>
           <View style={importStyles.between}>
             <View style={[styles.flex, importStyles.tight]}>
               <Text variant="caption" tone="secondary">
@@ -137,7 +139,7 @@ export function MatchSheet({
         </ScrollView>
       )}
 
-      <View style={[styles.foot, { borderTopColor: colors.border }]}>
+      <View style={[styles.foot, inset, { borderTopColor: colors.border }]}>
         {!picking ? <Button label="Match" fullWidth disabled={!picked || !choice} loading={saving} onPress={() => choice && onMatch(choice)} /> : null}
         <Button label="Cancel" variant="secondary" fullWidth disabled={saving} onPress={onClose} />
       </View>
@@ -175,9 +177,10 @@ function Row({ label, detail, selected, onPress }: { label: string; detail?: str
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  head: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.sm },
-  body: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
-  foot: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  inset: { paddingHorizontal: spacing.lg },
+  head: { paddingBottom: spacing.sm, gap: spacing.sm },
+  body: { paddingBottom: spacing.lg, gap: spacing.md },
+  foot: { paddingTop: spacing.md, gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth },
   row: {
     minHeight: 52,
     borderWidth: 1,

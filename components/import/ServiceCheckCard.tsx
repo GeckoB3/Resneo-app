@@ -174,7 +174,8 @@ function Flag({ flag }: { flag: CheckFlag }) {
           {MARK[flag.tone]}
         </Text>
       </View>
-      <Text variant="bodySmall" color={colour} style={styles.flex}>
+      {/* The mark carries the tone: orange words on white are hard to read. */}
+      <Text variant="bodySmall" color={flag.tone === 'action' ? colour : undefined} tone={flag.tone === 'info' ? 'secondary' : undefined} style={styles.flex}>
         {flag.text}
       </Text>
     </View>
