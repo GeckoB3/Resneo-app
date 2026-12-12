@@ -32,6 +32,7 @@ const CLIENT = 'lib/api/client.ts';
 /** Raw calls that never reach the API, with why. */
 const NOT_THE_API: Record<string, string> = {
   'components/reports/vouchers/VoucherImportSheet.tsx': 'reads the file the person picked (a local uri)',
+  'lib/import/put-to-storage.ts': 'uploads to the signed storage URL the API hands back, not to the API',
   'lib/retail/read-picked-file.ts': 'reads the file the person picked (a local uri)',
   'lib/queries/useGuestDocuments.ts': 'uploads to the signed storage URL the API hands back, not to the API',
   'lib/queries/useTreatmentRecords.ts': 'uploads treatment photos to the signed storage URL the API hands back, not to the API',

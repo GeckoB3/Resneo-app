@@ -24,10 +24,7 @@ import {
 } from '@/components/manage/FollowOnGroupEditorSheet';
 import { linkedFollowOnIds } from '@/components/manage/FollowOnLinksEditor';
 import { FollowOnsTab } from '@/components/manage/FollowOnsTab';
-import {
-  buildVariantsPayload,
-  makeVariantDraft,
-} from '@/components/manage/VariantsEditor';
+import { buildVariantsPayload } from '@/components/manage/VariantsEditor';
 import {
   ServicesSetupSheet,
   type ExistingServiceForSetup,
@@ -95,7 +92,8 @@ import {
   normalizeBookingStartForStorage,
 } from '@/lib/appointments/booking-interval';
 import { webOrigin } from '@/lib/web/web-origin';
-import { takeServiceFormRequest, type ServiceFormRequest } from '@/lib/import/service-handoff';
+import { useServiceFormForImport } from '@/lib/import/useServiceFormForImport';
+import { importFormValues, setupFormValues } from '@/lib/services/new-service-form';
 import { currencySymbol, parsePoundsToPence } from '@/lib/format';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { queryKeys } from '@/lib/queries/keys';
@@ -169,6 +167,7 @@ import {
   blankForm,
   formFromService,
   serviceSaveBody,
+  type ServiceFormValues,
 } from '@/lib/services/service-form';
 import { useServiceEditForm } from '@/lib/services/useServiceEditForm';
 import { ServiceEditSheet } from '@/components/services/ServiceEditSheet';
@@ -356,15 +355,13 @@ export default function ServicesScreen() {
   // Sheet form state (shared between edit + create): lib/services/useServiceEditForm.
   const form = useServiceEditForm();
   const {
-    name, setName, description, setDescription, recordTemplate, duration, setDuration, buffer,
-    setBuffer, price, setPrice, deposit, setDeposit, paymentReq, setPaymentReq, holdFeeMode,
-    holdFeePercent, colour, setColour, categoryId, setCategoryId, advanceDays, noticeHours,
-    cancelHours, sameDay, bookingInterval, bookingMinuteMarks, bookingStartTimes,
-    initialBookingStartKey, practitionerIds, setPractitionerIds, isActive, staffOnly, staffMay,
-    setStaffMay, locationType, meetingUrl, meetingInfo, setUrlError, processingDrafts,
-    initialProcessingKey, setProcessingFitDuration, initialDurationMinutes, customAvailEnabled,
-    customSchedule, initialCustomKey, variantDrafts, setVariantDrafts, setExpandedVariantKey,
-    addonLinks, setAddonLinks, followOnIds, setFollowOnIds, applyForm, handleDurationChange,
+    name, description, recordTemplate, duration, buffer, price, deposit, paymentReq, holdFeeMode,
+    holdFeePercent, colour, categoryId, advanceDays, noticeHours, cancelHours, sameDay, bookingInterval,
+    bookingMinuteMarks, bookingStartTimes, initialBookingStartKey, practitionerIds, setPractitionerIds,
+    isActive, staffOnly, staffMay, setStaffMay, locationType, meetingUrl, meetingInfo, setUrlError,
+    processingDrafts, initialProcessingKey, initialDurationMinutes, customAvailEnabled, customSchedule,
+    initialCustomKey, variantDrafts, setExpandedVariantKey, addonLinks, setAddonLinks, followOnIds,
+    setFollowOnIds, applyForm, handleDurationChange,
   } = form;
 
   // Stripe-connected state for the deposit/full-payment warning (web parity).
@@ -810,10 +807,10 @@ export default function ServicesScreen() {
     setEditTarget({ id: service.id, practitionerIds: linked, updatedAt: service.updated_at ?? null });
   }, [linkedCalendarIds, applyForm]);
 
-  const openCreate = () => {
+  const openCreate = (over: Partial<ServiceFormValues> = {}) => {
     // Every calendar the user can offer this on: the full roster for an admin, only the staff
     // member's managed calendars otherwise (web parity).
-    applyForm(blankForm(calendarsForServiceForm.map((p) => p.id)));
+    applyForm({ ...blankForm(calendarsForServiceForm.map((p) => p.id)), ...over });
     setCollectiveCalendarsDiff(EMPTY_CALENDARS_DIFF);
     setValuesStep(null);
     setError(null);
@@ -837,75 +834,28 @@ export default function ServicesScreen() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.services.all() });
     // The setup's sheet leaves first; iOS drops a sheet presented while another is closing.
     setTimeout(() => {
-      openCreate();
+      openCreate(setupFormValues(draftKey, form));
       setFormFromSetup(true);
-      setName(form.name);
-      setDescription(form.description);
-      setDuration(String(form.duration_minutes));
-      setProcessingFitDuration(form.duration_minutes);
-      setBuffer(String(form.buffer_minutes));
-      setPrice(form.price);
-      setDeposit(form.deposit);
-      setPaymentReq(form.payment_requirement);
-      setColour(form.colour);
-      setCategoryId(form.category_id);
-      setPractitionerIds([...form.practitioner_ids]);
-      setVariantDrafts(
-        form.variants.map((v, i) => ({
-          ...makeVariantDraft(`setup-${draftKey}-${i}`, {
-            duration: String(v.duration_minutes),
-            buffer: String(v.buffer_minutes),
-            price: v.price,
-            deposit: v.deposit,
-          }),
-          name: v.name,
-          description: v.description,
-        })),
-      );
     }, SHEET_HANDOFF_MS);
   }
 
-  /**
-   * Opened from Check your services in a data import (`?for=import`): the form for the service asked
-   * for, or a new one with the file's name, length and price. Closing it goes back to the import.
-   */
-  const importRequest = useRef<ServiceFormRequest | null>(null);
-  const importTaken = useRef(false);
-  useEffect(() => {
-    if (importTaken.current || params.for !== 'import' || !query.isSuccess) return;
-    importTaken.current = true;
-    const request = takeServiceFormRequest();
-    if (!request) return;
-    importRequest.current = request;
-    // Out of the effect, as the deep link above.
-    requestAnimationFrame(() => {
-      if (request.kind === 'create') {
-        openCreate();
-        setName(request.name);
-        setDuration(request.duration);
-        setProcessingFitDuration(Number(request.duration) || 60);
-        setPrice(request.price);
-        // Going on the collective page reaches the other venues, which undoing an import does not
-        // take back: the owner's to tick here, not the import's to start with.
-        setAddToPage(false);
-        return;
-      }
-      const service = services.find((s) => s.id === request.serviceId);
-      if (!service) returnToImport();
-      // A member's copy of the host's service: only which calendars offer it can change here.
-      else if (isManagedByHost(service)) setViewingService(service);
-      else openEdit(service);
-    });
-    // Once, when the services have loaded.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.for, query.isSuccess]);
-
-  /** Back to the import once this screen's sheet has left, when the import opened it. */
-  function returnToImport() {
-    if (!importRequest.current) return;
-    importRequest.current = null;
-    setTimeout(() => router.back(), SHEET_HANDOFF_MS);
-  }
+  /** Opened from Check your services in a data import: the form it asked for, then back to it. */
+  const forImport = useServiceFormForImport(params.for === 'import', query.isSuccess, (request) => {
+    if (request.kind === 'create') {
+      openCreate(importFormValues(request));
+      // Undoing an import does not reach the other venues, so the collective page is not ticked for it.
+      setAddToPage(false);
+      return true;
+    }
+    const service = services.find((s) => s.id === request.serviceId);
+    // A member's copy of the host's service: only which calendars offer it can change here.
+    if (service) (isManagedByHost(service) ? setViewingService : openEdit)(service);
+    return service !== undefined;
+  });
+  const closeMemberService = () => {
+    setViewingService(null);
+    forImport.close();
+  };
 
   /** The form opened by More settings has closed: hand the result back and bring the setup back. */
   function returnToSetup(serviceId: string | null) {
@@ -920,7 +870,7 @@ export default function ServicesScreen() {
 
   const closeSheet = () => {
     if (moreSettingsKey.current) returnToSetup(null);
-    returnToImport();
+    forImport.close();
     setEditTarget(null);
     setCreating(false);
     setValuesStep(null);
@@ -1290,7 +1240,7 @@ export default function ServicesScreen() {
         // reported, and it stays parked, never lost. Other venues' calendars go with the offer: the
         // server gives them the service once each venue's copy exists (CQ-05).
         const createdId = created?.id ?? created?.service?.id ?? null;
-        if (createdId && importRequest.current?.kind === 'create') importRequest.current.onCreated(createdId);
+        if (createdId) forImport.created(createdId);
         if (addingToPage && createdId && serviceCollective) {
           const memberIds = new Set(collectiveMemberVenues.map((v) => v.venue_id));
           setPageNote(null);
@@ -1896,7 +1846,7 @@ export default function ServicesScreen() {
               <ServicesCreateActions
                 canCreate={canCreate}
                 canUseAiSetup={canUseAiSetup}
-                onCreate={openCreate}
+                onCreate={() => openCreate()}
                 onAiSetup={() => setAiSetupOpen(true)}
               />
               {canAddFromVenue ? (
@@ -2072,7 +2022,7 @@ export default function ServicesScreen() {
                     actionLabel="Set up my services with AI"
                     onAction={() => setAiSetupOpen(true)}
                   />
-                  <Button label="Add a service myself" variant="secondary" onPress={openCreate} />
+                  <Button label="Add a service myself" variant="secondary" onPress={() => openCreate()} />
                 </View>
               ) : (
                 <EmptyState
@@ -2374,14 +2324,8 @@ export default function ServicesScreen() {
           complianceEnabled={complianceEnabled}
           canEditValues={isAdmin}
           links={practitionerServices.filter((l) => l.service_id === viewingService.id)}
-          onClose={() => {
-            setViewingService(null);
-            returnToImport();
-          }}
-          onSaved={() => {
-            setViewingService(null);
-            returnToImport();
-          }}
+          onClose={closeMemberService}
+          onSaved={closeMemberService}
         />
       ) : null}
 
