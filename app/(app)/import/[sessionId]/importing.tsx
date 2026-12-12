@@ -306,16 +306,17 @@ function ImportingStep({ sessionId }: { sessionId: string }) {
                   Your import is finished
                 </Text>
                 <Text variant="bodySmall">
-                  {`${capitalize(clientLabel)}s brought in: ${progress.imported_clients ?? 0}${
-                    progress.updated_existing ? ` (${progress.updated_existing} existing updated)` : ''
+                  {`${capitalize(clientLabel)}s brought in: ${(progress.imported_clients ?? 0).toLocaleString('en-GB')}${
+                    progress.updated_existing ? ` (${progress.updated_existing.toLocaleString('en-GB')} already in ResNeo, now updated)` : ''
                   }`}
                 </Text>
-                <Text variant="bodySmall">{`Bookings: ${progress.imported_bookings ?? 0}. Skipped rows: ${progress.skipped_rows ?? 0}`}</Text>
+                <Text variant="bodySmall">{`Appointments brought in: ${(progress.imported_bookings ?? 0).toLocaleString('en-GB')}`}</Text>
+                <Text variant="bodySmall">{`Rows left out: ${(progress.skipped_rows ?? 0).toLocaleString('en-GB')}`}</Text>
                 {(progress.repeated_rows_skipped ?? 0) > 0 ? (
                   <Text variant="caption" tone="secondary">
                     {progress.repeated_rows_skipped === 1
-                      ? '1 of the skipped rows was an exact repeat of an earlier row in your file, so that appointment was not brought in twice.'
-                      : `${progress.repeated_rows_skipped} of the skipped rows were exact repeats of earlier rows in your file, so those appointments were not brought in twice.`}
+                      ? '1 of the rows left out was an exact repeat of an earlier row in your file, so that appointment was not brought in twice.'
+                      : `${progress.repeated_rows_skipped} of the rows left out were exact repeats of earlier rows in your file, so those appointments were not brought in twice.`}
                   </Text>
                 ) : null}
                 {(progress.overlapping_appointments ?? 0) > 0 ? (

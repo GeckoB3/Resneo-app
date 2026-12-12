@@ -42,7 +42,7 @@ import { useVenueContext } from '@/providers/VenueProvider';
 export default function MapStepScreen() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   return (
-    <ImportStepFrame title="Map columns" sessionId={sessionId} step="map">
+    <ImportStepFrame title="Match your columns" sessionId={sessionId} step="map">
       <MapStep sessionId={String(sessionId)} />
     </ImportStepFrame>
   );
@@ -307,6 +307,8 @@ function MapStep({ sessionId }: { sessionId: string }) {
               onPress={() => replacing([activeFile.id], () => void rerunForFile(activeFile.id))}
             />
           </View>
+          {/* Matching saves its own answers: an edit made while it runs would be shown over. */}
+          <View pointerEvents={aiBusy ? 'none' : 'auto'} style={aiBusy ? { opacity: 0.6 } : undefined}>
           <ColumnMapper
             file={activeFile}
             mappings={mappings}
@@ -317,6 +319,7 @@ function MapStep({ sessionId }: { sessionId: string }) {
             onRemoveSplit={(source) => setMappings((prev) => withoutSplit(prev, activeFile.id, source))}
             onCreateCustomField={(source) => setMappings((prev) => withCustomField(prev, activeFile.id, source))}
           />
+          </View>
         </>
       ) : null}
 

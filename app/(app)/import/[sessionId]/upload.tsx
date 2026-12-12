@@ -262,8 +262,6 @@ function UploadStep({ sessionId }: { sessionId: string }) {
         </Text>
       </View>
 
-      {!loading && files.length === 0 ? <ExportGuide /> : null}
-
       <Button
         label={uploading ? 'Uploading…' : 'Choose files'}
         loading={uploading}
@@ -283,6 +281,8 @@ function UploadStep({ sessionId }: { sessionId: string }) {
           ))}
         </ImportBanner>
       ) : null}
+
+      {!loading && files.length === 0 ? <ExportGuide /> : null}
 
       {loading ? (
         <ListSkeleton />
@@ -411,7 +411,7 @@ function FileCard({
           ) : null}
           {det?.applied && f.file_type !== 'ignore' && f.file_type === det.detected_kind ? (
             <Text variant="caption" tone="success">
-              {`We think this is a ${(KIND_LABELS[det.detected_kind] ?? det.detected_kind).toLowerCase()}. Change it if that's wrong.`}
+              {`We think this is your ${(KIND_LABELS[det.detected_kind] ?? det.detected_kind).toLowerCase()}. Change it if that's wrong.`}
             </Text>
           ) : null}
           {det && !det.applied && det.detected_kind !== 'unknown' && f.file_type === 'unknown' ? (

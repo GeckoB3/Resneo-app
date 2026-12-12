@@ -105,7 +105,7 @@ describe('Upload step', () => {
       size: 100,
     });
     expect(screen.getByText('• a.csv: 2 blank rows skipped')).toBeTruthy();
-    expect(screen.getByText(/We think this is a client list/)).toBeTruthy();
+    expect(screen.getByText(/We think this is your client list/)).toBeTruthy();
     expect(screen.getByText(/Our best guess: Booking history\. It has dates and times\./)).toBeTruthy();
     // b.xlsx has no label yet, so Continue waits.
     expect(screen.getByText(/Say what each file is/)).toBeTruthy();

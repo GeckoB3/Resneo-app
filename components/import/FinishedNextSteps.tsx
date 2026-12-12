@@ -1,6 +1,6 @@
 import { type Href, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ImportBanner, importStyles } from '@/components/import/ImportParts';
 import { Button } from '@/components/ui/Button';
@@ -89,14 +89,13 @@ export function FinishedNextSteps({ sessionId, undoUntil }: { sessionId: string;
         </Text>
         {WHAT_NEXT_STEPS.map((step, i) =>
           step.link && step.appTarget ? (
-            <Button
+            <Pressable
               key={step.rest}
-              label={`${i + 1}. ${step.link}`}
-              variant="ghost"
-              size="sm"
+              accessibilityRole="link"
               onPress={() => router.push(APP_ROUTES[step.appTarget!])}
-              style={{ alignSelf: 'flex-start' }}
-            />
+              style={styles.link}>
+              <Text variant="bodySmall" tone="brand">{`${i + 1}. ${step.link}`}</Text>
+            </Pressable>
           ) : (
             <Text key={step.rest} variant="bodySmall">{`${i + 1}. ${step.link ?? ''}${step.rest}`}</Text>
           ),
@@ -111,3 +110,7 @@ export function FinishedNextSteps({ sessionId, undoUntil }: { sessionId: string;
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  link: { minHeight: 44, justifyContent: 'center' },
+});

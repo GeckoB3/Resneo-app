@@ -92,8 +92,9 @@ describe('Import step', () => {
     // Going live (web review B8, U9): reminders held back are offered, and What next follows.
     expect(await screen.findByText('Reminders are off for the 3 upcoming appointments')).toBeTruthy();
     expect(screen.getByText('What next')).toBeTruthy();
-    expect(screen.getByText('Clients brought in: 12 (3 existing updated)')).toBeTruthy();
-    expect(screen.getByText('Bookings: 38. Skipped rows: 2')).toBeTruthy();
+    expect(screen.getByText('Clients brought in: 12 (3 already in ResNeo, now updated)')).toBeTruthy();
+    expect(screen.getByText('Appointments brought in: 38')).toBeTruthy();
+    expect(screen.getByText('Rows left out: 2')).toBeTruthy();
     expect(screen.getByText(/1 of the skipped rows was an exact repeat/)).toBeTruthy();
     expect(screen.getByText('We spot-checked 10 rows and all match.')).toBeTruthy();
 

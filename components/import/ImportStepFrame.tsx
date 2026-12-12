@@ -1,5 +1,5 @@
 import { Stack, useRouter, type Href } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -86,6 +86,7 @@ export function ImportStepBar({ sessionId, step }: { sessionId: string; step: Im
     };
   }, [api, sessionId, step]);
   const states = importStepStates(step, locked);
+  const bar = useRef<ScrollView>(null);
   /** Saves what the step has not saved yet, then goes (leave-guard.ts). The step says so if it cannot. */
   const leave = (href: Href) => {
     void readyToLeaveImportStep().then((ready) => {
@@ -100,16 +101,20 @@ export function ImportStepBar({ sessionId, step }: { sessionId: string; step: Im
           {`Step ${index + 1} of ${IMPORT_STEPS.length}: ${current?.label ?? ''}`}
         </Text>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView ref={bar} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {IMPORT_STEPS.map((s, i) => (
-          <Chip
+          <View
             key={s.key}
+            // The step you are on is brought into view: the later ones start off the edge of a phone.
+            onLayout={s.key === step ? (e) => bar.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x - spacing.xl), animated: false }) : undefined}>
+          <Chip
             label={`${states[s.key] === 'done' ? '✓' : states[s.key] === 'locked' ? '🔒' : `${i + 1}.`} ${s.label}`}
             selected={s.key === step}
             onPress={() => {
               if (s.key !== step) leave(importStepRoute(sessionId, s.key));
             }}
           />
+          </View>
         ))}
       </ScrollView>
       {locked && step !== 'importing' ? (
