@@ -180,7 +180,7 @@ export function stepBar(openNames: number, check: StepProgress): { text: string;
   const checks =
     left.length === 0 ? '' : left.length === 1 ? `check ${left[0]!.name}` : `check the other ${left.length}`;
   const asks = questions === 0 ? '' : questions === 1 ? 'answer the question above' : 'answer the questions above';
-  const all = [asks, check.checked === 0 && left.length > 1 ? `check all ${left.length}` : checks].filter(Boolean).join(' and ');
+  const all = [asks, check.checked === 0 && left.length > 1 ? (left.length === 2 ? 'check both services' : `check all ${left.length}`) : checks].filter(Boolean).join(' and ');
   return { text, note: `${all.charAt(0).toUpperCase()}${all.slice(1)} to continue.` };
 }
 

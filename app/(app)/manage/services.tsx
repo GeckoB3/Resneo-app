@@ -840,7 +840,7 @@ export default function ServicesScreen() {
   }
 
   /** Opened from Check your services in a data import: the form it asked for, then back to it. */
-  const forImport = useServiceFormForImport(params.for === 'import', query.isSuccess, (request) => {
+  const forImport = useServiceFormForImport(params.for === 'import', query.isSuccess && practitionersQuery.isSuccess, (request) => {
     if (request.kind === 'create') {
       openCreate(importFormValues(request));
       // Undoing an import does not reach the other venues, so the collective page is not ticked for it.

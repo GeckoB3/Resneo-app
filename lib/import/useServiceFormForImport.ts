@@ -8,7 +8,8 @@ const SHEET_LEAVES_MS = 350;
 
 /**
  * The Services screen opened from Check your services in a data import (`?for=import`): opens the
- * form it asked for once the services have loaded, and goes back to the import when that closes.
+ * form it asked for once the services and calendars have loaded (a new service starts with every
+ * calendar ticked), and goes back to the import when that closes.
  * `open` answers false when the service has gone, and the import comes straight back.
  */
 export function useServiceFormForImport(asked: boolean, loaded: boolean, open: (request: ServiceFormRequest) => boolean) {

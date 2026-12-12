@@ -77,6 +77,7 @@ describe('what the step says', () => {
     expect(stepBar(4, check())).toEqual({ text: '4 names still to match', note: 'Match, add or skip each one to see your service checks.' });
     expect(stepBar(0, check())).toEqual({ text: '1 of 3 services checked', note: 'Check the other 2 to continue.' });
     expect(stepBar(0, check({ services: check().services.slice(0, 2) })).note).toBe('Check Colour to continue.');
+    expect(stepBar(0, check({ checked: 0, services: check().services.slice(1) })).note).toBe('Check both services to continue.');
     expect(stepBar(0, check({ addons: [{ needs_choice: true }], unnamed: [{ resolved: false }] })).note).toBe(
       'Answer the questions above and check the other 2 to continue.',
     );
