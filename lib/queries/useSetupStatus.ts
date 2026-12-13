@@ -47,6 +47,11 @@ export interface SetupStatus {
   import_bookings_customers?: boolean;
   /** The business name, for the share sheet. */
   venue_name?: string | null;
+  /**
+   * The live collective this business is a member (not the host) of, else null. Its own page rests
+   * and clients book on the shared page, which the host designs (web 13 Dec 2026; older web omits it).
+   */
+  collective_page?: { name: string; host_name: string } | null;
 }
 
 export function useSetupStatus(enabled = true) {

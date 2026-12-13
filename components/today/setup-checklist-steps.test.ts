@@ -340,3 +340,19 @@ describe('web parity, 2 Dec 2026 (FR-6b, FR-7)', () => {
     expect(isSuggestionSetupStepKey('stripe_connected')).toBe(false);
   });
 });
+
+describe('getSetupSteps for a member of a live collective (web parity, 13 Dec 2026)', () => {
+  it('asks the member to check how it appears on the shared page, under the same key', () => {
+    const steps = getSetupSteps(
+      status({ onboarding_completed: true, collective_page: { name: 'Juniper Hair Studio', host_name: 'Juniper Hair Studio' } }),
+    );
+    const row = steps.find((s) => s.key === 'customise_booking_page')!;
+    expect(row.label).toBe('Check how you appear on the shared page');
+    expect(row.description).toContain('Juniper Hair Studio page');
+  });
+
+  it('leaves the row as it is for everyone else', () => {
+    const row = getSetupSteps(status({ onboarding_completed: true })).find((s) => s.key === 'customise_booking_page')!;
+    expect(row.label).toBe('Customise your booking page');
+  });
+});

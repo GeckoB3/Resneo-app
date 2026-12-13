@@ -24,7 +24,7 @@ describe('bannerItemsFromFeed (web plan §4)', () => {
     expect(items[1]!.text).toBe('Plain Business wants to link with your business.');
     expect(items[4]!.text).toBe('A and B joined Two Salons. Two short steps make your shared booking page live.');
     expect(items[4]!.cta).toBe('Continue setup');
-    expect(items[5]!.text).toContain('The Host is setting up the services');
+    expect(items[5]!.text).toContain('The Host is setting up the shared booking page');
   });
 
   it('says "join" rather than "start" for a collective that is already running (web 2026-10-28)', () => {

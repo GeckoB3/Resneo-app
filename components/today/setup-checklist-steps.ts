@@ -304,6 +304,24 @@ export function shareLinkStep(status: SetupStatus): SetupStep | null {
 }
 
 /**
+ * A member of a live collective has its own page resting: clients book on the shared page, which the
+ * host designs. "Customise your booking page" asked it to style a page nobody sees, so the row asks it
+ * to check how it appears on the shared one instead (web parity, 13 Dec 2026). Same key, so a click
+ * already made still counts.
+ */
+export function forCollectiveMember(
+  step: SetupStep,
+  collective: { name: string; host_name: string } | null,
+): SetupStep {
+  if (!collective || step.key !== 'customise_booking_page') return step;
+  return {
+    ...step,
+    label: 'Check how you appear on the shared page',
+    description: `Clients book with you on the ${collective.name} page, which ${collective.host_name} designs. Check your details and the people shown for your business.`,
+  };
+}
+
+/**
  * Build the ordered step list for a venue, mirroring the web `getSteps`.
  * Order: profile → availability (model-aware) → [booking page for table/USE] →
  * secondary catalog steps (per enabled add-on model) → Stripe → first booking.
@@ -349,7 +367,7 @@ export function getSetupSteps(status: SetupStatus): SetupStep[] {
 
   // Post-onboarding "What's next" prompts, shown alongside the required steps.
   if (onboardingDone) {
-    steps.push(...POST_ONBOARDING_SETUP_STEPS);
+    steps.push(...POST_ONBOARDING_SETUP_STEPS.map((step) => forCollectiveMember(step, status.collective_page ?? null)));
   }
 
   return steps;

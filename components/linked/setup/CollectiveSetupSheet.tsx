@@ -605,7 +605,7 @@ export function CollectiveSetupSheet({
             </View>
           ))}
           <Text variant="caption" tone="muted">
-            {`${venueName} is the host of ${collectiveName}.`}
+            {venueName === collectiveName ? 'Your business hosts this collective.' : `${venueName} is the host of ${collectiveName}.`}
           </Text>
         </View>
       ) : null}

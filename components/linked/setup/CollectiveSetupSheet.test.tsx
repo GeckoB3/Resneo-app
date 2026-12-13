@@ -187,7 +187,7 @@ describe("CollectiveSetupSheet, every business's services", () => {
     expect(checked('Lashes')).toBe(true);
     expect(screen.getByLabelText('Lashes').props.accessibilityState?.disabled).toBe(true);
     // Same name as a ticked host service: it joins it.
-    expect(screen.getByText('Joins your Balayage')).toBeTruthy();
+    expect(screen.getByText('Joins your Balayage, so clients see your price, length and extras for it')).toBeTruthy();
     expect(screen.getByLabelText('Select all')).toBeTruthy();
     // Balayage (the host's) plus Gents cut on the page, and the member's balayage and Brows.
     expect(screen.getByText('4 services selected')).toBeTruthy();
