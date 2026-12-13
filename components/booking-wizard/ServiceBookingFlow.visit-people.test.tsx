@@ -103,6 +103,14 @@ jest.mock('@/lib/queries/useServicesManage', () => ({
 }));
 /** What the month view was asked: the person and the length of the block. */
 const monthAsks: { practitionerId: string | null; durationMinutes: number | null }[] = [];
+/** What each green day was checked against: the whole visit, a person per service (PB-7). */
+const dayChecks: { chain: { practitioner_id?: string }[] | null; enabled: boolean }[] = [];
+jest.mock('@/lib/queries/useVisitMonthDays', () => ({
+  useVisitMonthDays: (args: { dates: string[] | null; chain: { practitioner_id?: string }[] | null; enabled: boolean }) => {
+    dayChecks.push({ chain: args.chain, enabled: args.enabled });
+    return { data: args.dates, isLoading: false, isFetching: false, isError: false };
+  },
+}));
 jest.mock('@/lib/queries/useMonthAvailability', () => ({
   useMonthAvailability: (args: { practitionerId: string | null; durationMinutes: number | null; enabled: boolean }) => {
     if (args.enabled) monthAsks.push({ practitionerId: args.practitionerId, durationMinutes: args.durationMinutes });
@@ -268,6 +276,7 @@ beforeEach(() => {
   mockVenue.staffFirstEnabled = false;
   slotAsks.length = 0;
   monthAsks.length = 0;
+  dayChecks.length = 0;
   confirmProps.length = 0;
   jest.useFakeTimers({
     doNotFake: [
@@ -299,6 +308,9 @@ describe('ServiceBookingFlow: a person for each service', () => {
     // The month is asked about Steph's own service only: the next is with someone else (8.3).
     await waitFor(() => expect(monthAsks.length).toBeGreaterThan(0));
     expect(monthAsks.at(-1)).toEqual({ practitionerId: 'p-steph', durationMinutes: null });
+    // Then each green day is checked for the whole visit, with Steph then Bea.
+    expect(dayChecks.at(-1)?.enabled).toBe(true);
+    expect(dayChecks.at(-1)?.chain?.map((c) => c.practitioner_id)).toEqual(['p-steph', 'p-bea']);
 
     await press(() => screen.getByText('Continue'));
     expect(slotAsks.at(-1)).toEqual({
@@ -362,6 +374,8 @@ describe('ServiceBookingFlow: a person for each service', () => {
     await waitFor(() => expect(monthAsks.length).toBeGreaterThan(0));
     // Both with Steph: the month asks for the whole 60-minute block.
     expect(monthAsks.at(-1)).toEqual({ practitionerId: 'p-steph', durationMinutes: 60 });
+    // One person throughout: the month already answers, so no day is checked again.
+    expect(dayChecks.at(-1)?.chain ?? null).toBeNull();
   });
 
   it('leaves out someone at another address on a collective, and groups the money by business', async () => {

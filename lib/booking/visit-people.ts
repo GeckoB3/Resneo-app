@@ -207,6 +207,33 @@ export function pruneLaterChoices<P extends VisitPerson>(params: {
 }
 
 /**
+ * A service only one person can take starts with that person chosen, so nobody has to tick a lone
+ * card for each service before Continue (web `fillOnlyPersonChoices`, 13 Dec 2026). Services go in
+ * visit order, so on a collective each fill narrows the next service's list as a tap would.
+ * Choices already made stay as they are.
+ */
+export function fillOnlyPersonChoices<P extends VisitPerson>(params: {
+  people: readonly P[];
+  serviceIds: readonly string[];
+  choices: readonly StoredPersonChoice[];
+  isCollective: boolean;
+  anyId: string;
+}): StoredPersonChoice[] {
+  const next = params.serviceIds.map((_, i) => params.choices[i] ?? null);
+  for (let i = 0; i < params.serviceIds.length; i += 1) {
+    if (next[i]) continue;
+    const { people } = peopleForService({
+      people: params.people,
+      serviceId: params.serviceIds[i]!,
+      chosen: choicesAsPersonChoices(next.slice(0, i), params.anyId),
+      isCollective: params.isCollective,
+    });
+    if (people.length === 1) next[i] = people[0]!.id;
+  }
+  return next;
+}
+
+/**
  * The person step opens straight on a person per service (web 2026-11-05: clients missed "Choose
  * someone different for each service"). So that one person for everything stays one tap, a choice
  * fills every other service not chosen yet, where that person (or "any") may take it. Choices

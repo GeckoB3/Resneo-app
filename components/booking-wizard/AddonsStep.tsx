@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
+import { isLoneSameNameGroup } from '@/lib/booking/addon-group-heading';
 import { formatPence } from '@/lib/format';
 import { hapticSelect } from '@/lib/haptics';
 import { fonts, radius, spacing } from '@/theme/index';
@@ -84,63 +85,70 @@ export function AddonsStep({ groups, value, onChange, onContinue, serviceName }:
         </Text>
       ) : null}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {groups.map((group) => (
-          <View key={group.group.id} style={styles.group}>
-            <View style={styles.groupHeader}>
-              <Text variant="label">{group.group.name}</Text>
-              {requirementLabel(group.group) ? (
-                <Text variant="caption" tone="muted">
-                  {requirementLabel(group.group)}
+        {groups.map((group) => {
+          // One extra of the group's own name: the extra says it all (13 Dec 2026).
+          const lone = isLoneSameNameGroup(group.group.name, group.addons);
+          const hint = lone && group.group.min_select === 0 ? null : requirementLabel(group.group);
+          return (
+            <View key={group.group.id} style={styles.group}>
+              {!lone || hint ? (
+                <View style={styles.groupHeader}>
+                  {lone ? <View /> : <Text variant="label">{group.group.name}</Text>}
+                  {hint ? (
+                    <Text variant="caption" tone="muted">
+                      {hint}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {group.group.prompt_to_client ? (
+                <Text variant="bodySmall" tone="secondary">
+                  {group.group.prompt_to_client}
                 </Text>
               ) : null}
-            </View>
-            {group.group.prompt_to_client ? (
-              <Text variant="bodySmall" tone="secondary">
-                {group.group.prompt_to_client}
-              </Text>
-            ) : null}
-            {group.addons.map((addon) => {
-              const isSelected = selected.has(addon.id);
-              const extra = extraLabel(addon.additional_price_pence, addon.additional_duration_minutes);
-              return (
-                <Pressable
-                  key={addon.id}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: isSelected }}
-                  onPress={() => toggle(group, addon.id)}
-                  style={({ pressed }) => [
-                    styles.addonRow,
-                    {
-                      backgroundColor: isSelected ? colors.surfaceRaised : colors.surface,
-                      borderColor: isSelected ? colors.brand : colors.border,
-                      opacity: pressed ? 0.9 : 1,
-                    },
-                  ]}>
-                  <View
-                    style={[
-                      styles.check,
+              {group.addons.map((addon) => {
+                const isSelected = selected.has(addon.id);
+                const extra = extraLabel(addon.additional_price_pence, addon.additional_duration_minutes);
+                return (
+                  <Pressable
+                    key={addon.id}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
+                    onPress={() => toggle(group, addon.id)}
+                    style={({ pressed }) => [
+                      styles.addonRow,
                       {
-                        borderColor: isSelected ? colors.brand : colors.borderStrong,
-                        backgroundColor: isSelected ? colors.brand : 'transparent',
+                        backgroundColor: isSelected ? colors.surfaceRaised : colors.surface,
+                        borderColor: isSelected ? colors.brand : colors.border,
+                        opacity: pressed ? 0.9 : 1,
                       },
                     ]}>
-                    {isSelected ? (
-                      <Text style={[styles.checkMark, { color: colors.onBrand }]}>✓</Text>
-                    ) : null}
-                  </View>
-                  <View style={styles.addonText}>
-                    <Text variant="bodyMedium">{addon.name}</Text>
-                    {extra ? (
-                      <Text variant="caption" tone="muted">
-                        {extra}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
+                    <View
+                      style={[
+                        styles.check,
+                        {
+                          borderColor: isSelected ? colors.brand : colors.borderStrong,
+                          backgroundColor: isSelected ? colors.brand : 'transparent',
+                        },
+                      ]}>
+                      {isSelected ? (
+                        <Text style={[styles.checkMark, { color: colors.onBrand }]}>✓</Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.addonText}>
+                      <Text variant="bodyMedium">{addon.name}</Text>
+                      {extra ? (
+                        <Text variant="caption" tone="muted">
+                          {extra}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          );
+        })}
       </ScrollView>
       <Button label="Continue" fullWidth onPress={onContinue} disabled={!allGroupsValid} />
     </View>

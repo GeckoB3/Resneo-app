@@ -48,6 +48,27 @@ export function chainAvailabilityPath(params: {
   return `/api/booking/availability?${search.toString()}`;
 }
 
+/** The day view's cache key, shared with the month check that asks the same days (`useVisitMonthDays`). */
+export function chainAvailabilityKey(p: {
+  accessToken: string | null | undefined;
+  venueId: string | null | undefined;
+  date: string | null | undefined;
+  practitionerId: string | null | undefined;
+  chainKey: string;
+  source?: 'phone' | 'walk-in' | null;
+}) {
+  return [
+    ...queryKeys.appointments.availabilityAll(),
+    'chain',
+    keyScope(p.accessToken),
+    p.venueId ?? null,
+    p.date ?? null,
+    p.practitionerId ?? null,
+    p.chainKey,
+    ...(p.source ? [p.source] : []),
+  ] as const;
+}
+
 export function useChainAvailability({
   venueId,
   date,
@@ -74,16 +95,7 @@ export function useChainAvailability({
     chain.length > 0;
 
   const query = useQuery({
-    queryKey: [
-      ...queryKeys.appointments.availabilityAll(),
-      'chain',
-      keyScope(accessToken),
-      venueId ?? null,
-      date ?? null,
-      practitionerId ?? null,
-      chainKey,
-      ...(source ? [source] : []),
-    ] as const,
+    queryKey: chainAvailabilityKey({ accessToken, venueId, date, practitionerId, chainKey, source }),
     enabled: queryEnabled,
     queryFn: async (): Promise<AppointmentAvailabilityResponse> => {
       if (!accessToken || !venueId || !date || !practitionerId) {

@@ -47,4 +47,20 @@ describe('AddonsStep', () => {
     expect(screen.getByText('Add-ons')).toBeTruthy();
     expect(screen.queryByText('Cut and Finish')).toBeNull();
   });
+
+  it('shows a group of one extra with its own name once, without "Optional" (13 Dec 2026)', async () => {
+    const lone = [
+      {
+        ...groups[0]!,
+        group: { ...groups[0]!.group, id: 'g2', name: 'Olaplex Treatment' },
+        addons: [{ id: 'a2', name: 'Olaplex Treatment', additional_price_pence: 2000, additional_duration_minutes: 10 }],
+      },
+      groups[0]!,
+    ] as unknown as AppointmentCatalogAddonGroup[];
+    await render(<AddonsStep groups={lone} value={[]} onChange={jest.fn()} onContinue={jest.fn()} />);
+    expect(screen.getAllByText('Olaplex Treatment')).toHaveLength(1);
+    // The named group of its own keeps its heading and hint.
+    expect(screen.getByText('Finishing touches')).toBeTruthy();
+    expect(screen.getAllByText('Optional')).toHaveLength(1);
+  });
 });

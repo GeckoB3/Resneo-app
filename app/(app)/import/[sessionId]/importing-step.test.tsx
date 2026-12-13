@@ -21,6 +21,7 @@ jest.mock('@/providers/VenueProvider', () => ({
     terminology: { client: 'Client', booking: 'Appointment', staff: 'Staff' },
   }),
 }));
+jest.mock('@/lib/queries/useSetupStatus', () => ({ useSetupStatus: () => ({ data: { collective_page: null } }) }));
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => ({ success: jest.fn(), error: jest.fn(), info: jest.fn() }) }));
 const mockShare = jest.fn(async (..._args: unknown[]) => ({ ok: true }));
 jest.mock('@/lib/share/share-text-file', () => ({ shareTextFile: (...args: unknown[]) => mockShare(...args) }));

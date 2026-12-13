@@ -1,6 +1,7 @@
 /** Mirror of the web's `visit-people.test.ts`, run under jest. */
 import {
   addressExclusionLine,
+  fillOnlyPersonChoices,
   fillUnchosenChoices,
   layVisitStarts,
   leadingSamePersonCount,
@@ -240,7 +241,7 @@ describe('visitTraderLine (counsel text 2.2)', () => {
 
 describe('fillUnchosenChoices (straight to a person per service, web 2026-11-05)', () => {
   const people = [person('amy', ['cut', 'blow', 'brows']), person('ben', ['blow']), person('cara', ['nails'])];
-  const fill = (choices: Array<string | null>, changedIndex: number, anyOk = true) =>
+  const fill = (choices: (string | null)[], changedIndex: number, anyOk = true) =>
     fillUnchosenChoices({
       people,
       serviceIds: ['cut', 'blow', 'nails'],
@@ -260,5 +261,32 @@ describe('fillUnchosenChoices (straight to a person per service, web 2026-11-05)
   it('fills "any" only where "any" may be offered', () => {
     expect(fill(['ANY', null, null], 0)).toEqual(['ANY', 'ANY', 'ANY']);
     expect(fill(['ANY', null, null], 0, false)).toEqual(['ANY', null, null]);
+  });
+});
+
+describe('fillOnlyPersonChoices (web parity, 13 Dec 2026)', () => {
+
+  it('chooses the only person for a service and leaves a choice of two open', () => {
+    const people = [person('rachel', ['tint', 'cut'], 'v1'), person('david', ['fade', 'cut'], 'v2')];
+    const filled = fillOnlyPersonChoices({
+      people,
+      serviceIds: ['tint', 'cut', 'fade'],
+      choices: [null, null, null],
+      isCollective: false,
+      anyId: 'any',
+    });
+    expect(filled).toEqual(['rachel', null, 'david']);
+  });
+
+  it('never changes a choice already made', () => {
+    const people = [person('rachel', ['tint'], 'v1')];
+    const filled = fillOnlyPersonChoices({
+      people,
+      serviceIds: ['tint'],
+      choices: ['any'],
+      isCollective: false,
+      anyId: 'any',
+    });
+    expect(filled).toEqual(['any']);
   });
 });

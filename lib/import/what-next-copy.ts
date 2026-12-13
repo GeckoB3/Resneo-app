@@ -41,6 +41,23 @@ export const WHAT_NEXT_STEPS: readonly WhatNextStep[] = [
   { link: null, rest: 'Tell your clients where to book from now on.', webHref: null, appTarget: null },
 ];
 
+/**
+ * The steps for this business. A member of a live collective has no booking page of its own to set
+ * up: its clients book on the shared page, which the host designs (setup status `collective_page`).
+ */
+export function whatNextSteps(collectivePage: { name: string } | null | undefined): readonly WhatNextStep[] {
+  if (!collectivePage) return WHAT_NEXT_STEPS;
+  return WHAT_NEXT_STEPS.map((step) =>
+    step.appTarget === 'booking_page'
+      ? {
+          ...step,
+          link: `Check how you appear on the ${collectivePage.name} booking page`,
+          rest: ', where your clients book with you now, and share its link.',
+        }
+      : step,
+  );
+}
+
 export function remindersOffTitle(n: number): string {
   return `Reminders are off for the ${n.toLocaleString('en-GB')} upcoming ${n === 1 ? 'appointment' : 'appointments'}`;
 }

@@ -81,6 +81,10 @@ jest.mock('@/lib/queries/useServicesManage', () => ({
 }));
 /** What the month view was asked: the person and the length of the block. */
 const monthAsks: { practitionerId: string | null; durationMinutes: number | null }[] = [];
+// The whole-visit day check (PB-7) keeps every green day here; its own suite covers it.
+jest.mock('@/lib/queries/useVisitMonthDays', () => ({
+  useVisitMonthDays: ({ dates }: { dates: string[] | null }) => ({ data: dates, isLoading: false, isFetching: false, isError: false }),
+}));
 jest.mock('@/lib/queries/useMonthAvailability', () => ({
   useMonthAvailability: (args: { practitionerId: string | null; durationMinutes: number | null; enabled: boolean }) => {
     if (args.enabled) monthAsks.push({ practitionerId: args.practitionerId, durationMinutes: args.durationMinutes });

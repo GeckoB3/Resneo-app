@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { optionFromPricePence } from '@/components/booking-wizard/ServicePickerStep';
@@ -7,6 +8,7 @@ import { Text } from '@/components/ui/Text';
 import {
   addressExclusionLine,
   choicesAsPersonChoices,
+  fillOnlyPersonChoices,
   nobodyHereLine,
   peopleForService,
   type StoredPersonChoice,
@@ -33,6 +35,8 @@ type VisitPeopleStepProps = {
   /** Whether "Any available" may be offered at all (the venue's setting, and no override). */
   allowAnyAvailable: boolean;
   onChoose: (index: number, choice: string) => void;
+  /** Sets every choice at once: a service only one person can take starts with them chosen. */
+  onFillOnly: (choices: StoredPersonChoice[]) => void;
   onContinue: () => void;
   /** Back to the services, offered when a service has nobody to do it. */
   onChangeServices: () => void;
@@ -60,10 +64,23 @@ export function VisitPeopleStep({
   isCollective,
   allowAnyAvailable,
   onChoose,
+  onFillOnly,
   onContinue,
   onChangeServices,
 }: VisitPeopleStepProps) {
   const { colors } = useTheme();
+  // A service only one person can take starts with that person chosen (web parity, 13 Dec 2026).
+  useEffect(() => {
+    if (people.length === 0) return;
+    const filled = fillOnlyPersonChoices({
+      people,
+      serviceIds: services.map((s) => s.serviceId),
+      choices,
+      isCollective,
+      anyId: ANY_AVAILABLE_PRACTITIONER_ID,
+    });
+    if (filled.some((c, i) => c !== (choices[i] ?? null))) onFillOnly(filled);
+  }, [people, services, choices, isCollective, onFillOnly]);
   const lists = services.map((svc, index) => {
     const { people: listed, excluded } = peopleForService({
       people,

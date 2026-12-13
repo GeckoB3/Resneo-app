@@ -6,13 +6,14 @@ import { ImportBanner, importStyles } from '@/components/import/ImportParts';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { importErrorMessage, useImportApi } from '@/lib/import/api';
+import { useSetupStatus } from '@/lib/queries/useSetupStatus';
 import {
   REMINDERS_OFF_BODY,
   remindersOffTitle,
   remindersOnLine,
   FILES_DELETED_NOTE,
   undoUntilLabel,
-  WHAT_NEXT_STEPS,
+  whatNextSteps,
   type WhatNextStep,
 } from '@/lib/import/what-next-copy';
 
@@ -33,6 +34,8 @@ export function FinishedNextSteps({ sessionId, undoUntil }: { sessionId: string;
   const [turnedOn, setTurnedOn] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A member of a live collective checks the shared page rather than setting up its own.
+  const collectivePage = useSetupStatus().data?.collective_page ?? null;
 
   // Read once, when the screen opens: whether Undo is still open is not a live clock.
   const [openedAt] = useState(() => Date.now());
@@ -87,7 +90,7 @@ export function FinishedNextSteps({ sessionId, undoUntil }: { sessionId: string;
         <Text variant="label" accessibilityRole="header">
           What next
         </Text>
-        {WHAT_NEXT_STEPS.map((step, i) =>
+        {whatNextSteps(collectivePage).map((step, i) =>
           step.link && step.appTarget ? (
             <Pressable
               key={step.rest}

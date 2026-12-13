@@ -78,6 +78,10 @@ jest.mock('@/lib/queries/useServicesManage', () => ({
   useManagedServices: () => ({ data: { services: [] }, isLoading: false }),
 }));
 const mockMonthAvailability = jest.fn();
+// The whole-visit day check (PB-7) keeps every green day here; its own suite covers it.
+jest.mock('@/lib/queries/useVisitMonthDays', () => ({
+  useVisitMonthDays: ({ dates }: { dates: string[] | null }) => ({ data: dates, isLoading: false, isFetching: false, isError: false }),
+}));
 jest.mock('@/lib/queries/useMonthAvailability', () => ({
   useMonthAvailability: (args: { enabled: boolean }) => {
     mockMonthAvailability(args);

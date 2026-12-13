@@ -79,6 +79,7 @@ import { useBookingFormVenue } from '@/lib/queries/useBookingFormVenue';
 import { calendarDateInTimeZone } from '@/lib/queries/useBookingsList';
 import { useGuestDetail } from '@/lib/queries/useGuestDetail';
 import { useMonthAvailability } from '@/lib/queries/useMonthAvailability';
+import { useVisitMonthFilter } from '@/lib/queries/useVisitMonthFilter';
 import { useManagedServices } from '@/lib/queries/useServicesManage';
 import {
   readAndClearRebookBootstrap,
@@ -849,9 +850,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   // The month route only knows one length: the visit as one block (web parity;
   // a green day can still show no times when breaks split it — the day view is exact).
   //
-  // A person per service: the month stays approximate (8.3). It asks about the first person's first
-  // service and the services after it with the same person, not the whole visit, which would grey
-  // out days where the first person has time only for their own part.
+  // A person per service: the month asks of the first person's run (8.3); useVisitMonthFilter checks each day.
   const monthLead =
     perServiceActive && visitPeople
       ? leadingSamePersonCount(choicesAsPersonChoices(visitPeople, ANY_AVAILABLE_PRACTITIONER_ID))
@@ -1944,19 +1943,19 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     // No availability calls at all with the override on: every date from today is open.
     enabled: activeKey === 'date' && !!selectedService && !availabilityOverride,
   });
-  const availableDates =
-    !availabilityOverride && monthQuery.data ? new Set(monthQuery.data.available_dates) : null;
-  // First bookable date in the loaded month (>= today), sorted — used to auto-
-  // advance off an empty default and to gate "Continue". Mirrors the web flow,
-  // which lands the user on the first day the engine can actually fit the
-  // service rather than a disabled cell.
+  const { monthDays, checking: checkingDays } = useVisitMonthFilter({
+    venueId, practitionerId: selectedService?.practitionerId ?? null, chain: serviceChainParam, perServiceActive,
+    people: visitPeople, monthDates: monthQuery.data?.available_dates, today, source,
+    enabled: activeKey === 'date' && !availabilityOverride,
+  });
+  const availableDates = !availabilityOverride && monthDays ? new Set(monthDays) : null;
+  // First bookable date in the loaded month (>= today): the auto-advance lands on it and it gates
+  // "Continue", as the web flow opens on the first day the engine can fit the service.
   const firstAvailableDate = useMemo(() => {
-    if (!monthQuery.data) return null;
-    const future = monthQuery.data.available_dates
-      .filter((d) => d >= today)
-      .sort();
+    if (!monthDays) return null;
+    const future = monthDays.filter((d) => d >= today).sort();
     return future[0] ?? null;
-  }, [monthQuery.data, today]);
+  }, [monthDays, today]);
   // True once the month has loaded and the current selection is not bookable —
   // either the default (today) on a no-availability day, or after a month change.
   const selectedDateUnavailable =
@@ -2243,6 +2242,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           // No engine to pick for you while the override is on (web #187).
           allowAnyAvailable={anyAvailableEnabled && !availabilityOverride}
           onChoose={chooseVisitPerson}
+          onFillOnly={setVisitPeople}
           onContinue={continueFromVisitPeople}
           onChangeServices={() => {
             setVisitPeople(null);
@@ -2333,7 +2333,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
             setSelectedSlot(null);
           }}
           availableDates={availableDates}
-          isLoading={!availabilityOverride && (monthQuery.isLoading || monthQuery.isFetching)}
+          isLoading={!availabilityOverride && (monthQuery.isLoading || monthQuery.isFetching || checkingDays)}
           isError={monthQuery.isError}
           errorMessage={
             monthQuery.error instanceof ApiError ? monthQuery.error.message : undefined
