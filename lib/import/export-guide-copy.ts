@@ -24,6 +24,7 @@ export const EXPORT_GUIDE_APPOINTMENT_STEPS = [
 ] as const;
 
 export const EXPORT_GUIDE_NOTES = [
+  'Your service list helps too, if your old system exports one: your services are then set up with their lengths, prices and development time.',
   "Can't find it? Ask your old system's support team for an export of your clients and appointments.",
   'Leaving that system? Export before your account ends, as you may lose access after that.',
 ] as const;

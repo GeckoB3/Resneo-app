@@ -41,7 +41,18 @@ export function createLabelFor(type: string): string | null {
 }
 
 /** `calendarIds`: services only, who offers the new one. */
-export type CreateDraft = { name: string; duration: string; price: string; calendarIds: string[] };
+export type CreateDraft = {
+  name: string;
+  duration: string;
+  price: string;
+  calendarIds: string[];
+  /** From the uploaded service list. */
+  processing?: { start_minute: number; duration_minutes: number } | null;
+  category?: string | null;
+  /** The services its rows come after; added as their add-on while `asAddon`. */
+  addonOf?: string[] | null;
+  asAddon?: boolean;
+};
 
 /** A create form seeded from the booking data: its name, a suggested length (60 by default) and price. */
 export function defaultCreateDraft(ref: Pick<BookingReference, 'raw_value'>, suggestion: ReferenceDefault | undefined, calendarIds: string[] = []): CreateDraft {
@@ -50,6 +61,10 @@ export function defaultCreateDraft(ref: Pick<BookingReference, 'raw_value'>, sug
     duration: suggestion?.suggested_duration_minutes ? String(suggestion.suggested_duration_minutes) : '60',
     price: suggestion?.suggested_price_pence != null ? (suggestion.suggested_price_pence / 100).toFixed(2) : '',
     calendarIds,
+    processing: suggestion?.suggested_processing ?? null,
+    category: suggestion?.suggested_category ?? null,
+    addonOf: suggestion?.addon_of ?? null,
+    asAddon: Boolean(suggestion?.addon_of?.length),
   };
 }
 
@@ -69,11 +84,14 @@ export function parsePriceMinor(text: string, currency?: string | null): number 
 }
 
 /** What a new service is made from, for the routes that add one. */
-export function newServiceFields(draft: Pick<CreateDraft, 'duration' | 'price' | 'calendarIds'>, currency?: string | null) {
+export function newServiceFields(draft: Pick<CreateDraft, 'duration' | 'price' | 'calendarIds' | 'processing' | 'category' | 'asAddon'>, currency?: string | null) {
   return {
     create_duration_minutes: parseDurationMinutes(draft.duration),
     create_price_pence: parsePriceMinor(draft.price, currency),
     create_calendar_ids: draft.calendarIds,
+    ...(draft.processing ? { create_processing: draft.processing } : {}),
+    ...(draft.category ? { create_category: draft.category } : {}),
+    ...(draft.asAddon ? { create_as_addon: true } : {}),
   };
 }
 

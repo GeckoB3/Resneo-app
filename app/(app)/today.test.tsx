@@ -136,7 +136,7 @@ describe('SetupChecklistCard — onboarding incomplete (pinned first-run)', () =
     const next = screen.getByTestId('setup-next-step');
     // The title and its button both say it, as on the web.
     expect(within(next).getAllByText('Add your services')).toHaveLength(2);
-    expect(within(next).getByText('Your booking page is empty until you add a service.')).toBeTruthy();
+    expect(within(next).getByText('Your booking page is empty until you add a service. Moving from another system? The data import sets them up from your files.')).toBeTruthy();
     // Completed step is hidden; the rest are listed.
     expect(screen.queryByText('Business profile')).toBeNull();
     expect(screen.getByText('Team & services')).toBeTruthy();
@@ -247,7 +247,7 @@ describe('SetupChecklistCard — onboarding complete (dismissible)', () => {
     // The suggestions show, but only the required rows count (web FR-6b).
     expect(screen.getByText("What's next · 1/3")).toBeTruthy();
     expect(screen.getByText('Customise your booking page')).toBeTruthy();
-    expect(screen.getByText('Import your bookings and customers')).toBeTruthy();
+    expect(screen.getByText('Import your clients and appointments')).toBeTruthy();
     expect(screen.getByLabelText('Dismiss setup checklist')).toBeTruthy();
   });
 

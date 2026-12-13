@@ -272,6 +272,20 @@ export interface ReferenceDefault {
   /** Who the file books for it, as it writes their names. Absent from an older server. */
   staff_names?: string[];
   sample_count: number;
+  /** From the uploaded service list. Absent from an older server. */
+  suggested_processing?: { start_minute: number; duration_minutes: number } | null;
+  suggested_category?: string | null;
+  /** The names its rows nearly always come after: it is an add-on of those. */
+  addon_of?: string[] | null;
+}
+
+/** A service on the uploaded list that no appointment names. */
+export interface ListedOnly {
+  name: string;
+  minutes: number | null;
+  development: number;
+  price_pence: number | null;
+  category: string | null;
 }
 
 export interface BulkCreateResult {

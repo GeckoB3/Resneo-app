@@ -7,11 +7,12 @@ import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import type { BulkRow } from '@/lib/import/references';
-import { CALENDAR_LIMIT_HELP, STAFF_FIRST_NOTE, canAdd, servicesMade } from '@/lib/import/services-step-copy';
+import { addButtonWords, addonOfWords, CALENDAR_LIMIT_HELP, canAdd, developmentWords, extrasWords, servicesMade, STAFF_FIRST_NOTE } from '@/lib/import/services-step-copy';
 import type { CatalogEntity } from '@/lib/import/types';
 import { spacing } from '@/theme/index';
 
-export type BulkResult = { created: number; errors: { reference_id: string; error: string; code?: string }[] };
+/** `label`: "Added 12 services and 2 add-ons", when everything went in. */
+export type BulkResult = { created: number; errors: { reference_id: string; error: string; code?: string }[]; label?: string };
 
 /**
  * Create every unmatched service or team member in one go (the web's `BulkCreatePanel`): each
@@ -30,6 +31,9 @@ export function BulkCreateSheet({
   staffToMatch,
   onPatchRow,
   onPatchSet,
+  extras,
+  addExtras,
+  onAddExtras,
   onToggleAll,
   onRun,
   onClose,
@@ -46,6 +50,10 @@ export function BulkCreateSheet({
   onPatchRow: (refId: string, patch: Partial<BulkRow>) => void;
   /** The same change to every name of a set. */
   onPatchSet: (set: string, patch: Partial<BulkRow>) => void;
+  /** Services on the uploaded list that nothing books. */
+  extras?: { name: string }[];
+  addExtras?: boolean;
+  onAddExtras?: (add: boolean) => void;
   onToggleAll: (selected: boolean) => void;
   onRun: () => void;
   onClose: () => void;
@@ -54,7 +62,8 @@ export function BulkCreateSheet({
   const noun = isService ? 'service' : staffNoun;
   const nounPlural = isService ? 'services' : `${staffNoun}s`;
   // A set added as options is one service.
-  const addCount = isService ? servicesMade(rows) : rows.filter(canAdd).length;
+  const addCount = isService ? servicesMade(rows) + rows.filter((r) => canAdd(r) && r.asAddon).length : rows.filter(canAdd).length;
+  const addWords = isService ? addButtonWords(rows, addExtras ? (extras?.length ?? 0) : 0) : `Add ${addCount} ${addCount === 1 ? noun : nounPlural}`;
   const ticked = rows.filter((r) => r.selected).length;
   // Every one refused for the same reason: no calendar left on the plan. Trying again cannot help.
   const planFull = result !== null && result.errors.length > 0 && result.errors.every((e) => e.code === 'PLAN_CALENDAR_LIMIT');
@@ -78,7 +87,7 @@ export function BulkCreateSheet({
       </View>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {succeeded && result ? (
-          <ImportBanner tone="success" title={`Added ${result.created} ${result.created === 1 ? noun : nounPlural}`}>
+          <ImportBanner tone="success" title={result.label ?? `Added ${result.created} ${result.created === 1 ? noun : nounPlural}`}>
             They are matched to the appointments in your file.
           </ImportBanner>
         ) : (
@@ -148,7 +157,15 @@ export function BulkCreateSheet({
                       />
                     </View>
                   ) : null}
-                  {isService && last && (row.selected || grouped) ? (
+                  {isService && row.addonOf && row.addonOf.length > 0 ? (
+                    <TickRow label={addonOfWords(row.addonOf)} checked={Boolean(row.asAddon)} onChange={(asAddon) => onPatchRow(row.reference_id, { asAddon })} />
+                  ) : null}
+                  {isService && !row.asAddon && ((row.category && !grouped) || developmentWords(row.processing, Number.parseInt(row.duration, 10) || 0)) ? (
+                    <Text variant="caption" tone="secondary">
+                      {[row.category && !grouped ? `In ${row.category}.` : null, developmentWords(row.processing, Number.parseInt(row.duration, 10) || 0)].filter(Boolean).join(' ')}
+                    </Text>
+                  ) : null}
+                  {isService && !row.asAddon && last && (row.selected || grouped) ? (
                     <CalendarChips
                       calendars={calendars}
                       chosen={row.calendarIds}
@@ -164,6 +181,9 @@ export function BulkCreateSheet({
                 </View>
               );
             })}
+            {isService && extras && extras.length > 0 && onAddExtras ? (
+              <TickRow label={extrasWords(extras.map((e) => e.name))} checked={Boolean(addExtras)} onChange={onAddExtras} />
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -174,9 +194,9 @@ export function BulkCreateSheet({
           <>
             <Button label="Cancel" variant="secondary" onPress={close} disabled={running} style={styles.flex} />
             <Button
-              label={running ? 'Adding…' : `Add ${addCount} ${addCount === 1 ? noun : nounPlural}`}
+              label={running ? 'Adding…' : addWords}
               loading={running}
-              disabled={running || addCount === 0}
+              disabled={running || (addCount === 0 && !(addExtras && extras?.length))}
               onPress={onRun}
               style={styles.flex}
             />

@@ -27,6 +27,7 @@ import type {
   MappingRow,
   QaReport,
   ReferenceCatalog,
+  ListedOnly,
   ReferenceDefault,
   ReshapeResult,
   RowPreview,
@@ -141,7 +142,10 @@ export function createImportApi(token: string | null | (() => string | null)) {
     aiMapReferences: (id: string) =>
       call<{ ok?: boolean }>(`${BASE}/${enc(id)}/ai-map-references`, { method: 'POST', timeoutMs: AI_TIMEOUT_MS }),
     referenceCatalog: (id: string) => call<ReferenceCatalog>(`${BASE}/${enc(id)}/reference-catalog`),
-    referenceDefaults: (id: string) => call<{ suggestions?: ReferenceDefault[] }>(`${BASE}/${enc(id)}/reference-defaults`),
+    referenceDefaults: (id: string) => call<{ suggestions?: ReferenceDefault[]; listed_only?: ListedOnly[] }>(`${BASE}/${enc(id)}/reference-defaults`),
+    /** Adds the service list's other services, on these calendars. */
+    servicesFromList: (id: string, names: string[], calendarIds: string[]) =>
+      call<{ created?: number }>(`${BASE}/${enc(id)}/services-from-list`, { ...json('POST', { names, calendar_ids: calendarIds }), timeoutMs: SLOW_TIMEOUT_MS }),
     resolveReference: (id: string, referenceId: string, body: Record<string, unknown>) =>
       call<{ ok: boolean }>(`${BASE}/${enc(id)}/references/${enc(referenceId)}`, json('PATCH', body)),
     bulkReferences: (id: string, operations: Record<string, unknown>[]) =>

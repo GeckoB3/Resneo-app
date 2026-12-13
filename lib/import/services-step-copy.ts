@@ -52,6 +52,9 @@ export const STEP_INTRO =
   "Your appointments are made from these services. Check each one now, so your appointments come in right and you don't have to fix them one by one.";
 export const OPTIONS_TITLE = 'Which option do these appointments get?';
 export const OPTIONS_NOTE = 'Appointments whose price matches one option take that one. The rest take the one you choose.';
+/** What the upload says about a service list. */
+export const SERVICE_LIST_REASON =
+  'This is your service list. It sets up your services on Check your services, with their lengths, prices and development time.';
 export const OFFERED_BY = 'Offered by';
 export const NO_CALENDARS_YET = 'You have no calendars yet. Match or add your staff first, then choose who offers this service.';
 export const STAFF_FIRST_NOTE = 'Some staff in your file are not matched yet. Match them first to see their calendars here.';
@@ -131,7 +134,11 @@ export function calendarsForNewService(
 
 /** "Balayage (Long hair)" or "Cut - Short": a service and one of its options. Null when it is one plain name. */
 export function splitOption(name: string): { service: string; option: string } | null {
-  const m = /^(.+?)\s*\(([^()]+)\)$/.exec(name.trim()) ?? /^(.+?)(?:\s+[-\u2013\u2014|]\s+|:\s+)(.+)$/.exec(name.trim());
+  const m =
+    /^(.+?)\s*\(([^()]+)\)$/.exec(name.trim()) ??
+    /^(.+?)(?:\s+[-\u2013\u2014|]\s+|:\s+)(.+)$/.exec(name.trim()) ??
+    // Written straight after the name, as Phorest does: "Cut & Finish Long hair", "Massage 60 mins".
+    /^(.+?)\s+((?:extra\s+)?(?:short|medium|mid|long)(?:\s+length)?(?:\s+hair)?|\d+\s?(?:min|mins|minutes|hr|hrs|hour|hours)|(?:junior|senior|director|master|graduate|top)(?:\s+stylist)?)$/i.exec(name.trim());
   return m ? { service: m[1]!.trim(), option: m[2]!.trim() } : null;
 }
 
@@ -147,15 +154,18 @@ export interface AddRow {
   option: string;
   /** What we suggested matching it to instead: adding it as new would make a second one. */
   looksLike: string | null;
+  /** The services its rows nearly always come after: it is added as their add-on unless unticked. */
+  addonOf?: string[] | null;
+  asAddon?: boolean;
   /** Others of its set are added already, so it joins them even on its own. */
   joining?: boolean;
 }
 
 /** The "Add all" list: names with nothing like them in ResNeo first and ticked, options side by side. */
 export function addRows<T extends { calendarIds: string[]; price: string; duration: string }>(
-  names: readonly ({ reference_id: string; name: string; looksLike: string | null } & T)[],
+  names: readonly ({ reference_id: string; name: string; looksLike: string | null; addonOf?: string[] | null } & T)[],
 ): (AddRow & T)[] {
-  const split = names.map((n) => ({ n, parts: n.looksLike ? null : splitOption(n.name) }));
+  const split = names.map((n) => ({ n, parts: n.looksLike || n.addonOf?.length ? null : splitOption(n.name) }));
   const keyOf = (s: string) => s.toLowerCase();
   const sizes = new Map<string, Set<string>>();
   for (const { parts } of split) if (parts) sizes.set(keyOf(parts.service), (sizes.get(keyOf(parts.service)) ?? new Set()).add(keyOf(parts.option)));
@@ -165,6 +175,7 @@ export function addRows<T extends { calendarIds: string[]; price: string; durati
     return {
       ...n,
       selected: n.looksLike === null,
+      asAddon: Boolean(n.addonOf?.length),
       set: isSet ? keyOf(parts.service) : null,
       asOptions: isSet,
       service: isSet ? parts.service : n.name,
@@ -173,7 +184,9 @@ export function addRows<T extends { calendarIds: string[]; price: string; durati
   });
   // A set sits where its first name was, its options smallest first. People offering any of them offer the service.
   const out: (AddRow & T)[] = [];
-  for (const row of [...rows.filter((r) => r.selected), ...rows.filter((r) => !r.selected)]) {
+  // Add-ons after the services they go with, which are made first.
+  const order = (r: (typeof rows)[number]) => (r.selected ? 0 : 2) + (r.asAddon ? 1 : 0);
+  for (const row of [...rows].sort((a, b) => order(a) - order(b))) {
     if (!row.set) out.push(row);
     else if (!out.some((r) => r.set === row.set)) {
       const all = rows.filter((r) => r.set === row.set).sort((a, b) => size(a) - size(b));
@@ -190,10 +203,43 @@ export function addedAs(row: AddRow, rows: readonly AddRow[]): { create_label: s
   return together ? { create_label: row.option.trim(), create_option_of: row.service.trim() } : { create_label: row.name.trim() };
 }
 
-/** How many services the ticked rows make: a set added as options is one. */
+/** How many services the ticked rows make: a set added as options is one, and an add-on is none. */
 export function servicesMade(rows: readonly AddRow[]): number {
-  const ticked = rows.filter(canAdd);
+  const ticked = rows.filter((r) => canAdd(r) && !r.asAddon);
   return new Set(ticked.map((r) => (addedAs(r, ticked).create_option_of && r.set ? `set:${r.set}` : r.reference_id))).size;
+}
+
+/** Whether two service names are the same one, case, punctuation and spacing aside. */
+export function sameServiceName(a: string, b: string): boolean {
+  const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return key(a) === key(b);
+}
+
+/** "Add as an add-on: it comes after Root Tint and Full Head Colour in your file." */
+export function addonOfWords(services: readonly string[]): string {
+  return `Add as an add-on. In your file it comes after ${names(services.slice(0, 4))}${services.length > 4 ? ' and others' : ''}, so it is offered with ${services.length === 1 ? 'that service' : 'those services'}.`;
+}
+
+/** The services on the uploaded list that nothing books. */
+export function extrasWords(services: readonly string[]): string {
+  const n = services.length;
+  return `Also add the ${countWords(n, 'other service')} on your service list that nobody has booked: ${names(services.slice(0, 6))}${n > 6 ? ` and ${n - 6} more` : ''}.`;
+}
+
+/** "Add 12 services and 2 add-ons". */
+export function addButtonWords(rows: readonly AddRow[], more = 0): string {
+  const services = servicesMade(rows) + more;
+  const addons = rows.filter((r) => canAdd(r) && r.asAddon).length;
+  return ['Add', services > 0 ? countWords(services, 'service') : '', services > 0 && addons > 0 ? 'and' : '', addons > 0 ? countWords(addons, 'add-on') : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** "Then 30 minutes of development": where a new service's development sits, in words. */
+export function developmentWords(processing: { start_minute: number; duration_minutes: number } | null | undefined, minutes: number): string | null {
+  if (!processing) return null;
+  const dev = `${processing.duration_minutes} minutes of development`;
+  return processing.start_minute >= minutes ? `Then ${dev}, from your service list.` : `Includes ${dev} after the first ${processing.start_minute} minutes, from your service list.`;
 }
 
 /** What stays in the list after adding: what could not be added, to put right and try again. */
@@ -304,7 +350,7 @@ export function agreeTogether<T extends { checked: boolean; can_check: boolean; 
     title: `${same.length} services agree with your file`,
     note:
       fresh > 0
-        ? 'Their length and price match. Services you just added have no processing time or add-ons yet, so edit any that need them first.'
+        ? 'Their length and price match. Some you just added have no processing time or add-ons, so edit any that need them first.'
         : 'Their length and price match. Have a quick look below, then agree them together.',
     button: same.length === 2 ? 'Both look right' : `All ${same.length} look right`,
   };

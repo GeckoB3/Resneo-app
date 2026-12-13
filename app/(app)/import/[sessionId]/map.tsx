@@ -30,6 +30,7 @@ import {
 import { offeredFieldsForFileType } from '@/lib/import/schema-fields';
 import { importStepRoute } from '@/lib/import/session-status';
 import type { ImportFile, MappingRow } from '@/lib/import/types';
+import { NOT_READ } from '@/lib/import/upload';
 import { savedWords, useImportAutosave } from '@/lib/import/useImportAutosave';
 import { useVenueContext } from '@/providers/VenueProvider';
 
@@ -86,7 +87,7 @@ function MapStep({ sessionId }: { sessionId: string }) {
 
   const load = useCallback(async () => {
     const data = await api.getSession(sessionId);
-    const loadedFiles = (data.files ?? []).filter((f) => f.file_type !== 'ignore');
+    const loadedFiles = (data.files ?? []).filter((f) => !NOT_READ.has(f.file_type));
     setFiles(loadedFiles);
     latest.current = data.mappings ?? [];
     setMappingRows(latest.current);

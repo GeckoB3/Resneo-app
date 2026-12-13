@@ -19,6 +19,8 @@ export function CalendarChips({
   staffToMatch: boolean;
   onChange: (ids: string[]) => void;
 }) {
+  // With one calendar there is nothing to choose: the service goes on it.
+  if (calendars.length === 1 && !staffToMatch) return null;
   return (
     <View style={importStyles.tight}>
       <Text variant="caption" tone="secondary">

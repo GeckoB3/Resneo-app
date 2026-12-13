@@ -1,4 +1,5 @@
 import {
+  addButtonWords,
   addRows,
   addedAs,
   agreeTogether,
@@ -93,6 +94,8 @@ describe('adding the new services together', () => {
     expect(splitOption('Balayage (Long hair)')).toEqual({ service: 'Balayage', option: 'Long hair' });
     expect(splitOption('Cut - Short')).toEqual({ service: 'Cut', option: 'Short' });
     expect(splitOption('Massage: 60 min')).toEqual({ service: 'Massage', option: '60 min' });
+    expect(splitOption('Cut & Finish Long hair')).toEqual({ service: 'Cut & Finish', option: 'Long hair' });
+    expect(splitOption('Deep Tissue 60 mins')).toEqual({ service: 'Deep Tissue', option: '60 mins' });
     expect(splitOption('Half-head Highlights')).toBeNull();
     expect(splitOption('Root Tint')).toBeNull();
   });
@@ -112,6 +115,13 @@ describe('adding the new services together', () => {
     expect(servicesMade(rows)).toBe(3);
     expect(addedAs(rows[0]!, rows)).toEqual({ create_label: 'Short', create_option_of: 'Balayage' });
     expect(addedAs(rows[2]!, rows)).toEqual({ create_label: 'Lash Lift' });
+  });
+
+  it('adds an add-on after the services, and counts it apart', () => {
+    const rows = addRows([{ ...draft('Toner', '15'), addonOf: ['Root Tint'] }, draft('Root Tint', '60')]);
+    expect(rows.map((r) => [r.reference_id, r.asAddon])).toEqual([['Root Tint', false], ['Toner', true]]);
+    expect(addButtonWords(rows)).toBe('Add 1 service and 1 add-on');
+    expect(addButtonWords(rows, 2)).toBe('Add 3 services and 1 add-on');
   });
 
   it('keeps them apart when asked, or when only one is wanted', () => {

@@ -1,5 +1,5 @@
 /**
- * The setup checklist's "Import your bookings and customers" prompt opens the in-app import
+ * The setup checklist's "Import your clients and appointments" prompt opens the in-app import
  * wizard (`/import`), the same place as the More tab's "Import contacts", not the web dashboard.
  */
 import { isStepComplete, POST_ONBOARDING_SETUP_STEPS } from '@/components/today/setup-checklist-steps';

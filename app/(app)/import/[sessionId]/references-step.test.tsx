@@ -46,6 +46,7 @@ const mockApi = {
   servicesCheck: jest.fn(),
   confirmService: jest.fn(),
   confirmServices: jest.fn(),
+  servicesFromList: jest.fn(),
   offerServiceOn: jest.fn(),
   recordCreatedService: jest.fn(),
   progress: jest.fn(),
@@ -249,6 +250,33 @@ describe('matching names', () => {
     expect(ops).toHaveLength(3);
     expect(ops[0]).toEqual({ reference_id: 'n0', action: 'create', create_label: 'A', create_duration_minutes: 60, create_price_pence: null, create_calendar_ids: [] });
     expect(screen.getByText('Added 3 services')).toBeTruthy();
+  });
+
+  it('sets services up from the service list: development, add-ons, and the services nobody booked', async () => {
+    mockRefs = ['Root Tint', 'Gents Cut', 'Toner'].map((n, i) => name({ id: `n${i}`, raw_value: n }));
+    mockApi.referenceCatalog.mockResolvedValue({ bookingModel: 'unified_scheduling', serviceItems: [], calendars: [{ id: 'cal-1', name: 'Rachel' }] });
+    mockApi.referenceDefaults.mockResolvedValue({
+      suggestions: [
+        { reference_id: 'n0', suggested_duration_minutes: 45, suggested_price_pence: 6000, suggested_processing: { start_minute: 45, duration_minutes: 30 }, suggested_category: 'Colour', sample_count: 9 },
+        { reference_id: 'n2', suggested_duration_minutes: 15, suggested_price_pence: 1500, addon_of: ['Root Tint'], sample_count: 4 },
+      ],
+      listed_only: [{ name: 'Perm', minutes: 120, development: 0, price_pence: 9000, category: 'Hair' }],
+    });
+    mockApi.bulkReferences.mockResolvedValue({ ok: true, created: 3, errors: [] });
+    mockApi.servicesFromList.mockResolvedValue({ created: 1 });
+    await open();
+    await press(named('Add all 3 services'));
+    expect(screen.getByText('In Colour. Then 30 minutes of development, from your service list.')).toBeTruthy();
+    // One calendar: nothing to choose.
+    expect(screen.queryByText('Offered by')).toBeNull();
+    await press(named('Add 3 services and 1 add-on'));
+    const [, ops] = mockApi.bulkReferences.mock.calls[0] as [string, Record<string, unknown>[]];
+    // Services first, the busiest first, then the add-on, which goes with what is made.
+    expect(ops.map((o) => o.reference_id)).toEqual(['n1', 'n0', 'n2']);
+    expect(ops[1]).toMatchObject({ create_processing: { start_minute: 45, duration_minutes: 30 }, create_category: 'Colour', create_calendar_ids: ['cal-1'] });
+    expect(ops[2]).toMatchObject({ create_label: 'Toner', create_as_addon: true });
+    expect(mockApi.servicesFromList).toHaveBeenCalledWith('s1', ['Perm'], ['cal-1']);
+    expect(screen.getByText('Added 3 services and 1 add-on')).toBeTruthy();
   });
 });
 

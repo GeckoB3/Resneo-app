@@ -268,7 +268,7 @@ describe('web parity, 2 Dec 2026 (FR-6b, FR-7)', () => {
     const step = getSetupSteps(status()).find((x) => x.key === 'guest_booking_ready');
     expect(step).toMatchObject({
       label: 'Add your services',
-      description: 'Your booking page is empty until you add a service.',
+      description: 'Your booking page is empty until you add a service. Moving from another system? The data import sets them up from your files.',
       route: '/manage/services?setup=ai',
       actionLabel: 'Add your services',
     });

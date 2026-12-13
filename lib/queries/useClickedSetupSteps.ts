@@ -11,7 +11,7 @@ import type { SetupStatus } from '@/lib/queries/useSetupStatus';
 
 /**
  * Which of the checklist's three suggestion rows ("Customise your booking page", "Review
- * communications settings", "Import your bookings and customers") have been tapped through.
+ * communications settings", "Import your clients and appointments") have been tapped through.
  *
  * The server keeps them since 2 Dec 2026 (web FR-15): `setup_checklist_clicked_keys` on the setup
  * status, and `POST /api/venue/setup-checklist-clicked { step_key }`, so a tap holds on every device

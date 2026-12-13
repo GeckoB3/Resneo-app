@@ -43,7 +43,9 @@ import {
   addRows,
   agreeTogether,
   agreesWithFile,
+  addButtonWords,
   calendarsForNewService,
+  sameServiceName,
   canAdd,
   leftToAdd,
   servicesMade,
@@ -59,7 +61,7 @@ import {
   type ServiceChoice,
 } from '@/lib/import/services-step-copy';
 import { importStepRoute } from '@/lib/import/session-status';
-import type { BookingReference, ServiceCheckCardData } from '@/lib/import/types';
+import type { BookingReference, ListedOnly, ServiceCheckCardData } from '@/lib/import/types';
 import { useServicesStep } from '@/lib/import/useServicesStep';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
@@ -93,10 +95,12 @@ export default function ReferencesStepScreen() {
   const [creating, setCreating] = useState<{ refId: string; draft: CreateDraft } | null>(null);
   const [skipping, setSkipping] = useState<BookingReference | null>(null);
   const [confirmAccept, setConfirmAccept] = useState(false);
-  const [bulk, setBulk] = useState<{ type: 'service' | 'staff'; rows: BulkRow[]; result: BulkResult | null } | null>(null);
+  const [bulk, setBulk] = useState<{ type: 'service' | 'staff'; rows: BulkRow[]; result: BulkResult | null; extras: ListedOnly[]; addExtras?: boolean } | null>(null);
 
   const services = catalog?.serviceItems ?? [];
   const calendars = catalog?.calendars ?? [];
+  // Services on the uploaded list that nothing books and the business does not have yet.
+  const extraListed = step.listedOnly.filter((s) => !services.some((have) => sameServiceName(have.name, s.name)));
   const named = refs.filter((r) => !isUnnamed(r));
   const openNames = named.filter((r) => !r.is_resolved);
   const ofType = (type: string) => named.filter((r) => r.reference_type === type);
@@ -222,7 +226,7 @@ export default function ReferencesStepScreen() {
   function openBulk() {
     if (tab !== 'service' && tab !== 'staff') return;
     const rows = waiting.map((r) => ({ reference_id: r.id, looksLike: r.ai_suggested_entity_id ? suggestedName(r) : null, ...draftFor(r) }));
-    setBulk({ type: tab, result: null, rows: addRows(rows) });
+    setBulk({ type: tab, result: null, rows: addRows(tab === 'service' ? rows : rows.map((r) => ({ ...r, addonOf: null }))), extras: tab === 'service' ? extraListed : [] });
   }
 
   async function runBulk() {
@@ -235,8 +239,12 @@ export default function ReferencesStepScreen() {
       async () => {
         const res = await api.bulkReferences(sessionId, operations);
         const errors = res.errors ?? [];
-        const all = bulk.type === 'service' ? servicesMade(bulk.rows) : bulk.rows.filter(canAdd).length;
-        outcome.result = { created: errors.length === 0 ? all : (res.created ?? 0), errors };
+        // The list's other services go in with them, on every calendar, as a new service does.
+        const extras = bulk.addExtras !== false && errors.length === 0 ? bulk.extras : [];
+        const more = extras.length ? await api.servicesFromList(sessionId, extras.map((s) => s.name), calendars.map((c) => c.id)) : null;
+        const all = bulk.type === 'service' ? servicesMade(bulk.rows) + (more?.created ?? 0) : bulk.rows.filter(canAdd).length;
+        const label = bulk.type === 'service' && errors.length === 0 ? addButtonWords(bulk.rows, more?.created ?? 0).replace(/^Add/, 'Added') : undefined;
+        outcome.result = { created: errors.length === 0 ? all : (res.created ?? 0), errors, ...(label ? { label } : {}) };
       },
       true,
     );
@@ -632,6 +640,9 @@ export default function ReferencesStepScreen() {
         staffToMatch={staffToMatch}
         onPatchRow={(id, patch) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => (r.reference_id === id ? { ...r, ...patch } : r)) })}
         onPatchSet={(set, patch) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => (r.set === set ? { ...r, ...patch } : r)) })}
+        extras={bulk?.extras ?? []}
+        addExtras={bulk?.addExtras !== false}
+        onAddExtras={(addExtras) => setBulk((b) => b && { ...b, addExtras })}
         onToggleAll={(selected) => setBulk((b) => b && { ...b, rows: b.rows.map((r) => ({ ...r, selected })) })}
         onRun={() => void runBulk()}
         onClose={() => setBulk(null)}

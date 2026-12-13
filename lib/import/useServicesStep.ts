@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { importErrorMessage, useImportApi } from '@/lib/import/api';
-import type { BookingReference, ExtractResult, ReferenceCatalog, ReferenceDefault, ServicesCheck } from '@/lib/import/types';
+import type { BookingReference, ExtractResult, ListedOnly, ReferenceCatalog, ReferenceDefault, ServicesCheck } from '@/lib/import/types';
 
 const LOAD_FAILED = 'We could not load your services. Please try again.';
 
@@ -17,6 +17,7 @@ export function useServicesStep(sessionId: string, enabled: boolean) {
   const [catalog, setCatalog] = useState<ReferenceCatalog | null>(null);
   const [check, setCheck] = useState<ServicesCheck | null>(null);
   const [defaults, setDefaults] = useState<Record<string, ReferenceDefault>>({});
+  const [listedOnly, setListedOnly] = useState<ListedOnly[]>([]);
 
   const loadSession = useCallback(async () => {
     const data = await api.getSession(sessionId);
@@ -52,7 +53,9 @@ export function useServicesStep(sessionId: string, enabled: boolean) {
       }
       const found = api.referenceDefaults(sessionId).catch(() => null);
       await reload(true);
-      setDefaults(Object.fromEntries(((await found)?.suggestions ?? []).map((s) => [s.reference_id, s])));
+      const got = await found;
+      setDefaults(Object.fromEntries((got?.suggestions ?? []).map((s) => [s.reference_id, s])));
+      setListedOnly(got?.listed_only ?? []);
     } catch (e) {
       setError(importErrorMessage(e, LOAD_FAILED));
     }
@@ -67,5 +70,5 @@ export function useServicesStep(sessionId: string, enabled: boolean) {
     void start();
   }, [enabled, start]);
 
-  return { api, loading, error, setError, extract, refs, staffFileIds, resolved, catalog, check, setCheck, defaults, start, reload };
+  return { api, loading, error, setError, extract, refs, staffFileIds, resolved, catalog, check, setCheck, defaults, listedOnly, start, reload };
 }

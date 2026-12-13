@@ -11,7 +11,7 @@ export interface SettingChoiceCopy<V extends string> {
   options: readonly { value: V; label: string }[];
 }
 
-export function pastOutcomeCopy(count: number): SettingChoiceCopy<'completed' | 'booked'> {
+export function pastOutcomeCopy(count: number): SettingChoiceCopy<'completed' | 'no_show' | 'booked'> {
   const one = count === 1;
   return {
     setting: 'past_not_started_outcome',
@@ -20,6 +20,7 @@ export function pastOutcomeCopy(count: number): SettingChoiceCopy<'completed' | 
     legend: `Import ${one ? 'it' : 'them'} as`,
     options: [
       { value: 'completed', label: `Completed, so ${one ? 'it counts as a visit' : 'they count as visits'}` },
+      { value: 'no_show', label: `No-shows, as nobody checked ${one ? 'it' : 'them'} out` },
       { value: 'booked', label: 'Booked, as your file says' },
     ],
   };

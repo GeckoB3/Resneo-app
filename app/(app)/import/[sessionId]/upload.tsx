@@ -16,6 +16,7 @@ import { batchRetryWaitMs } from '@/lib/import/batch-retry';
 import { IMPORT_HUB_ROUTE, importStepRoute } from '@/lib/import/session-status';
 import { ExportGuide } from '@/components/import/ExportGuide';
 import { earlierUploadMessage } from '@/lib/import/export-guide-copy';
+import { SERVICE_LIST_REASON } from '@/lib/import/services-step-copy';
 import type { EarlierUpload, ImportFile, KindDetection, ReshapePreview, ReshapeResult } from '@/lib/import/types';
 import {
   canContinueUpload,
@@ -25,6 +26,7 @@ import {
   importFileMimeType,
   importFileTooLargeMessage,
   KIND_LABELS,
+  NOT_READ,
   sampleCsv,
 } from '@/lib/import/upload';
 import { shareTextFile } from '@/lib/share/share-text-file';
@@ -349,8 +351,8 @@ function UploadStep({ sessionId }: { sessionId: string }) {
         <Text variant="caption" tone="secondary">
           {anyReshaping
             ? "We're still turning a report into a table. You can continue when it's done."
-            : files.every((f) => f.file_type === 'ignore')
-              ? "Every file is marked Don't import. Choose what at least one of them is."
+            : files.every((f) => NOT_READ.has(f.file_type))
+              ? 'Add your client list or your appointments too. A service list on its own has nothing to bring in.'
               : 'Say what each file is: a client list, booking history or staff list.'}
         </Text>
       ) : null}
@@ -404,12 +406,17 @@ function FileCard({
           <Text variant="caption" tone="muted">
             {`${(f.row_count ?? 0).toLocaleString('en-GB')} rows, ${f.column_count ?? 0} columns`}
           </Text>
+          {f.file_type === 'services' ? (
+            <Text variant="caption" tone="success">
+              {SERVICE_LIST_REASON}
+            </Text>
+          ) : null}
           {det?.applied && f.file_type === 'ignore' ? (
             <Text variant="caption" tone="secondary">
               {det.reason}
             </Text>
           ) : null}
-          {det?.applied && f.file_type !== 'ignore' && f.file_type === det.detected_kind ? (
+          {det?.applied && !NOT_READ.has(f.file_type) && f.file_type === det.detected_kind ? (
             <Text variant="caption" tone="success">
               {`We think this is your ${(KIND_LABELS[det.detected_kind] ?? det.detected_kind).toLowerCase()}. Change it if that's wrong.`}
             </Text>

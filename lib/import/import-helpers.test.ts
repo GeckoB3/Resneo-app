@@ -95,10 +95,10 @@ describe('references step', () => {
   });
 
   it('seeds the create form from the booking data, 60 minutes by default', () => {
-    expect(defaultCreateDraft(ref({}), undefined)).toEqual({ name: 'Haircut', duration: '60', price: '', calendarIds: [] });
+    expect(defaultCreateDraft(ref({}), undefined)).toEqual({ name: 'Haircut', duration: '60', price: '', calendarIds: [], processing: null, category: null, addonOf: null, asAddon: false });
     expect(
       defaultCreateDraft(ref({}), { reference_id: 'r1', suggested_duration_minutes: 45, suggested_price_pence: 3500, sample_count: 3 }),
-    ).toEqual({ name: 'Haircut', duration: '45', price: '35.00', calendarIds: [] });
+    ).toMatchObject({ name: 'Haircut', duration: '45', price: '35.00', calendarIds: [] });
   });
 
   it('reads prices with any symbol, a decimal comma or a thousands comma', () => {

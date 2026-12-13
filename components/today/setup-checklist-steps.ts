@@ -124,9 +124,9 @@ export const POST_ONBOARDING_SETUP_STEPS: SetupStep[] = [
   },
   {
     key: 'import_bookings_customers',
-    label: 'Import your bookings and customers',
+    label: 'Import your clients and appointments',
     description:
-      'Bring your existing bookings and customer list into ResNeo so nothing is left behind.',
+      'Moving from another booking system? Bring your clients and appointments in, and set your services up from them.',
     // The in-app import wizard (same target as the More tab's "Import contacts").
     route: '/import' as Href,
     actionLabel: 'Import data',
@@ -204,7 +204,7 @@ function getGuestBookingStep(model: string | undefined): SetupStep {
     return {
       key: 'guest_booking_ready',
       label: 'Add your services',
-      description: 'Your booking page is empty until you add a service.',
+      description: 'Your booking page is empty until you add a service. Moving from another system? The data import sets them up from your files.',
       route: '/manage/services?setup=ai' as Href,
       actionLabel: 'Add your services',
     };

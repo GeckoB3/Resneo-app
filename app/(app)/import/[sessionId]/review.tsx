@@ -18,6 +18,7 @@ import { positionalSplitParts, type SplitDraft } from '@/lib/import/mapping-edit
 import { labelForFieldKey, offeredFieldsForFileType } from '@/lib/import/schema-fields';
 import { importStepRoute } from '@/lib/import/session-status';
 import type { ImportFile, MappingRow } from '@/lib/import/types';
+import { NOT_READ } from '@/lib/import/upload';
 import { savedWords, useImportAutosave } from '@/lib/import/useImportAutosave';
 import { isValueMapTarget, valueMapFromRows, type ValueMapEntry } from '@/lib/import/value-map';
 import { useVenueContext } from '@/providers/VenueProvider';
@@ -66,7 +67,7 @@ function ReviewStep({ sessionId }: { sessionId: string }) {
   const [split, setSplit] = useState<{ mappingId: string; fileType: string; sample: string; draft: SplitDraft } | null>(null);
   const load = useCallback(async () => {
     const data = await api.getSession(sessionId);
-    setFiles((data.files ?? []).filter((f) => f.file_type !== 'ignore'));
+    setFiles((data.files ?? []).filter((f) => !NOT_READ.has(f.file_type)));
     setMappings(data.mappings ?? []);
     setValueRows(data.value_rows ?? {});
   }, [api, sessionId]);

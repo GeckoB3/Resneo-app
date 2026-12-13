@@ -58,6 +58,7 @@ export const KIND_LABELS: Record<string, string> = {
   clients: 'Client list',
   bookings: 'Booking history',
   staff: 'Staff list',
+  services: 'Service list',
 };
 
 export const FILE_TYPE_OPTIONS: { value: string; label: string }[] = [
@@ -65,8 +66,12 @@ export const FILE_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'clients', label: 'Client list' },
   { value: 'bookings', label: 'Booking history' },
   { value: 'staff', label: 'Staff list' },
+  { value: 'services', label: 'Service list' },
   { value: 'ignore', label: "Don't import" },
 ];
+
+/** Files whose rows are not brought in: set aside, or a service list, which sets services up. */
+export const NOT_READ = new Set(['ignore', 'services']);
 
 /** Continue unlocks once every file has a label and nothing is being reorganised. */
 export function canContinueUpload(
@@ -77,7 +82,7 @@ export function canContinueUpload(
   return (
     files.length > 0 &&
     files.every((f) => f.file_type !== 'unknown') &&
-    files.some((f) => f.file_type !== 'ignore') &&
+    files.some((f) => !NOT_READ.has(f.file_type)) &&
     !anyReshaping
   );
 }

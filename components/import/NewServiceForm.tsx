@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { CalendarChips } from '@/components/import/CalendarChips';
-import { importStyles } from '@/components/import/ImportParts';
+import { TickRow, importStyles } from '@/components/import/ImportParts';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import type { CreateDraft } from '@/lib/import/references';
+import { addonOfWords, developmentWords } from '@/lib/import/services-step-copy';
 import type { CatalogEntity } from '@/lib/import/types';
 import { spacing } from '@/theme/index';
 
@@ -47,7 +48,17 @@ export function NewServiceForm({ draft, calendars, staffToMatch, symbol, busy, s
           onChangeText={(price) => onDraft({ ...draft, price })}
         />
       </View>
-      <CalendarChips calendars={calendars} chosen={draft.calendarIds} staffToMatch={staffToMatch} onChange={(calendarIds) => onDraft({ ...draft, calendarIds })} />
+      {draft.addonOf && draft.addonOf.length > 0 ? (
+        <TickRow label={addonOfWords(draft.addonOf)} checked={Boolean(draft.asAddon)} onChange={(asAddon) => onDraft({ ...draft, asAddon })} />
+      ) : null}
+      {!draft.asAddon && developmentWords(draft.processing, Number.parseInt(draft.duration, 10) || 0) ? (
+        <Text variant="caption" tone="secondary">
+          {developmentWords(draft.processing, Number.parseInt(draft.duration, 10) || 0)}
+        </Text>
+      ) : null}
+      {!draft.asAddon ? (
+        <CalendarChips calendars={calendars} chosen={draft.calendarIds} staffToMatch={staffToMatch} onChange={(calendarIds) => onDraft({ ...draft, calendarIds })} />
+      ) : null}
       <Button label="Add" loading={saving} disabled={busy || !draft.name.trim()} onPress={onAdd} />
       <View style={importStyles.tight}>
         <Text variant="caption" tone="secondary">
