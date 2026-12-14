@@ -171,6 +171,12 @@ export interface VenueBootstrap {
   stripe_subscription_id?: string | null;
   require_account_login_for_bookings?: boolean;
   /**
+   * The business has closed its public booking page (web `venues.booking_page_closed`): clients see
+   * its contact details and cannot book online; manage links and staff bookings keep working.
+   * Absent on older servers.
+   */
+  booking_page_closed?: boolean;
+  /**
    * While the venue is live in a collective, where each person's own link on its page lives (web
    * collective booking settings plan CBS-7): `/book/c/{collective_slug}/{venue slug}/{calendar slug}`.
    * Null outside one; absent on older servers. `calendar_ids` lists this venue's calendars on the

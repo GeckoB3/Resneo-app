@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 
 import { BookingSettingsPayments } from '@/components/payments/InPersonPayments';
+import { BookingPageClosedCard } from '@/components/manage/BookingPageClosedCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -1273,6 +1274,14 @@ export default function BookingSettingsScreen() {
           {collectiveParams ? <SeeAllCollectiveSettings /> : null}
           {signInQuestion.sheet}
         </Card>
+
+        {/* Close your booking page (web Settings, Booking settings, 14 Dec 2026): for a business that
+            books every appointment itself. Refused while live in a collective. */}
+        <BookingPageClosedCard
+          closed={venue.booking_page_closed === true}
+          inLiveCollective={Boolean(collective)}
+          selfRescheduleOn={resolvedFlags?.guest_self_reschedule === true}
+        />
 
         {/* Payments at your venue (the web's group of the same name, Appointments plans only):
             Card payments in person, the card reader, Tap to Pay on iPhone and the Checkout

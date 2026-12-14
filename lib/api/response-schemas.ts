@@ -414,6 +414,8 @@ export const venueBootstrapSchema = obj({
   feature_offers: opt(obj({})),
   /** SVC-F1: the bill has paused changes (`venueBillingLockOf`); null when it has not. */
   billing_lock: opt(z.enum(['past_due', 'ended'])),
+  /** The business has closed its public booking page (`venues.booking_page_closed`). Absent on older servers. */
+  booking_page_closed: bool.optional(),
 });
 
 const categoryRef = obj({ id: str, name: str, sort_order: num });

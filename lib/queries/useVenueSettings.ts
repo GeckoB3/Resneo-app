@@ -35,6 +35,8 @@ export interface UpdateVenueInput {
   active_booking_models?: string[];
   enabled_models?: string[];
   require_account_login_for_bookings?: boolean;
+  /** Close the public booking page (web Settings, Booking settings). Refused while live in a collective. */
+  booking_page_closed?: boolean;
   /**
    * The collective settings' version this screen read (web card-on-file plan §21.3 item 6). A host's
    * save of a collective setting names it; a save from an older read is refused with 412
