@@ -145,6 +145,8 @@ export interface CollectiveView {
     waitlistMode: string;
     anyAvailablePractitioner: boolean;
     staffFirstBookingFlow: boolean;
+    /** Avoid short gaps: 0 when Off (web 2026-12-14). Absent on older servers. */
+    minBookingGapMinutes?: number;
   };
   myVenueId: string;
   myMembershipStatus: CollectiveMemberStatus | null;

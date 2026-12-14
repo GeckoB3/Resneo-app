@@ -29,6 +29,12 @@ export const BOOKING_PAGE_CLOSED_CONFIRM_MESSAGE =
   'Clients will no longer be able to book online. Anyone who opens your booking page or booking link will see your contact details instead.\n\nClients who already have an appointment can still use the link in their confirmation. You can open your booking page again at any time.';
 export const BOOKING_PAGE_CLOSED_CONFIRM_LABEL = 'Close booking page';
 
+/** Joining or starting a collective while the booking page is closed (review 14 Dec 2026). */
+export const BOOKING_PAGE_CLOSED_JOIN_MESSAGE =
+  'Your booking page is closed. Open it again in Settings, Booking settings, before joining a collective, because clients book through the collective’s shared page.';
+export const BOOKING_PAGE_CLOSED_CREATE_MESSAGE =
+  'Your booking page is closed. Open it again in Settings, Booking settings, before starting a collective, because clients book through the collective’s shared page.';
+
 export const BOOKING_PAGE_CLOSED_SAVED_ON = 'Booking page closed. Clients now see your contact details instead.';
 export const BOOKING_PAGE_CLOSED_SAVED_OFF = 'Booking page open. Clients can book online again.';
 

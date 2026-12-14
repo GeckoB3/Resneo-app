@@ -15,7 +15,7 @@ import { OPEN_WEB_OFFLINE_MESSAGE } from '@/lib/web/openWebDashboard';
 import { SettingsPanel, appRouteForSettingsHref, memberRuleLines } from './SettingsPanel';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
-jest.mock('@/lib/haptics', () => ({ hapticSuccess: jest.fn(), hapticTap: jest.fn(), hapticWarning: jest.fn() }));
+jest.mock('@/lib/haptics', () => ({ hapticSelect: jest.fn(), hapticSuccess: jest.fn(), hapticTap: jest.fn(), hapticWarning: jest.fn() }));
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
@@ -161,6 +161,13 @@ describe('SettingsPanel for the host', () => {
     });
   });
 
+  it('saves Avoid short gaps for every business', async () => {
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    expect(screen.getByText('Avoid short gaps')).toBeTruthy();
+    await fireEvent.press(screen.getByText('30 min'));
+    expect(mockSave.mock.calls[0][0]).toEqual({ route: 'feature-flags', patch: { min_booking_gap: { minutes: 30 } }, version: 7 });
+  });
+
   it('changes the waitlist mode and the priority order', async () => {
     await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
     await fireEvent.press(screen.getByRole('radio', { name: 'Offer to all' }));
@@ -232,6 +239,12 @@ describe('SettingsPanel for a member', () => {
   });
 
   it('shows values as text under who sets them, with no switches', async () => {
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    expect(screen.getByText('Avoid short gaps: Off')).toBeTruthy();
+    expect(screen.queryByText('30 min')).toBeNull();
+  });
+
+  it('shows values as text under who sets them, with no switches (rules)', async () => {
     await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
     expect(screen.getByText("Set by Steph's. Ask Steph's to change it.")).toBeTruthy();
     expect(screen.queryByLabelText('Staff-first booking')).toBeNull();

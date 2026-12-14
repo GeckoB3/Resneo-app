@@ -2,6 +2,7 @@ import { StyleSheet } from 'react-native';
 
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
+import { minBookingGapSummary } from '@/lib/booking/min-booking-gap';
 import { hostSettingsNote } from '@/lib/linked/collective-membership-copy';
 import { spacing } from '@/theme/index';
 import type { CollectiveView } from '@/types/collectives';
@@ -41,6 +42,11 @@ export function CollectiveBookingSettingsSummary({ collective }: { collective: C
       <Text variant="bodySmall" tone="secondary">
         {`Clients choose the person first: ${onOff(s?.staffFirstBookingFlow ?? collective.hostStaffFirstBookingFlow)}`}
       </Text>
+      {s ? (
+        <Text variant="bodySmall" tone="secondary">
+          {minBookingGapSummary(s.minBookingGapMinutes ?? 0)}
+        </Text>
+      ) : null}
       <Text variant="caption" tone="muted">
         {`From ${host}’s own settings: the address, phone and website in the header and the currency and wording (Settings, Profile), and the opening hours shown to clients (Settings, Business hours).`}
       </Text>

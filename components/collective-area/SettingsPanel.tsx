@@ -9,6 +9,8 @@
  * is obviously collective-wide, so saves here ask no question (amendment 3), only the line at the
  * top says so.
  */
+import { MinBookingGapRow } from '@/components/manage/MinBookingGapRow';
+import { MIN_BOOKING_GAP_TITLE, minBookingGapLabel } from '@/lib/booking/min-booking-gap';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter, type Href } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
@@ -331,6 +333,13 @@ function BookingRulesPart({ data, collectiveId }: { data: CollectiveSettingsPayl
                 ) : null}
               </View>
             ))}
+            <MinBookingGapRow
+              withTopBorder
+              minutes={rules.min_booking_gap_minutes ?? 0}
+              readOnly={false}
+              saving={saving}
+              onChange={(minutes) => run({ route: 'feature-flags', patch: { min_booking_gap: { minutes } } })}
+            />
           </View>
         ) : (
           <View testID="collective-rules-read-only" style={styles.readOnly}>
@@ -364,6 +373,7 @@ export function memberRuleLines(data: CollectiveSettingsPayload): string[] {
       );
     }
   }
+  lines.push(`${MIN_BOOKING_GAP_TITLE}: ${minBookingGapLabel(rules.min_booking_gap_minutes ?? 0)}`);
   return lines;
 }
 

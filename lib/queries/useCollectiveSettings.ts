@@ -57,6 +57,8 @@ export interface CollectiveSettingsPayload {
       staff_first_booking_flow: boolean;
     };
     waitlist_mode: string;
+    /** Avoid short gaps: 0 when Off (web 2026-12-14). Absent on older servers, read as Off. */
+    min_booking_gap_minutes?: number;
     any_available_practitioner_config: { mode: 'priority' | 'random'; calendar_order: string[] };
     calendars: CollectiveSettingsCalendar[];
     /** Where a block on a client applies (web 2026-11-19, BC4). Absent on older servers. */

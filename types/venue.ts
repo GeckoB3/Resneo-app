@@ -78,6 +78,8 @@ export type VenueFeatureFlagsRaw = Partial<
   compliance?: ComplianceConfig;
   /** Appointment-waitlist mode config. */
   waitlist_config?: WaitlistConfig;
+  /** Avoid short gaps (web Docs/avoid-short-gaps-plan.md): absent when Off. Saving 0 removes it. */
+  min_booking_gap?: { minutes: number };
 };
 
 /**

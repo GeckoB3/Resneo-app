@@ -12,6 +12,8 @@ import {
 
 import { BookingSettingsPayments } from '@/components/payments/InPersonPayments';
 import { BookingPageClosedCard } from '@/components/manage/BookingPageClosedCard';
+import { MinBookingGapRow } from '@/components/manage/MinBookingGapRow';
+import { parseMinBookingGap, type MinBookingGapMinutes } from '@/lib/booking/min-booking-gap';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -594,6 +596,13 @@ function FeatureFlagsCard({ resolvedFlags, rawFlags, disabled }: FeatureFlagsCar
 
   const isSaving = updateFlags.isPending;
 
+  /** Avoid short gaps: 0 removes it (the server deletes the key at 0). */
+  function saveMinBookingGap(minutes: MinBookingGapMinutes) {
+    if (memberReadOnly) return;
+    const saved = collectiveParams ? collectiveSettingsCopy.savedForCollective(collectiveParams) : undefined;
+    question.ask(() => void persist({ ...localRaw, min_booking_gap: { minutes } }, saved), Boolean(collectiveParams));
+  }
+
   return (
     <Card>
       <Text variant="label">Optional booking features</Text>
@@ -805,6 +814,18 @@ function FeatureFlagsCard({ resolvedFlags, rawFlags, disabled }: FeatureFlagsCar
             </View>
           );
         })}
+        <MinBookingGapRow
+          withTopBorder
+          minutes={parseMinBookingGap(localRaw)}
+          readOnly={Boolean(collectiveParams) && memberReadOnly}
+          saving={isSaving}
+          onChange={saveMinBookingGap}
+          collectiveLine={
+            collectiveParams &&
+            (memberReadOnly ? collectiveSettingsCopy.setByHost(collectiveParams) : `For every business in ${collectiveParams.collective}`)
+          }
+          seeAll={collectiveParams ? <SeeAllCollectiveSettings /> : null}
+        />
       </View>
       {question.sheet}
     </Card>
