@@ -181,4 +181,21 @@ describe('CombinedPageMemberSummary', () => {
     expect(screen.getByRole('button', { name: 'Open Linked businesses' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Open Manage Collective' })).toBeNull();
   });
+
+  it('leaves out the people card when the screen edits them below (a resting own page)', async () => {
+    const view = await render(<CombinedPageMemberSummary collective={collective('replicas')} />);
+    expect(screen.getByTestId('collective-your-people')).toBeTruthy();
+    expect(screen.getByText(/Open this business’s own page above/)).toBeTruthy();
+    await view.rerender(<CombinedPageMemberSummary collective={collective('replicas')} peopleEditedBelow />);
+    expect(screen.queryByTestId('collective-your-people')).toBeNull();
+  });
+
+  it('opens the people right here when the screen offers it', async () => {
+    const onEditPeople = jest.fn();
+    await render(<CombinedPageMemberSummary collective={collective('replicas')} onEditPeople={onEditPeople} />);
+    await act(async () => {
+      fireEvent.press(screen.getByText('Edit your people'));
+    });
+    expect(onEditPeople).toHaveBeenCalled();
+  });
 });

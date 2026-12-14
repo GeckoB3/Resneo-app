@@ -103,8 +103,14 @@ export function CombinedPageMemberSummary({
   collective,
   onOpenManageCollective,
   onOpenLinkedVenues,
+  peopleEditedBelow = false,
+  onEditPeople,
 }: {
   collective: CollectiveView;
+  /** Opens this venue's people (Team profiles) right here, so no own-page detour (review 14 Dec 2026). */
+  onEditPeople?: () => void;
+  /** The Booking page screen edits this venue's people further down (its own page is resting). */
+  peopleEditedBelow?: boolean;
   /** Shared services: Manage Collective, where the calendars are chosen and Leave is. */
   onOpenManageCollective?: () => void;
   /** An older collective: Linked venues, as before. */
@@ -207,16 +213,23 @@ export function CombinedPageMemberSummary({
 
       <MemberContactDetails hostName={host} />
 
-      {/* Web collective booking settings plan §7.6: where the member's people on the page come from. */}
-      <Card style={styles.card} testID="collective-your-people">
-        <Text variant="label">{collectiveSettingsCopy.yourPeopleTitle}</Text>
-        <Text variant="bodySmall" tone="secondary">
-          {collectiveSettingsCopy.yourPeopleBody(collective.name)}
-        </Text>
-        <Text variant="caption" tone="muted">
-          Go to your own page&rsquo;s settings above, then open Meet the team.
-        </Text>
-      </Card>
+      {/* Web collective booking settings plan §7.6: where the member's people on the page come from.
+          Left out when the screen edits them below, as the web does (peopleEditedBelow). */}
+      {peopleEditedBelow ? null : (
+        <Card style={styles.card} testID="collective-your-people">
+          <Text variant="label">{collectiveSettingsCopy.yourPeopleTitle}</Text>
+          <Text variant="bodySmall" tone="secondary">
+            {collectiveSettingsCopy.yourPeopleBody(collective.name)}
+          </Text>
+          {onEditPeople ? (
+            <Button label="Edit your people" size="sm" variant="secondary" onPress={onEditPeople} testID="edit-your-people" />
+          ) : (
+            <Text variant="caption" tone="muted">
+              Open this business&rsquo;s own page above, then Meet the team.
+            </Text>
+          )}
+        </Card>
+      )}
 
       <CollectiveBookingSettingsSummary collective={collective} />
     </View>

@@ -17,6 +17,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useRouter: () => ({ push: jest.fn() }),
+  useFocusEffect: () => undefined,
 }));
 
 // Stub the public booking origin so the snippet is deterministic.
@@ -97,8 +98,9 @@ jest.mock('@/lib/queries/useSlugAvailable', () => ({
 // The combined-page notice (R24-3) reads the venue's collectives. Most tests use a
 // venue that books for itself (an empty list); the collective tests set one.
 let mockCollectives: Record<string, unknown>[] = [];
+let mockOwnPage: Record<string, unknown> | null = null;
 jest.mock('@/lib/queries/useCollectives', () => ({
-  useCollectives: () => ({ data: { collectives: mockCollectives }, isLoading: false }),
+  useCollectives: () => ({ data: { collectives: mockCollectives, own_page: mockOwnPage }, isLoading: false, refetch: jest.fn() }),
 }));
 // The combined scope's manager is exercised in its own tests.
 jest.mock('@/components/linked/CombinedPageScopeContent', () => ({
@@ -126,6 +128,7 @@ async function changeText(node: Parameters<typeof fireEvent.changeText>[0], valu
 
 beforeEach(() => {
   mockCollectives = [];
+  mockOwnPage = null;
   mockSetStringAsync.mockClear();
   mockUpdateVenueAsync.mockClear();
   mockUpdateConfigAsync.mockClear();
@@ -356,5 +359,116 @@ describe('Booking page: Share link (web FR-7)', () => {
     );
     expect(mockReportActivation).toHaveBeenCalledWith('token-1', 'booking_link_shared');
     shareSpy.mockRestore();
+  });
+});
+
+/** Every link hands over and nothing else stays on the own page (web `ownPageIsResting`). */
+const RESTING_OWN_PAGE = {
+  collective_id: 'col-1',
+  status: 'handing_over',
+  reason: null,
+  still_shows: null,
+  own_path: '/book/plus-1',
+  resting: true,
+};
+
+describe('Booking page: a resting own page shows only the combined page (owner, 14 Dec 2026)', () => {
+  it('offers no own page, and keeps a member’s emails and people under "Still yours to set"', async () => {
+    mockCollectives = [liveCollective({ isHost: false, hostVenueId: 'v2' })];
+    mockOwnPage = RESTING_OWN_PAGE;
+    await act(async () => {
+      render(<BookingPageScreen />);
+    });
+
+    expect(screen.queryByText('This business’s own page')).toBeNull();
+    expect(screen.queryByText('Open your own page settings')).toBeNull();
+    expect(screen.getByText('Still yours to set')).toBeTruthy();
+    expect(screen.getByTestId('still-yours-emails')).toBeTruthy();
+    expect(screen.getByText('Use my brand colour in customer emails')).toBeTruthy();
+    expect(screen.getByTestId('still-yours-people')).toBeTruthy();
+    // The own page's design controls are not offered.
+    expect(screen.queryByText('Font style')).toBeNull();
+    expect(screen.queryByText('Public page tabs')).toBeNull();
+  });
+
+  it('saves the email colour from the combined page', async () => {
+    jest.useFakeTimers();
+    try {
+      mockCollectives = [liveCollective({ isHost: false, hostVenueId: 'v2' })];
+      mockOwnPage = RESTING_OWN_PAGE;
+      await act(async () => {
+        render(<BookingPageScreen />);
+      });
+      await changeText(screen.getByLabelText('Brand colour'), '#7c3aed');
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(mockUpdateConfigAsync).toHaveBeenCalledWith(expect.objectContaining({ brand_primary: '#7c3aed' }));
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('gives the host its emails but not a people card (its people are on the collective page it edits)', async () => {
+    mockCollectives = [liveCollective()];
+    mockOwnPage = RESTING_OWN_PAGE;
+    await act(async () => {
+      render(<BookingPageScreen />);
+    });
+
+    expect(screen.getByTestId('still-yours-emails')).toBeTruthy();
+    expect(screen.queryByTestId('still-yours-people')).toBeNull();
+    expect(screen.queryByText('This business’s own page')).toBeNull();
+  });
+
+  it('keeps the switch while the own page still shows something', async () => {
+    mockCollectives = [liveCollective()];
+    mockOwnPage = { ...RESTING_OWN_PAGE, status: 'partial', still_shows: 'classes', resting: false };
+    await act(async () => {
+      render(<BookingPageScreen />);
+    });
+
+    expect(screen.getByText('This business’s own page')).toBeTruthy();
+    expect(screen.queryByText('Still yours to set')).toBeNull();
+  });
+
+  it('offers no own page while a shop or voucher page is open either, and keeps their look under "Still yours to set"', async () => {
+    mockCollectives = [liveCollective({ isHost: false, hostVenueId: 'v2' })];
+    mockOwnPage = { ...RESTING_OWN_PAGE, resting: false };
+    await act(async () => {
+      render(<BookingPageScreen />);
+    });
+
+    expect(screen.queryByText('This business’s own page')).toBeNull();
+    expect(screen.getByText('Your shop, vouchers and emails')).toBeTruthy();
+    expect(screen.getByText('Cover photo')).toBeTruthy();
+    expect(screen.getByText('Font style')).toBeTruthy();
+    expect(screen.queryByText('Public page tabs')).toBeNull();
+  });
+
+  it('follows a contact choice saved on the combined page, so the next autosave does not undo it', async () => {
+    jest.useFakeTimers();
+    try {
+      mockCollectives = [liveCollective({ isHost: false, hostVenueId: 'v2' })];
+      mockOwnPage = RESTING_OWN_PAGE;
+      const view = await act(async () => render(<BookingPageScreen />));
+      // MemberContactDetails saved a new choice; the venue refetch brings it back.
+      mockVenue = {
+        ...(mockVenue as Record<string, unknown>),
+        booking_page_config: { contact_display: { top: { email: true } } },
+      };
+      await act(async () => {
+        view.rerender(<BookingPageScreen />);
+      });
+      await changeText(screen.getByLabelText('Brand colour'), '#7c3aed');
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+      const sent = (mockUpdateConfigAsync.mock.calls as unknown as Array<[Record<string, unknown>]>).at(-1)![0];
+      expect(sent.brand_primary).toBe('#7c3aed');
+      expect((sent.contact_display as Record<string, { email?: boolean }> | undefined)?.top?.email).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

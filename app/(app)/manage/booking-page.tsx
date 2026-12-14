@@ -1,7 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { collectiveSettingsCopy, ownPageStatusLine } from '@/lib/linked/collective-settings-copy';
 import { Image } from 'expo-image';
-import { Stack, useRouter, type Href } from 'expo-router';
+import { useFocusEffect, Stack, useRouter, type Href } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -194,14 +194,31 @@ export default function BookingPageScreen() {
     : null;
   const ownPageStatus =
     collectiveNote && ownPage && ownPageParams ? ownPageStatusLine(ownPage, ownPageParams) : null;
+  // The own scope shows only while the own page still takes bookings (classes or events the
+  // collective does not list, or the collective page not live yet), so its note says which.
   const ownScopeNote = ownPageParams
-    ? ownPage?.status === 'handing_over'
-      ? collectiveSettingsCopy.ownHandedOver(ownPageParams)
-      : ownPage?.status === 'partial' && ownPage.still_shows
-        ? collectiveSettingsCopy.ownPartial({ ...ownPageParams, list: ownPage.still_shows })
-        : `These settings shape your own booking page at /book/${venue?.slug ?? ''}, which clients can still open.`
+    ? ownPage?.status === 'partial' && ownPage.still_shows
+      ? `${collectiveSettingsCopy.ownPartial({ ...ownPageParams, list: ownPage.still_shows })} ${
+          collectiveNote?.isHost ? collectiveSettingsCopy.peopleHost(ownPageParams) : collectiveSettingsCopy.peopleMember(ownPageParams)
+        }`
+      : `These settings shape your own booking page at /book/${venue?.slug ?? ''}, which clients can still open.`
     : null;
   const [scope, setScope] = useState<BookingPageScope>('combined');
+  // What the own page does depends on things set on other screens (an online shop or voucher page,
+  // the collective's catalogue), so read it again whenever this screen comes back into view.
+  const refetchCollectives = collectivesQuery.refetch;
+  useFocusEffect(
+    useCallback(() => {
+      if (isAdmin) void refetchCollectives();
+    }, [isAdmin, refetchCollectives]),
+  );
+  // Every booking link of the own page goes to the collective page (web `ownPageHandsOverFully`):
+  // the own page takes no bookings, so the screen shows the combined page only, with what still
+  // counts of the own page under "Still yours to set" (web, review 14 Dec 2026). While its own shop
+  // or voucher page is open (handing over yet not resting), those pages' look is kept there too.
+  const ownPageHandsOver = Boolean(collectiveNote) && ownPage?.status === 'handing_over';
+  const ownShopOpen = ownPageHandsOver && ownPage?.resting === false;
+  const effectiveScope: BookingPageScope = ownPageHandsOver ? 'combined' : scope;
 
   const updateConfig = useUpdateBookingPageConfig();
   const uploadLogo = useUploadVenueLogo();
@@ -299,6 +316,26 @@ export default function BookingPageScreen() {
     setSlugSaveStatus('idle');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venue?.id]);
+
+  // A member's "Our locations" choice saves on its own (MemberContactDetails, combined scope). Follow
+  // the stored value, and the autosave baseline with it, so the next autosave of anything else here
+  // does not send the old choice back (review 14 Dec 2026).
+  const storedContactDisplayJson = JSON.stringify(venue?.booking_page_config?.contact_display ?? null);
+  const seenContactDisplayRef = useRef(storedContactDisplayJson);
+  useEffect(() => {
+    if (seenContactDisplayRef.current === storedContactDisplayJson) return;
+    seenContactDisplayRef.current = storedContactDisplayJson;
+    if (!venue) return;
+    const next = resolveContactDisplay(venue.booking_page_config ?? null);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follow a value saved elsewhere on this screen
+    setContactDisplay(next);
+    if (lastSavedJsonRef.current !== null) {
+      const baseline = JSON.parse(lastSavedJsonRef.current) as Record<string, unknown>;
+      baseline.contact_display = next;
+      lastSavedJsonRef.current = JSON.stringify(baseline);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedContactDisplayJson]);
 
   const normalizedPrimary = useMemo(() => normalizeHexColor(primary), [primary]);
   const lowContrast = normalizedPrimary ? primaryNeedsDarkText(normalizedPrimary) : false;
@@ -434,6 +471,9 @@ export default function BookingPageScreen() {
     (next: boolean) => {
       setShowTeam(next);
       if (next) return; // turning ON never changes per-member hidden flags
+      // In a collective the same profiles show on its page, so the own tab hides only the tab (web
+      // `peopleOnCollectivePage`, review 14 Dec 2026).
+      if (collectiveNote) return;
       const profiles = venue?.booking_page_config?.team_profiles;
       if (!profiles || Object.keys(profiles).length === 0) return;
       const hasVisible = Object.values(profiles).some((p) => p && p.hidden !== true);
@@ -444,7 +484,7 @@ export default function BookingPageScreen() {
       }
       void updateConfig.mutateAsync({ team_profiles: cascaded }).catch(() => undefined);
     },
-    [venue?.booking_page_config?.team_profiles, updateConfig],
+    [venue?.booking_page_config?.team_profiles, updateConfig, collectiveNote],
   );
 
   const slug = venue?.slug ?? null;
@@ -573,23 +613,184 @@ export default function BookingPageScreen() {
     );
   }
 
+  // What still counts of a resting own page, edited on the combined scope (web BookingPageEditor
+  // `focus`): the logo and colour on this business's emails, and a member's people on the page.
+  const stillYoursToSet = ownPageHandsOver && collectiveNote ? (
+    <>
+      <SectionHeader title="Still yours to set" />
+      <Text variant="bodySmall" tone="secondary">
+        {ownShopOpen
+          ? 'Each business sets these for itself while it is in the collective. Your online shop and gift voucher pages use them too. Changes save automatically.'
+          : 'Each business sets these for itself while it is in the collective. Changes save automatically.'}
+      </Text>
+      <Card style={styles.card} testID="still-yours-emails">
+        <Text variant="label">{ownShopOpen ? 'Your shop, vouchers and emails' : 'Your emails'}</Text>
+        <Text variant="caption" tone="muted">
+          {ownShopOpen
+            ? 'The logo, cover photo, colour and font on your online shop and gift voucher pages, and the logo and colour on the emails your clients get about bookings with you.'
+            : 'The logo and colour on the emails your clients get about their bookings with you.'}
+        </Text>
+        <ImageRow
+          label="Logo"
+          imageUrl={logoUrl}
+          uploading={uploadLogo.isPending}
+          removing={updateVenue.isPending}
+          onUpload={() => void handleLogoUpload()}
+          onRemove={() => void handleRemoveImage('logo')}
+          adjustLabel="Reposition"
+          onAdjust={() => setOpenSheet('logoFraming')}
+        />
+        {ownShopOpen ? (
+          <ImageRow
+            label="Cover photo"
+            imageUrl={coverUrl}
+            uploading={uploadCover.isPending}
+            removing={updateVenue.isPending}
+            onUpload={() => void handleCoverUpload()}
+            onRemove={() => void handleRemoveImage('cover')}
+            adjustLabel="Crop"
+            onAdjust={() => setOpenSheet('coverCrop')}
+            wide
+            cropBox={coverCropBox}
+          />
+        ) : null}
+        <ColourField
+          label="Brand colour"
+          value={primary}
+          preview={normalizedPrimary}
+          onChange={setPrimary}
+          onReset={() => setPrimary('')}
+        />
+        <SwatchRow onPick={(hex) => setPrimary(hex)} />
+        {ownShopOpen ? (
+          <>
+            <Text variant="label" tone="secondary" style={styles.fontLabel}>Font style</Text>
+            <View style={styles.chipWrap}>
+              {BOOKING_FONT_PRESETS.map((preset) => {
+                const selected = fontPreset === preset.key;
+                return (
+                  <Pressable
+                    key={preset.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => setFontPreset(preset.key)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      {
+                        backgroundColor: selected ? colors.brand : colors.surface,
+                        borderColor: selected ? colors.brand : colors.border,
+                        opacity: pressed ? 0.75 : 1,
+                      },
+                    ]}>
+                    <Text variant="label" color={selected ? colors.onBrand : colors.textSecondary}>
+                      {preset.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+        <View style={styles.brandEmailsRow}>
+          <SwitchRow
+            label="Use my brand colour in customer emails"
+            value={brandEmails && normalizedPrimary !== null}
+            onValueChange={(next) => {
+              if (normalizedPrimary) setBrandEmails(next);
+            }}
+          />
+          <Text variant="caption" tone="muted">
+            {normalizedPrimary
+              ? `Buttons, links and highlights in booking confirmations, reminders and receipts. Leave this off to keep the ResNeo colours.${
+                  lowContrast ? ' A light colour is darkened a little in emails so white button text stays readable.' : ''
+                }`
+              : 'Choose a brand colour first.'}
+          </Text>
+        </View>
+        {colourError ? (
+          <Text variant="bodySmall" tone="danger">
+            Colours must be a 6-digit hex like #003b6f. Fix this to keep saving.
+          </Text>
+        ) : null}
+      </Card>
+      {collectiveNote.isHost ? null : (
+        <Card style={styles.card} testID="still-yours-people">
+          <Text variant="label">{collectiveSettingsCopy.yourPeopleTitle}</Text>
+          <Text variant="caption" tone="muted">
+            Photos, bios, and specialties for your own team on the collective page. The host can change how they read there.
+          </Text>
+          <NavRow
+            label="Team profiles"
+            summary={teamProfileCount > 0 ? `${teamProfileCount} with a profile` : 'Add photos & bios'}
+            onPress={() => setOpenSheet('team')}
+          />
+        </Card>
+      )}
+      <LogoFramingSheet
+        visible={openSheet === 'logoFraming'}
+        imageUrl={logoUrl}
+        value={logoCrop}
+        onClose={() => setOpenSheet(null)}
+        onSave={(next) => {
+          setLogoCrop(next);
+          setOpenSheet(null);
+        }}
+      />
+      {ownShopOpen ? (
+        <CoverCropperSheet
+          visible={openSheet === 'coverCrop'}
+          imageUrl={coverUrl}
+          value={coverCropBox}
+          onClose={() => setOpenSheet(null)}
+          onSave={(next) => {
+            setCoverCropBox(next);
+            setOpenSheet(null);
+          }}
+        />
+      ) : null}
+    </>
+  ) : null;
+
   // The combined scope: the host's manager inline, or the member's summary.
-  if (collectiveNote && scope === 'combined') {
+  if (collectiveNote && effectiveScope === 'combined') {
     return (
       <Screen scroll keyboardAvoiding contentContainerStyle={styles.content}>
-        <Stack.Screen options={{ headerShown: true, title: 'Booking page' }} />
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            title: 'Booking page',
+            headerRight: () =>
+              ownPageHandsOver && saveLabel ? (
+                <Text
+                  variant="caption"
+                  color={saveStatus === 'error' ? colors.danger : colors.textMuted}
+                  style={styles.saveStatus}>
+                  {saveLabel}
+                </Text>
+              ) : null,
+          }}
+        />
         <CombinedPageScopeSwitch
           collective={collectiveNote}
-          scope={scope}
+          scope={effectiveScope}
           onScopeChange={setScope}
           statusLine={ownPageStatus}
-          resting={ownPage?.resting === true}
+          resting={ownPageHandsOver}
+          ownPageShowing={ownPage?.status === 'showing'}
         />
         <CombinedPageScopeContent
           collectiveId={collectiveNote.id}
           onOpenManageCollective={() => router.push('/collective-area' as Href)}
           onOpenLinkedVenues={() => router.push('/linked-venues' as Href)}
           onDissolved={() => setScope('own')}
+          peopleEditedBelow={ownPageHandsOver}
+          onEditPeople={() => setOpenSheet('team')}
+        />
+        {stillYoursToSet}
+        <TeamProfilesSheet
+          visible={openSheet === 'team'}
+          onClose={() => setOpenSheet(null)}
+          title={collectiveSettingsCopy.yourPeopleTitle}
         />
         {combinedEmbed ? (
           <EmbedAndQrSection
@@ -628,10 +829,11 @@ export default function BookingPageScreen() {
         <>
           <CombinedPageScopeSwitch
             collective={collectiveNote}
-            scope={scope}
+            scope={effectiveScope}
             onScopeChange={setScope}
             statusLine={ownPageStatus}
-            resting={ownPage?.resting === true}
+            resting={ownPageHandsOver}
+            ownPageShowing={ownPage?.status === 'showing'}
           />
           <Text variant="bodySmall" tone="secondary" testID="own-page-scope-note">
             {ownScopeNote}
@@ -918,7 +1120,12 @@ export default function BookingPageScreen() {
 
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         <SwitchRow label="Meet the team tab" value={showTeam} onValueChange={handleToggleTeam} />
-        {showTeam ? (
+        {collectiveNote ? (
+          <Text variant="caption" tone="muted">
+            {`This only changes your own page. Your people still show on the ${collectiveNote.name} page.`}
+          </Text>
+        ) : null}
+        {showTeam || collectiveNote ? (
           <NavRow
             label="Team profiles"
             summary={teamProfileCount > 0 ? `${teamProfileCount} with a profile` : 'Add photos & bios'}

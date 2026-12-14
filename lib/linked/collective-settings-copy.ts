@@ -63,24 +63,37 @@ export const collectiveSettingsCopy = {
     `You cannot switch appointments off while ${venue} is in a collective, because the collective page needs them.`,
   timezoneLocked: (p: CollectiveSettingsParams) =>
     `You cannot change your timezone while you are part of ${p.collective}, because every business in it uses the same timezone.`,
-  ownHandedOver: (p: CollectiveSettingsParams) =>
-    `Clients who open your own page are taken to the ${p.collective} page, so they don't see these settings. One thing here still shows there: your people's photos and a few words about them, under Meet the team. Everything else is kept for if you leave ${p.collective}.`,
   ownPartial: (p: CollectiveSettingsParams & { list: string }) =>
-    `Your own page still shows ${p.list}. Everything else is on the ${p.collective} page. Your people's photos and a few words about them, under Meet the team, show there too.`,
+    `Your own page still shows ${p.list}. Everything else is on the ${p.collective} page.`,
+  /** After the own-page note: where a member's people on the collective page come from (web `cbs.page.peopleMember`). */
+  peopleMember: (p: CollectiveSettingsParams) =>
+    `Your people's photos and a few words about them, under Meet the team, also show on the ${p.collective} page, unless ${p.host} has written its own for someone there.`,
+  /** The host's (web `cbs.page.peopleHost`). */
+  peopleHost: (p: CollectiveSettingsParams) => `Your people on the ${p.collective} page are set on the Combined page.`,
   yourPeopleTitle: 'Your people on the page',
   yourPeopleBody: (collective: string) =>
-    `Each of your people shows on the ${collective} page with the photo and the few words you gave them under Meet the team on your own page's settings.`,
+    `Each of your people shows on the ${collective} page with the photo and the few words you give them under Meet the team. If the host business writes its own for someone, that version shows instead.`,
   linkCollective: (p: CollectiveSettingsParams & { person: string }) =>
     `While you're in ${p.collective}, share this link. It opens the ${p.collective} page with ${p.person} already chosen. The older link still works.`,
 };
 
 /** The own page's status line (web `bp.status.*`, `bp.reason.*`), word for word. */
 export function ownPageStatusLine(
-  ownPage: { status: 'handing_over' | 'partial' | 'showing'; reason: string | null; resting?: boolean },
+  ownPage: {
+    status: 'handing_over' | 'partial' | 'showing';
+    reason: string | null;
+    resting?: boolean;
+    still_shows?: string | null;
+    own_path?: string | null;
+  },
   names: { collective: string; host: string },
 ): string {
   if (ownPage.resting) {
     return `Your own booking page is resting while you are part of ${names.collective}. Clients who open it go to the ${names.collective} page, and your design comes back if you leave.`;
+  }
+  if (ownPage.status === 'partial' && ownPage.still_shows && ownPage.own_path) {
+    // Web parity: `bp.status.redirectingPartial` (review 14 Dec 2026).
+    return `Clients who visit your own booking page are sent to the ${names.collective} page, but your ${ownPage.still_shows} are still bookable at ${ownPage.own_path}.`;
   }
   if (ownPage.status !== 'showing') {
     return `Clients who visit your own booking page are sent to the ${names.collective} page.`;

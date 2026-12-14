@@ -93,6 +93,8 @@ export function useUpdateVenue() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.venue.all() });
+      // The collective page shows the host's details and what each own page does (review 14 Dec 2026).
+      void queryClient.invalidateQueries({ queryKey: queryKeys.collectives.all() });
     },
   });
 }

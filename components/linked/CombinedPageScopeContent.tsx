@@ -20,8 +20,14 @@ export function CombinedPageScopeContent({
   onOpenManageCollective,
   onOpenLinkedVenues,
   onDissolved,
+  peopleEditedBelow = false,
+  onEditPeople,
 }: {
   collectiveId: string;
+  /** Opens this venue's people (Team profiles) from the member's summary. */
+  onEditPeople?: () => void;
+  /** The screen edits this venue's people below the summary (its own page is resting). */
+  peopleEditedBelow?: boolean;
   /** A member on shared services: Manage Collective, where Leave is (CQ-10.6). */
   onOpenManageCollective: () => void;
   /** A member of an older collective: Linked venues, as before. */
@@ -57,6 +63,8 @@ export function CombinedPageScopeContent({
       <CombinedPageMemberSummary
         collective={collective}
         onOpenManageCollective={onOpenManageCollective}
+        peopleEditedBelow={peopleEditedBelow}
+        onEditPeople={onEditPeople}
         onOpenLinkedVenues={onOpenLinkedVenues}
       />
     );

@@ -25,6 +25,8 @@ import { useTheme } from '@/theme/useTheme';
 type TeamProfilesSheetProps = {
   visible: boolean;
   onClose: () => void;
+  /** The heading: "Your people on the page" when opened for a collective page (review 14 Dec 2026). */
+  title?: string;
 };
 
 type ProfileMap = Record<string, BookingTeamProfile>;
@@ -43,7 +45,7 @@ const THUMB = 64;
  * (no second stacked Sheet — flaky on iOS) and are drafts like the photo itself:
  * they publish on "Save team profiles". A replaced photo starts centred.
  */
-export function TeamProfilesSheet({ visible, onClose }: TeamProfilesSheetProps) {
+export function TeamProfilesSheet({ visible, onClose, title = 'Meet the team' }: TeamProfilesSheetProps) {
   const { colors } = useTheme();
   const toast = useToast();
   const { venue } = useVenueContext();
@@ -123,7 +125,7 @@ export function TeamProfilesSheet({ visible, onClose }: TeamProfilesSheetProps) 
       ) : (
         <>
           <View style={styles.header}>
-            <Text variant="subheading">Meet the team</Text>
+            <Text variant="subheading">{title}</Text>
             <IconButton
               icon={{ ios: 'xmark', android: 'close', web: 'close' }}
               accessibilityLabel="Close"
