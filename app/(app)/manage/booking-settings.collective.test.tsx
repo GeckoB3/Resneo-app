@@ -222,8 +222,8 @@ describe('Booking settings for the host of a live collective', () => {
   it('links each collective row to every collective setting in one place', async () => {
     await render(<BookingSettingsScreen />);
     const links = screen.getAllByTestId('see-all-collective-settings');
-    // Sign-in and the four optional features the collective decides.
-    expect(links).toHaveLength(5);
+    // Sign-in, the four optional features the collective decides, and Avoid short gaps.
+    expect(links).toHaveLength(6);
     await fireEvent.press(links[0]);
     expect(mockPush).toHaveBeenCalledWith('/collective-area?tab=settings');
   });

@@ -58,6 +58,7 @@ export function RescheduleSheet({ booking, visible, onClose }: Props) {
     date: visible ? date : null,
     serviceId: booking.appointment_service_id,
     practitionerId: booking.practitioner_id,
+    excludeBookingId: booking.booking_id,
   });
 
   const reschedule = useRescheduleBooking(booking.booking_id);

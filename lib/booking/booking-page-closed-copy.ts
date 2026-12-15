@@ -51,3 +51,7 @@ export const BOOKING_PAGE_CLOSED_GUEST_BODY =
   'Online booking is not available here. To make an appointment, please get in touch.';
 export const BOOKING_PAGE_CLOSED_GUEST_EXISTING =
   'Already have an appointment? Use the link in your confirmation email or text message to change or cancel it.';
+/** The closed page's links to what stays open, and for a lost confirmation link (review 15 Dec 2026). */
+export const BOOKING_PAGE_CLOSED_GUEST_SHOP = 'Shop online';
+export const BOOKING_PAGE_CLOSED_GUEST_VOUCHERS = 'Buy a gift voucher';
+export const BOOKING_PAGE_CLOSED_GUEST_LOST_LINK = 'Can’t find your link? Get a new one';

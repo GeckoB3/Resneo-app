@@ -51,18 +51,23 @@ export function useRescheduleSlots(args: {
   serviceId: string | null | undefined;
   practitionerId: string | null | undefined;
   durationMinutes?: number | null;
+  /**
+   * The booking being moved, left out of the calendar so its own time is not counted as taken
+   * (as the web's manage page asks), and so "Avoid short gaps" judges the move as the server does
+   * (review 15 Dec 2026).
+   */
+  excludeBookingId?: string | null;
 }) {
-  const { venueId, date, serviceId, practitionerId, durationMinutes } = args;
+  const { venueId, date, serviceId, practitionerId, durationMinutes, excludeBookingId } = args;
   const enabled =
     isBackendConfigured() && Boolean(venueId) && Boolean(date) && Boolean(serviceId);
 
   return useQuery({
-    queryKey: queryKeys.customer.slots(
-      venueId ?? null,
-      date,
-      serviceId ?? null,
-      practitionerId ?? null,
-    ),
+    // The moved booking is part of the question; appended, so invalidating by prefix still reaches it.
+    queryKey: [
+      ...queryKeys.customer.slots(venueId ?? null, date, serviceId ?? null, practitionerId ?? null),
+      excludeBookingId ?? null,
+    ],
     enabled,
     queryFn: async (): Promise<AppointmentSlot[]> => {
       if (!venueId || !date || !serviceId) throw new Error('Missing availability inputs');
@@ -73,6 +78,7 @@ export function useRescheduleSlots(args: {
         service_id: serviceId,
       });
       if (practitionerId) params.set('practitioner_id', practitionerId);
+      if (excludeBookingId) params.set('exclude_booking_id', excludeBookingId);
       if (durationMinutes && durationMinutes > 0) {
         params.set('duration_minutes', String(durationMinutes));
       }

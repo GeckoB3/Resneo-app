@@ -327,10 +327,11 @@ export default function BookingPageScreen() {
     seenContactDisplayRef.current = storedContactDisplayJson;
     if (!venue) return;
     const next = resolveContactDisplay(venue.booking_page_config ?? null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- follow a value saved elsewhere on this screen
+    const baseline = lastSavedJsonRef.current !== null ? (JSON.parse(lastSavedJsonRef.current) as Record<string, unknown>) : null;
+    // This screen's own autosave coming back: a newer choice made since must not be undone (review 15 Dec).
+    if (baseline && JSON.stringify(baseline.contact_display ?? null) === JSON.stringify(next)) return;
     setContactDisplay(next);
-    if (lastSavedJsonRef.current !== null) {
-      const baseline = JSON.parse(lastSavedJsonRef.current) as Record<string, unknown>;
+    if (baseline) {
       baseline.contact_display = next;
       lastSavedJsonRef.current = JSON.stringify(baseline);
     }
