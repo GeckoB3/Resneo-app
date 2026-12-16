@@ -22,11 +22,16 @@ export function smsSegments(text: string): number {
 }
 
 /** The counter's words, exported so the three composers read identically. */
-export function composerCountLabel(message: string, channel: ComposerChannel): { text: string; warn: boolean } {
+export function composerCountLabel(
+  message: string,
+  channel: ComposerChannel,
+  /** The server's count when known (the bulk SMS quote), so the hint and the cost line agree. */
+  knownSegments?: number | null,
+): { text: string; warn: boolean } {
   const trimmed = message.trim();
   const includesSms = channel === 'sms' || channel === 'both';
   const overSms = includesSms && trimmed.length > CUSTOM_SMS_CHAR_BUDGET - 40;
-  const segments = smsSegments(trimmed);
+  const segments = knownSegments && knownSegments > 0 ? knownSegments : smsSegments(trimmed);
   const tail =
     includesSms && trimmed.length > 0
       ? ` · about ${segments} text${segments === 1 ? '' : 's'}${overSms ? ' (SMS will be cut short)' : ''}`
@@ -37,12 +42,14 @@ export function composerCountLabel(message: string, channel: ComposerChannel): {
 export function GuestMessageComposerHint({
   message,
   channel,
+  segments,
 }: {
   message: string;
   channel: ComposerChannel;
+  segments?: number | null;
 }) {
   const { colors } = useTheme();
-  const count = composerCountLabel(message, channel);
+  const count = composerCountLabel(message, channel, segments);
   return (
     <View style={styles.row}>
       <Text variant="caption" tone="muted" style={styles.hint}>

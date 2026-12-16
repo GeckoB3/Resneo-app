@@ -30,6 +30,15 @@ jest.mock('@/lib/queries/useContactsBulk', () => ({
   useBulkGuestMessage: () => ({ mutateAsync: mockSendBulk, isPending: false }),
 }));
 
+// The SMS cost check (16 Dec 2026): a quote the tests set; the running total is left out.
+let mockQuote: Record<string, unknown> | null = null;
+const mockFetchQuote = jest.fn(async () => mockQuote);
+jest.mock('@/lib/queries/useBulkSmsQuote', () => ({
+  QUOTE_ROUTE_MISSING: 'route-missing',
+  useBulkSmsQuote: () => ({ quote: null, accessToken: 'token' }),
+  fetchBulkSmsQuote: (...args: unknown[]) => mockFetchQuote(...(args as [])),
+}));
+jest.mock('@/lib/haptics', () => ({ hapticSelect: jest.fn(), hapticSuccess: jest.fn(), hapticTap: jest.fn(), hapticWarning: jest.fn() }));
 import { BulkMessageSheet } from '@/components/clients/BulkActionSheets';
 
 async function press(getEl: () => Parameters<typeof fireEvent.press>[0]) {
@@ -76,6 +85,7 @@ async function compose(text = 'Book now and save.') {
 
 beforeEach(() => {
   mockSendBulk.mockReset();
+  mockFetchQuote.mockClear();
   mockSendBulk.mockResolvedValue(GUEST_IDS.map(sent));
   mockToast.success.mockClear();
   mockToast.error.mockClear();
@@ -100,7 +110,7 @@ describe('BulkMessageSheet — the web bulk message', () => {
     expect(screen.getByTestId('bulk-msg-body').props.maxLength).toBe(2000);
   });
 
-  it('sends the whole selection on the default channel and reports it the web’s way', async () => {
+  it('sends the whole selection by email only, the default, and reports it the web’s way', async () => {
     const { onDone } = await renderSheet();
 
     await compose();
@@ -109,8 +119,9 @@ describe('BulkMessageSheet — the web bulk message', () => {
     expect(mockSendBulk).toHaveBeenCalledWith({
       guest_ids: GUEST_IDS,
       message: 'Book now and save.',
-      channel: 'both',
+      channel: 'email',
     });
+    expect(mockFetchQuote).not.toHaveBeenCalled();
     expect(mockToast.success).toHaveBeenCalledWith('Message sent to 3 clients');
     expect(onDone).toHaveBeenCalled();
   });
@@ -167,5 +178,54 @@ describe('BulkMessageSheet — the web bulk message', () => {
     await press(() => screen.getByText('Send'));
 
     expect(mockSendBulk).not.toHaveBeenCalled();
+  });
+
+  it('with SMS chosen and texts past the included segments, shows the cost and asks first', async () => {
+    mockQuote = { texts: 3, segments_each: 2, total_segments: 6, included_remaining: 2, over_allowance_segments: 4, unit_pence: 6, cost_pence: 24, cost_label: '£0.24', free_access: false };
+    mockSendBulk.mockResolvedValue([sent('g1'), sent('g2'), sent('g3')]);
+    await renderSheet();
+    await press(() => screen.getByText('SMS only'));
+    await changeText(screen.getByTestId('bulk-msg-body'), 'Book now and save.');
+    await press(() => screen.getByText('Send'));
+    expect(screen.getByTestId('bulk-message-cost-check')).toBeTruthy();
+    expect(screen.getByText(/charged at 6p each: about £0\.24, added to your next invoice\./)).toBeTruthy();
+    expect(mockSendBulk).not.toHaveBeenCalled();
+    await press(() => screen.getByText('Send by email only'));
+    expect(mockSendBulk).toHaveBeenCalledWith({ guest_ids: GUEST_IDS, message: 'Book now and save.', channel: 'email' });
+  });
+
+  it('sends straight away when the texts fit the included segments', async () => {
+    mockQuote = { texts: 3, segments_each: 1, total_segments: 3, included_remaining: 100, over_allowance_segments: 0, unit_pence: 6, cost_pence: 0, cost_label: '£0.00', free_access: false };
+    mockSendBulk.mockResolvedValue([sent('g1'), sent('g2'), sent('g3')]);
+    await renderSheet();
+    await press(() => screen.getByText('SMS only'));
+    await changeText(screen.getByTestId('bulk-msg-body'), 'Hello');
+    await press(() => screen.getByText('Send'));
+    expect(screen.queryByTestId('bulk-message-cost-check')).toBeNull();
+    expect(mockSendBulk).toHaveBeenCalledWith({ guest_ids: GUEST_IDS, message: 'Hello', channel: 'sms' });
+  });
+
+  it('asks all the same when the cost cannot be checked, and sends quietly to an older server', async () => {
+    mockQuote = null;
+    mockSendBulk.mockResolvedValue([sent('g1'), sent('g2'), sent('g3')]);
+    await renderSheet();
+    await press(() => screen.getByText('SMS only'));
+    await changeText(screen.getByTestId('bulk-msg-body'), 'Hello');
+    await press(() => screen.getByText('Send'));
+    expect(screen.getByText('We could not check what these texts will cost right now.')).toBeTruthy();
+    expect(mockSendBulk).not.toHaveBeenCalled();
+    await press(() => screen.getByText('Send texts anyway'));
+    expect(mockSendBulk).toHaveBeenCalledWith({ guest_ids: GUEST_IDS, message: 'Hello', channel: 'sms' });
+  });
+
+  it('sends without asking when the server has no cost check yet', async () => {
+    mockQuote = 'route-missing' as unknown as Record<string, unknown>;
+    mockSendBulk.mockResolvedValue([sent('g1'), sent('g2'), sent('g3')]);
+    await renderSheet();
+    await press(() => screen.getByText('SMS only'));
+    await changeText(screen.getByTestId('bulk-msg-body'), 'Hello');
+    await press(() => screen.getByText('Send'));
+    expect(screen.queryByTestId('bulk-message-cost-check')).toBeNull();
+    expect(mockSendBulk).toHaveBeenCalledWith({ guest_ids: GUEST_IDS, message: 'Hello', channel: 'sms' });
   });
 });

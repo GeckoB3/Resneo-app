@@ -1,3 +1,6 @@
+import { BULK_SMS_CHANNEL_NOTE, BulkSmsConfirmView, BulkSmsTotalLine } from '@/components/messaging/BulkSmsCost';
+import { bulkSmsNeedsConfirm, type BulkSmsQuoteFigures } from '@/lib/communications/bulk-sms-quote-copy';
+import { fetchBulkSmsQuote, QUOTE_ROUTE_MISSING, useBulkSmsQuote } from '@/lib/queries/useBulkSmsQuote';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -9,10 +12,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { summariseBulkGuestMessage } from '@/lib/communications/bulk-guest-message';
-import {
-  DEFAULT_GUEST_MESSAGE_CHANNEL,
-  type GuestMessageChannel,
-} from '@/lib/communications/guest-message-channel';
+import type { GuestMessageChannel } from '@/lib/communications/guest-message-channel';
 import { messageSendErrorText } from '@/lib/communications/message-send-error';
 import { formatGuestDisplayName } from '@/lib/guests/name';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
@@ -182,8 +182,12 @@ export function BulkMessageSheet({
   const mutation = useBulkGuestMessage();
   const toast = useToast();
   const [message, setMessage] = useState('');
-  const [channel, setChannel] = useState<GuestMessageChannel>(DEFAULT_GUEST_MESSAGE_CHANNEL);
+  // Email only to begin with: texts cost money past the plan's included ones (web, 16 Dec 2026).
+  const [channel, setChannel] = useState<GuestMessageChannel>('email');
   const [summary, setSummary] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [confirming, setConfirming] = useState<BulkSmsQuoteFigures | 'unknown' | null>(null);
+  const { quote, accessToken } = useBulkSmsQuote({ guest_ids: guestIds }, message, channel);
   const sending = mutation.isPending;
   const clientLower = clientWord.toLowerCase();
 
@@ -193,8 +197,9 @@ export function BulkMessageSheet({
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- seed the form when the sheet opens
       setMessage('');
-      setChannel(DEFAULT_GUEST_MESSAGE_CHANNEL);
+      setChannel('email');
       setSummary(null);
+      setConfirming(null);
     }
   }, [open]);
 
@@ -205,15 +210,34 @@ export function BulkMessageSheet({
     return formatGuestDisplayName(row.first_name, row.last_name);
   };
 
+  /** With SMS chosen, the cost of exactly this text first; past the included segments, ask. */
   async function handleSend() {
     const text = message.trim();
-    if (!text || sending || guestIds.length === 0) return;
+    if (!text || sending || checking || guestIds.length === 0) return;
+    if (channel !== 'email') {
+      setChecking(true);
+      const fresh = await fetchBulkSmsQuote(accessToken, { guest_ids: guestIds }, text, channel);
+      setChecking(false);
+      if (fresh === null) {
+        setConfirming('unknown');
+        return;
+      }
+      if (fresh !== QUOTE_ROUTE_MISSING && bulkSmsNeedsConfirm(fresh)) {
+        setConfirming(fresh);
+        return;
+      }
+    }
+    await send(channel);
+  }
+
+  async function send(sendChannel: GuestMessageChannel) {
+    const text = message.trim();
     setSummary(null);
     try {
       const outcomes = await mutation.mutateAsync({
         guest_ids: guestIds,
         message: text,
-        channel,
+        channel: sendChannel,
       });
       const result = summariseBulkGuestMessage({
         outcomes,
@@ -250,7 +274,15 @@ export function BulkMessageSheet({
         <Text variant="subheading">
           {`Message ${guestIds.length} ${clientWord}${guestIds.length !== 1 ? 's' : ''}`}
         </Text>
-        {summary ? (
+        {confirming && !summary ? (
+          <BulkSmsConfirmView
+            quote={confirming}
+            sending={sending}
+            onBack={() => setConfirming(null)}
+            onEmailOnly={() => void send('email')}
+            onConfirm={() => void send(channel)}
+          />
+        ) : summary ? (
           <>
             <Text variant="bodySmall" tone="danger">
               {summary}
@@ -268,6 +300,11 @@ export function BulkMessageSheet({
               onChange={setChannel}
               disabled={sending}
             />
+            {channel !== 'email' ? (
+              <Text variant="caption" tone="muted">
+                {BULK_SMS_CHANNEL_NOTE}
+              </Text>
+            ) : null}
             <Input
               testID="bulk-msg-body"
               label="Message"
@@ -280,7 +317,8 @@ export function BulkMessageSheet({
               editable={!sending}
               style={styles.multiline}
             />
-            <GuestMessageComposerHint message={message} channel={channel} />
+            <GuestMessageComposerHint message={message} channel={channel} segments={quote?.segments_each} />
+            <BulkSmsTotalLine quote={quote} />
             <View style={styles.actions}>
               <Button
                 label="Cancel"
@@ -290,10 +328,10 @@ export function BulkMessageSheet({
                 onPress={onClose}
               />
               <Button
-                label={sending ? 'Sending…' : 'Send'}
+                label={sending ? 'Sending…' : checking ? 'Checking…' : 'Send'}
                 style={styles.flex1}
-                loading={sending}
-                disabled={sending || !message.trim()}
+                loading={sending || checking}
+                disabled={sending || checking || !message.trim()}
                 onPress={() => void handleSend()}
               />
             </View>

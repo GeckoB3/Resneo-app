@@ -12,11 +12,11 @@ import {
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useReduceMotion, motionSafe, layoutSafe } from '@/lib/motion';
 import { hapticSelect } from '@/lib/haptics';
+import { BulkBookingMessageSheet } from '@/components/bookings/BulkBookingMessageSheet';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
-import { apiFetch , ApiError } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
-import { useToast } from '@/providers/ToastProvider';
 
 import { useAcceptUnpaidGuard } from '@/components/bookings/AcceptUnpaidSheet';
 import { ShowCancelledToggle, useCancelledLines } from '@/components/bookings/CancelledLines';
@@ -38,7 +38,6 @@ import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Fab } from '@/components/ui/Fab';
 import { IconButton } from '@/components/ui/IconButton';
-import { Input } from '@/components/ui/Input';
 import { Screen } from '@/components/ui/Screen';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Segmented } from '@/components/ui/Segmented';
@@ -365,83 +364,6 @@ function applySortWithin(rows: BookingListRow[], sortKey: SortKey, sortDir: Sort
     }
     return cmp * dir;
   });
-}
-
-/** Bulk message compose sheet — sends one message per selected booking. */
-function BulkMessageSheet({
-  bookings,
-  onClose,
-}: {
-  bookings: BookingListRow[];
-  onClose: () => void;
-}) {
-  const accessToken = useAccessToken();
-  const toast = useToast();
-  const [message, setMessage] = useState('');
-  const [channel, setChannel] = useState<'email' | 'sms' | 'both'>('email');
-  const [sending, setSending] = useState(false);
-
-  async function handleSend() {
-    if (!message.trim() || !accessToken) return;
-    setSending(true);
-    let failed = 0;
-    for (const booking of bookings) {
-      try {
-        await apiFetch(`/api/venue/bookings/${booking.id}/message`, {
-          accessToken,
-          method: 'POST',
-          body: JSON.stringify({ message: message.trim(), channel }),
-        });
-      } catch {
-        failed += 1;
-      }
-    }
-    setSending(false);
-    const total = bookings.length;
-    if (failed > 0) {
-      toast.error(`${total - failed} sent, ${failed} failed.`);
-    } else {
-      toast.success(`Message sent to ${total} client${total === 1 ? '' : 's'}.`);
-    }
-    onClose();
-  }
-
-  return (
-    <Sheet visible={bookings.length > 0} onClose={onClose}>
-      <Text variant="subheading">Message {bookings.length} client{bookings.length === 1 ? '' : 's'}</Text>
-
-      <View style={styles.channelRow}>
-        {(['email', 'sms', 'both'] as const).map((ch) => (
-          <Chip
-            key={ch}
-            label={ch.charAt(0).toUpperCase() + ch.slice(1)}
-            selected={channel === ch}
-            onPress={() => setChannel(ch)}
-          />
-        ))}
-      </View>
-
-      <Input
-        label="Message"
-        placeholder="Type your message…"
-        value={message}
-        onChangeText={setMessage}
-        multiline
-        numberOfLines={4}
-        textAlignVertical="top"
-      />
-
-      <Button
-        label={sending ? 'Sending…' : 'Send message'}
-        variant="primary"
-        fullWidth
-        loading={sending}
-        disabled={!message.trim() || sending}
-        onPress={() => void handleSend()}
-      />
-      <Button label="Cancel" variant="ghost" fullWidth onPress={onClose} />
-    </Sheet>
-  );
 }
 
 export default function BookingsScreen() {
@@ -1635,7 +1557,7 @@ export default function BookingsScreen() {
           different set of guests pre-filled the last message with Send already
           enabled, one tap from sending "Running 15 min late" to the wrong five
           clients. */}
-      <BulkMessageSheet
+      <BulkBookingMessageSheet
         key={bulkMessageBookings.map((b) => b.id).join(',')}
         bookings={bulkMessageBookings}
         onClose={() => setBulkMessageBookings([])}
@@ -1867,10 +1789,6 @@ const styles = StyleSheet.create({
   },
   skeletonMain: {
     flex: 1,
-    gap: spacing.sm,
-  },
-  channelRow: {
-    flexDirection: 'row',
     gap: spacing.sm,
   },
 });

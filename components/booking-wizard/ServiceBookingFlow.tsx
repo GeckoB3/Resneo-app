@@ -1358,9 +1358,9 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         const list = questions.flatMap((q) =>
           (picks[q.group.id] ?? [])
             .filter((id) => !base.includes(id))
-            .map((serviceId) => ({ serviceId, afterServiceId: q.afterServiceId })),
+            .map((serviceId) => ({ serviceId, afterServiceId: q.afterServiceId, groupId: q.group.id })),
         );
-        const next = insertFollowOnPicks(base, list);
+        const next = insertFollowOnPicks(base, list, followOnGroups);
         if (next.length === visit.length && next.every((id, k) => id === visit[k])) break;
         visit = next;
         questions = followOnQuestions({ groups: followOnGroups, visitServiceIds: visit, bookable: followOnBookable });

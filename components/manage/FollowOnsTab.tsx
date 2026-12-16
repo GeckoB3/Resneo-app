@@ -110,7 +110,7 @@ export function FollowOnsTab({
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}>
       <Text variant="caption" tone="muted">
         After a client picks a service, ask them to add another one. It is booked as its own appointment, so it can be with
-        someone else. Want an extra on the same appointment instead, like a toner? Use{' '}
+        someone else. Want an extra on the same appointment instead, like a head massage? Use{' '}
         <Text variant="caption" tone="brand" accessibilityRole="link" onPress={onOpenAddons}>
           Add-ons
         </Text>

@@ -85,15 +85,25 @@ export function unmetRequiredFollowOns(params: Parameters<typeof followOnQuestio
  */
 export function insertFollowOnPicks(
   visitServiceIds: readonly string[],
-  picks: readonly { serviceId: string; afterServiceId: string }[],
+  picks: readonly { serviceId: string; afterServiceId: string; groupId?: string }[],
+  /** The venue's question order: a pick also goes after answers already in the visit to earlier questions (web, 16 Dec). */
+  groups?: readonly CatalogFollowOnGroup[],
 ): string[] {
   const out = [...visitServiceIds];
+  const rank = new Map((groups ?? []).map((g, i) => [g.id, i] as const));
+  const answersEarlier = (id: string, pick: { afterServiceId: string; groupId?: string }) =>
+    (groups ?? []).some(
+      (g) =>
+        (rank.get(g.id) ?? 0) < (rank.get(pick.groupId ?? '') ?? -1) &&
+        g.trigger_service_ids.includes(pick.afterServiceId) &&
+        g.offered_service_ids.includes(id),
+    );
   for (const pick of picks) {
     if (out.includes(pick.serviceId)) continue;
     const at = out.lastIndexOf(pick.afterServiceId);
     // A pick goes after its trigger and after any picks already placed there, in the order picked.
     let insertAt = at < 0 ? out.length : at + 1;
-    while (insertAt < out.length && !visitServiceIds.includes(out[insertAt]!)) insertAt += 1;
+    while (insertAt < out.length && (!visitServiceIds.includes(out[insertAt]!) || answersEarlier(out[insertAt]!, pick))) insertAt += 1;
     out.splice(insertAt, 0, pick.serviceId);
   }
   return out;
