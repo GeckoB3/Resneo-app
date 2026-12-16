@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -20,7 +21,7 @@ export interface FollowOnStepSection {
   question: FollowOnQuestion;
   /** The services to show, in the venue's order: picked here, or still to choose. */
   options: string[];
-  /** The service in the visit that raised it, for the second and later questions. */
+  /** The service in the visit that raised it, when a follow-on picked earlier did. */
   askedBecause: string | null;
 }
 
@@ -31,19 +32,21 @@ type Props = {
   serviceCard: (serviceId: string) => FollowOnServiceCard;
   /** A choice that cannot be taken here, and why (staff-first: someone else does it). */
   optionState: (serviceId: string) => { disabled?: boolean; note?: string };
-  /** The services already in the visit, for the line at the top. */
-  visitLabel: string;
+  /** The services in the visit so far, without the question on screen's own picks (web parity). */
+  visitLabel: (currentGroupId: string) => string;
   /** Services in the visit with the picks so far. */
   visitCount: number;
+  /** Leaves the step with the picks as they stand, after the last question. */
   onContinue: () => void;
-  onSkip: () => void;
 };
 
 /**
  * The follow-on step in the staff booking wizard (web follow-on plan 4.1 and 5): after the services
- * are ticked, the venue's question with a card for each service it offers. A pick joins the visit
- * as its own service. Staff can always skip, even a question clients must answer online. Mirrors
- * the web's `src/components/booking/FollowOnStep.tsx` in its staff form, words included.
+ * are ticked, the venue's questions one at a time (web, 16 Dec 2026), in the venue's order of its
+ * follow-on groups, each with a card for each service it offers. A pick joins the visit as its own
+ * service, and may raise a question of its own, asked in turn. Staff can always skip a question,
+ * even one clients must answer online. Mirrors the web's `src/components/booking/FollowOnStep.tsx`
+ * in its staff form, words included.
  */
 export function FollowOnStep({
   sections,
@@ -54,56 +57,74 @@ export function FollowOnStep({
   visitLabel,
   visitCount,
   onContinue,
-  onSkip,
 }: Props) {
   const { colors } = useTheme();
+  /** The questions shown so far, first to current: a pick may raise one that ranks earlier. */
+  const [shown, setShown] = useState<string[]>([]);
+  /** A Skip that cleared this question's picks: move on once the picks show it (the next questions may change). */
+  const [skipping, setSkipping] = useState<string | null>(null);
   const visitFull = visitCount >= FOLLOW_ON_VISIT_LIMIT;
-  const heading = sections[0]?.question.group.prompt ?? DEFAULT_FOLLOW_ON_QUESTION;
+  const idOf = (sec: FollowOnStepSection) => sec.question.group.id;
+  const live = shown.filter((id) => sections.some((sec) => idOf(sec) === id));
+  const history = live.length > 0 ? live : sections[0] ? [idOf(sections[0])] : [];
+  const at = history.length - 1;
 
-  const helperFor = (section: FollowOnStepSection): string | null => {
-    const g = section.question.group;
-    if (g.required) return 'Clients booking online must choose one. You can skip it.';
-    if (g.selection_type === 'multi') return 'Pick as many as you like. Each is booked as its own appointment.';
-    return null;
+  /** The first question not yet shown, or leave the step after the last. */
+  const next = () => {
+    const nextId = sections.map(idOf).find((id) => !history.includes(id));
+    if (nextId) setShown([...history, nextId]);
+    else onContinue();
   };
+  useEffect(() => {
+    if (!skipping || (picks[skipping]?.length ?? 0) > 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the cleared picks have arrived
+    setSkipping(null);
+    next();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skipping, picks]);
 
+  const section = sections.find((sec) => idOf(sec) === history[at]);
+  if (!section) return null;
+  const skip = () => {
+    const g = section.question.group;
+    const had = picks[g.id] ?? [];
+    if (had.length === 0) {
+      next();
+      return;
+    }
+    setSkipping(g.id);
+    for (const serviceId of had) onToggle(g.id, serviceId, false);
+  };
+  const helper = section.question.group.required
+    ? 'Clients booking online must choose one. You can skip it.'
+    : section.question.group.selection_type === 'multi'
+      ? 'Pick as many as you like. Each is booked as its own appointment.'
+      : null;
+
+  const visitLine = visitLabel(section.question.group.id);
   return (
     <View style={styles.container} testID="follow-on-step">
-      {visitLabel ? (
+      {visitLine ? (
         <View style={[styles.visitLine, { borderColor: colors.brandBorder, backgroundColor: colors.brandSubtle }]}>
           <Text variant="bodySmall" tone="secondary">
-            {`✓ ${visitLabel}`}
+            {`✓ ${visitLine}`}
           </Text>
         </View>
       ) : null}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {sections.map((section, index) => {
+        {(() => {
           const g = section.question.group;
           const single = g.selection_type === 'single';
           const groupPicks = new Set(picks[g.id] ?? []);
-          const helper = helperFor(section);
           return (
-            <View
-              key={g.id}
-              testID={`follow-on-question-${g.id}`}
-              style={[styles.section, index > 0 ? [styles.laterSection, { borderTopColor: colors.border }] : null]}>
-              {index === 0 ? (
-                <Text variant="heading">{heading}</Text>
-              ) : (
-                <View style={styles.titleRow}>
-                  <Text variant="label" style={styles.flexText}>
-                    {g.prompt ?? DEFAULT_FOLLOW_ON_QUESTION}
-                  </Text>
-                  {!g.required ? (
-                    <View style={[styles.pill, { backgroundColor: colors.surface }]}>
-                      <Text variant="caption" tone="secondary">
-                        Optional
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-              )}
-              {index > 0 && section.askedBecause ? (
+            <View key={g.id} testID={`follow-on-question-${g.id}`} style={styles.section}>
+              {sections.length > 1 ? (
+                <Text variant="caption" tone="muted" testID="follow-on-position">
+                  {`Question ${at + 1} of ${sections.length}`}
+                </Text>
+              ) : null}
+              <Text variant="heading">{g.prompt ?? DEFAULT_FOLLOW_ON_QUESTION}</Text>
+              {section.askedBecause ? (
                 <Text variant="caption" tone="muted">
                   {`Asked because you added a ${section.askedBecause}.`}
                 </Text>
@@ -113,7 +134,7 @@ export function FollowOnStep({
                   {helper}
                 </Text>
               ) : null}
-              {index === 0 && visitFull && sections.some((s) => (picks[s.question.group.id]?.length ?? 0) === 0) ? (
+              {visitFull && groupPicks.size === 0 ? (
                 <View
                   accessibilityRole="alert"
                   style={[styles.notice, { borderColor: colors.warning, backgroundColor: colors.warningSurface }]}>
@@ -179,14 +200,25 @@ export function FollowOnStep({
               })}
             </View>
           );
-        })}
+        })()}
       </ScrollView>
       <View style={styles.actions}>
         <View style={styles.action}>
-          <Button label="Skip" variant="secondary" fullWidth onPress={onSkip} testID="follow-on-skip" />
+          <Button
+            label={at > 0 ? 'Back' : 'Skip'}
+            variant="secondary"
+            fullWidth
+            onPress={at > 0 ? () => setShown(history.slice(0, -1)) : skip}
+            testID={at > 0 ? 'follow-on-back' : 'follow-on-skip'}
+          />
         </View>
+        {at > 0 ? (
+          <View style={styles.action}>
+            <Button label="Skip" variant="secondary" fullWidth onPress={skip} testID="follow-on-skip" />
+          </View>
+        ) : null}
         <View style={styles.action}>
-          <Button label="Continue" fullWidth onPress={onContinue} testID="follow-on-continue" />
+          <Button label="Continue" fullWidth onPress={next} testID="follow-on-continue" />
         </View>
       </View>
     </View>
@@ -211,20 +243,6 @@ const styles = StyleSheet.create({
   },
   section: {
     gap: spacing.sm,
-  },
-  laterSection: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: spacing.base,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  pill: {
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
   },
   notice: {
     borderWidth: 1,

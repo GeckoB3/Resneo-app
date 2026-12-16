@@ -6,6 +6,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+const mockOrder = { mutate: jest.fn(), isPending: false, isError: false, error: null };
+jest.mock('@/lib/queries/useFollowOnGroups', () => ({ useOrderFollowOnGroups: () => mockOrder }));
 
 import { FollowOnsTab } from '@/components/manage/FollowOnsTab';
 import type { FollowOnServiceOption } from '@/lib/follow-ons/service-options';
@@ -113,5 +115,22 @@ describe('FollowOnsTab', () => {
     expect(screen.getByText('No follow-on groups yet')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'New follow-on group' }));
     expect(props.onCreate).toHaveBeenCalled();
+  });
+
+  it('lets an admin set the order questions are asked in, with the arrows', async () => {
+    const own = { groups: [group('g-toner', 'Toner', null), group('g-cut', 'Cut', null)] };
+    await render(<FollowOnsTab isAdmin query={query(own)} {...props} />);
+    expect(screen.getByTestId('follow-on-order-note')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Move Toner up' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Move Toner down' }));
+    expect(mockOrder.mutate).toHaveBeenCalledWith(['g-cut', 'g-toner']);
+  });
+
+  it('offers no arrows where the collective host sets the questions, or to staff', async () => {
+    await render(<FollowOnsTab isAdmin query={query(HOST_AND_OWN)} {...props} />);
+    expect(screen.queryByTestId('follow-on-order-note')).toBeNull();
+    cleanup();
+    await render(<FollowOnsTab isAdmin={false} query={query({ groups: [group('a', 'A', null), group('b', 'B', null)] })} {...props} />);
+    expect(screen.queryByRole('button', { name: 'Move A down' })).toBeNull();
   });
 });

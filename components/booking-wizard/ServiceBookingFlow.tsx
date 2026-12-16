@@ -1369,7 +1369,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         (bookableCatalog?.practitioners ?? []).flatMap((p) => p.services).find((svc) => svc.id === id)?.name ?? null;
       const sections: FollowOnStepSection[] = questions
         .filter((q) => !q.chosen.some((id) => base.includes(id)))
-        .map((q, index) => {
+        .map((q) => {
           const picked = new Set(picks[q.group.id] ?? []);
           return {
             question: q,
@@ -1378,7 +1378,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
                 !q.group.trigger_service_ids.includes(id) &&
                 ((picked.has(id) && visit.includes(id)) || q.choices.includes(id)),
             ),
-            askedBecause: index === 0 ? null : nameOf(q.afterServiceId),
+            askedBecause: q.group.trigger_service_ids.some((id) => base.includes(id)) ? null : nameOf(q.afterServiceId),
           };
         });
       return { visit, sections };
@@ -2188,13 +2188,12 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
                 optionState={(serviceId) =>
                   named && !named.services.some((svc) => svc.id === serviceId) ? { note: 'with someone else' } : {}
                 }
-                visitLabel={followOnBase.ids
+                visitLabel={(groupId) => visit // the visit so far, without the question on screen's own picks
+                  .filter((id) => !(followOnPicks[groupId] ?? []).includes(id))
                   .map((id) => rowOf(id)?.option.serviceName)
-                  .filter(Boolean)
-                  .join(' · ')}
+                  .filter(Boolean).join(' · ')}
                 visitCount={visit.length}
                 onContinue={() => finishFollowOnStep(false)}
-                onSkip={() => finishFollowOnStep(true)}
               />
             );
           })()

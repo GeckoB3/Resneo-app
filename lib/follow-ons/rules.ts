@@ -34,7 +34,9 @@ export const DEFAULT_FOLLOW_ON_QUESTION = 'Would you like to add one of these?';
 export const FOLLOW_ON_VISIT_LIMIT = 4;
 
 /**
- * The questions a visit asks, in the order its trigger services come (R1, R6). A group is in play
+ * The questions a visit asks, in the venue's order of its groups (R1, R6; revised 16 Dec 2026: the
+ * order set on the Follow-ons tab decides, not where each trigger sits in the visit, so a colour
+ * asks for a toner before a cut whatever was picked). A group is in play
  * when the visit holds one of its triggers. A group with nothing the client can book here, and
  * nothing already chosen, is not asked at all, required or not (R4).
  *
@@ -50,7 +52,7 @@ export function followOnQuestions(params: {
   const { groups, visitServiceIds, bookable } = params;
   const inVisit = new Set(visitServiceIds);
   const position = new Map(visitServiceIds.map((id, i) => [id, i] as const));
-  const questions: (FollowOnQuestion & { at: number })[] = [];
+  const questions: FollowOnQuestion[] = [];
   for (const group of groups) {
     const triggersHere = group.trigger_service_ids.filter((id) => inVisit.has(id));
     if (triggersHere.length === 0) continue;
@@ -59,9 +61,9 @@ export function followOnQuestions(params: {
     const choices = offered.filter((id) => !inVisit.has(id) && bookable(id));
     if (chosen.length === 0 && choices.length === 0) continue; // R4
     const afterServiceId = triggersHere.reduce((a, b) => ((position.get(b) ?? 0) > (position.get(a) ?? 0) ? b : a));
-    questions.push({ group, afterServiceId, choices, chosen, at: position.get(afterServiceId) ?? 0 });
+    questions.push({ group, afterServiceId, choices, chosen });
   }
-  return questions.sort((a, b) => a.at - b.at).map(({ at: _at, ...q }) => q);
+  return questions;
 }
 
 /** A question with nothing chosen yet (R3, R8). */

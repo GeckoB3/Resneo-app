@@ -1,7 +1,7 @@
 /**
- * The follow-on step's words (web follow-on plan 4.1, 4.4): a second question says it is optional
- * and why it was asked, a "Pick any" question says each pick is its own appointment, and a full
- * visit says so and stops new picks.
+ * The follow-on step (web follow-on plan 4.1, 4.4; one question at a time from 16 Dec 2026): the
+ * questions come one after another, a later one says why it was asked, a "Pick any" question says
+ * each pick is its own appointment, staff can skip a question, and a full visit stops new picks.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import React from 'react';
@@ -27,7 +27,7 @@ const section = (id: string, over: Partial<FollowOnStepSection['question']['grou
   askedBecause,
 });
 
-async function renderStep(visitCount: number, onToggle = jest.fn()) {
+async function renderStep(visitCount: number, onToggle = jest.fn(), onContinue = jest.fn()) {
   await render(
     <FollowOnStep
       sections={[
@@ -38,25 +38,35 @@ async function renderStep(visitCount: number, onToggle = jest.fn()) {
       onToggle={onToggle}
       serviceCard={(id) => ({ name: id === 'a' ? 'Toner' : 'Gloss', durationMinutes: 15, priceLabel: '£10.00', description: null })}
       optionState={() => ({})}
-      visitLabel="Full Head Foils"
+      visitLabel={() => 'Full Head Foils'}
       visitCount={visitCount}
-      onContinue={jest.fn()}
-      onSkip={jest.fn()}
+      onContinue={onContinue}
     />,
   );
   return onToggle;
 }
 
 describe('FollowOnStep', () => {
-  it('heads with the first question and explains the second', async () => {
-    await renderStep(1);
+  it('asks one question at a time, and explains the second', async () => {
+    const onContinue = jest.fn();
+    await renderStep(1, jest.fn(), onContinue);
     expect(screen.getByText('Would you like a cut after your colour?')).toBeTruthy();
+    expect(screen.getByText('Question 1 of 2')).toBeTruthy();
+    expect(screen.queryByTestId('follow-on-question-g2')).toBeNull();
+    expect(screen.getAllByText('15 min')).toHaveLength(2);
+
+    await fireEvent.press(screen.getByTestId('follow-on-continue'));
     const second = screen.getByTestId('follow-on-question-g2');
     expect(within(second).getByText('Would you like to add one of these?')).toBeTruthy();
-    expect(within(second).getByText('Optional')).toBeTruthy();
     expect(within(second).getByText('Asked because you added a Haircut.')).toBeTruthy();
     expect(within(second).getByText('Pick as many as you like. Each is booked as its own appointment.')).toBeTruthy();
-    expect(screen.getAllByText('15 min')).toHaveLength(4);
+    expect(onContinue).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('follow-on-back'));
+    expect(screen.getByTestId('follow-on-question-g1')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('follow-on-skip'));
+    await fireEvent.press(screen.getByTestId('follow-on-continue'));
+    expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
   it('says a full visit is full and stops new picks', async () => {

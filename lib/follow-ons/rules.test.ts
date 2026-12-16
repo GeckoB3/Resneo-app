@@ -53,9 +53,9 @@ describe('followOnQuestions', () => {
     expect(q!.afterServiceId).toBe('roots');
   });
 
-  it('R6: questions come in the visit’s order, and a picked service can raise its own', () => {
+  it('R6: questions come in the venue’s order of its groups, and a picked service can raise its own', () => {
     const qs = followOnQuestions({ groups, visitServiceIds: ['toner', 'foils'], bookable: everything });
-    expect(qs.map((q) => q.group.id)).toEqual(['g-finish', 'g-cut']);
+    expect(qs.map((q) => q.group.id)).toEqual(['g-cut', 'g-finish']);
     const after = followOnQuestions({ groups, visitServiceIds: ['foils', 'haircut'], bookable: everything });
     expect(after.map((q) => q.group.id)).toEqual(['g-cut', 'g-finish']);
   });

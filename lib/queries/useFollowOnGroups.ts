@@ -88,3 +88,38 @@ export function useDeleteFollowOnGroup() {
     onSuccess: () => invalidateFollowOnGroups(queryClient),
   });
 }
+
+/**
+ * POST /api/venue/follow-on-groups/order: the order clients are asked the venue's questions when one
+ * service raises several, first to last (web, 16 Dec 2026). Admin only; a group the collective
+ * manages is refused. The list moves at once and goes back if the save fails.
+ */
+export function useOrderFollowOnGroups() {
+  const accessToken = useAccessToken();
+  const queryClient = useQueryClient();
+  const key = queryKeys.followOnGroups.list(accessToken);
+  return useMutation({
+    mutationFn: async (groupIds: string[]): Promise<{ ok?: boolean }> => {
+      if (!accessToken) throw new Error('Missing access token');
+      return apiFetch<{ ok?: boolean }>('/api/venue/follow-on-groups/order', {
+        accessToken,
+        method: 'POST',
+        body: JSON.stringify({ group_ids: groupIds }),
+      });
+    },
+    onMutate: async (groupIds) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const before = queryClient.getQueryData<FollowOnGroupsResponse>(key);
+      if (before) {
+        const byId = new Map(before.groups.map((g) => [g.id, g] as const));
+        const moved = groupIds.map((id) => byId.get(id)).filter((g): g is NonNullable<typeof g> => Boolean(g));
+        queryClient.setQueryData<FollowOnGroupsResponse>(key, { ...before, groups: moved });
+      }
+      return { before };
+    },
+    onError: (_err, _ids, context) => {
+      if (context?.before) queryClient.setQueryData(key, context.before);
+    },
+    onSettled: () => invalidateFollowOnGroups(queryClient),
+  });
+}

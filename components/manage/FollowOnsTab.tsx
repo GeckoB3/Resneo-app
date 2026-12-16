@@ -4,6 +4,7 @@ import { followOnPriceLabel } from '@/components/manage/FollowOnServicePicker';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { IconButton } from '@/components/ui/IconButton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ListSkeleton } from '@/components/ui/Skeletons';
@@ -11,7 +12,7 @@ import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { followOnQuestion } from '@/lib/follow-ons/group-input';
 import type { FollowOnServiceOption } from '@/lib/follow-ons/service-options';
-import type { useFollowOnGroups } from '@/lib/queries/useFollowOnGroups';
+import { useOrderFollowOnGroups, type useFollowOnGroups } from '@/lib/queries/useFollowOnGroups';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { FollowOnGroup, FollowOnManagedBy } from '@/types/follow-on-groups';
@@ -53,6 +54,17 @@ export function FollowOnsTab({
   const managedBy = query.data?.managed_by;
   const byId = new Map(services.map((s) => [s.id, s] as const));
   const firstSetter = groups.map((g) => followOnSetter(g, managedBy)).find(Boolean) ?? null;
+  // The order clients are asked when one service raises several questions (web, 16 Dec 2026). Only
+  // where the venue owns every group: a member's copies follow the host's order on the collective page.
+  const order = useOrderFollowOnGroups();
+  const canReorder = isAdmin && !firstSetter && groups.length > 1;
+  const move = (index: number, by: -1 | 1) => {
+    const to = index + by;
+    if (order.isPending || to < 0 || to >= groups.length) return;
+    const ids = groups.map((g) => g.id);
+    [ids[index], ids[to]] = [ids[to]!, ids[index]!];
+    order.mutate(ids);
+  };
 
   if (query.isLoading) return <ListSkeleton />;
   if (query.isError) {
@@ -118,13 +130,25 @@ export function FollowOnsTab({
         </View>
       ) : null}
 
+      {canReorder ? (
+        <Text variant="caption" tone="secondary" testID="follow-on-order-note">
+          When one service asks more than one question, clients are asked them one at a time, in this order. Use the arrows to
+          change it, for example a toner before a cut.
+        </Text>
+      ) : null}
+      {order.isError ? (
+        <Text variant="caption" tone="danger" accessibilityRole="alert">
+          {order.error instanceof ApiError ? order.error.message : 'We could not save the order.'}
+        </Text>
+      ) : null}
+
       {groups.length === 0 ? (
         <EmptyState
           title="No follow-on groups yet"
           message="For example, “Cut after colour”: when a client picks a colour, ask whether they would like a cut too, with the same stylist or someone else."
         />
       ) : (
-        groups.map((group) => {
+        groups.map((group, index) => {
           const setter = followOnSetter(group, managedBy);
           const triggers = [...group.trigger_service_ids].sort((a, b) =>
             (byId.get(a)?.name ?? '').localeCompare(byId.get(b)?.name ?? ''),
@@ -144,6 +168,28 @@ export function FollowOnsTab({
                     />
                   </View>
                 </View>
+                {canReorder ? (
+                  <View style={styles.order}>
+                    <IconButton
+                      icon={{ ios: 'chevron.up', android: 'keyboard_arrow_up', web: 'keyboard_arrow_up' }}
+                      variant="bordered"
+                      size={36}
+                      iconSize={18}
+                      disabled={order.isPending || index === 0}
+                      onPress={() => move(index, -1)}
+                      accessibilityLabel={`Move ${group.name} up`}
+                    />
+                    <IconButton
+                      icon={{ ios: 'chevron.down', android: 'keyboard_arrow_down', web: 'keyboard_arrow_down' }}
+                      variant="bordered"
+                      size={36}
+                      iconSize={18}
+                      disabled={order.isPending || index === groups.length - 1}
+                      onPress={() => move(index, 1)}
+                      accessibilityLabel={`Move ${group.name} down`}
+                    />
+                  </View>
+                ) : null}
                 {isAdmin && !setter ? (
                   <Button label="Edit" variant="secondary" size="sm" onPress={() => onEdit(group)} />
                 ) : null}
@@ -185,6 +231,7 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.75 },
   cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   cardText: { flex: 1, minWidth: 0, gap: spacing.xs },
+  order: { flexDirection: 'row', gap: spacing.xs },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   section: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: spacing.sm, gap: spacing.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
