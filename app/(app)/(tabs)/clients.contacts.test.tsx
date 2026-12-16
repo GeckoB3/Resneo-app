@@ -130,7 +130,7 @@ describe('Contacts tab: hidden contacts and the export switch', () => {
     await renderAs({ ...FULL_VIEWER_ACCESS, canExportClients: false });
     expect(screen.queryByText('Export CSV')).toBeNull();
     // Importing is not an export.
-    expect(screen.getAllByText('Import contacts').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Import').length).toBeGreaterThanOrEqual(1);
   });
 
   it('keeps the contact line, the swipes, the full search and the export for everyone else', async () => {

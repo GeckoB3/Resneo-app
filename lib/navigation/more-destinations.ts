@@ -299,7 +299,7 @@ export function buildDestinations(ctx: DestinationsContext): Destination[] {
     // Checkout set-up, because it no longer needs Checkout on.
     list.push({ id: 'commission-splits', label: SPLITS_COPY['page.title'], hint: SPLITS_COPY['page.tab.description'], icon: { ios: 'percent', android: 'percent', web: 'percent' }, tile: TILE.violet, group: 'people', kind: 'route', target: '/commission-splits', keywords: ['commission', 'pay', 'rates', 'rent', 'chair rent', 'split', 'share', 'statements', 'report'] });
     list.push({ id: 'communications', label: 'Communications', hint: 'Confirmations, reminders & alerts', icon: { ios: 'envelope.fill', android: 'mail', web: 'mail' }, tile: TILE.amber, group: 'people', kind: 'route', target: '/manage/communications', keywords: ['settings', 'SMS', 'email', 'templates', 'reminders', 'notifications'] });
-    list.push({ id: 'import-contacts', label: 'Import contacts', hint: 'Clients and bookings from a CSV or Excel file', icon: { ios: 'square.and.arrow.down', android: 'upload_file', web: 'upload_file' }, tile: TILE.sky, group: 'people', kind: 'route', target: '/import', keywords: ['csv', 'excel', 'upload', 'bulk', 'clients', 'guests', 'bookings', 'data', 'import', 'undo'] });
+    list.push({ id: 'import-contacts', label: 'Import', hint: 'Clients and bookings from a CSV or Excel file', icon: { ios: 'square.and.arrow.down', android: 'upload_file', web: 'upload_file' }, tile: TILE.sky, group: 'people', kind: 'route', target: '/import', keywords: ['csv', 'excel', 'upload', 'bulk', 'clients', 'guests', 'bookings', 'data', 'import', 'undo'] });
   }
 
   // ── Booking types — only the models this venue has enabled. Model-driven, NOT

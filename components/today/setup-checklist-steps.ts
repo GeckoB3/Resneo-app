@@ -127,7 +127,7 @@ export const POST_ONBOARDING_SETUP_STEPS: SetupStep[] = [
     label: 'Import your clients and appointments',
     description:
       'Moving from another booking system? Bring your clients and appointments in, and set your services up from them.',
-    // The in-app import wizard (same target as the More tab's "Import contacts").
+    // The in-app import wizard (same target as the More tab's "Import").
     route: '/import' as Href,
     actionLabel: 'Import data',
     // Opening the import is not importing: this one ticks once an import has finished (web U20).

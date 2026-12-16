@@ -980,7 +980,7 @@ export default function ClientsScreen() {
             />
           ) : null}
           {isAdmin ? (
-            <Chip label="Import contacts" selected={false} onPress={openImport} />
+            <Chip label="Import" selected={false} onPress={openImport} />
           ) : null}
         </ScrollView>
 
@@ -1079,7 +1079,7 @@ export default function ClientsScreen() {
                   hiddenScopeCopy
                     ? hiddenScopeCopy.actionLabel
                     : isAdmin && debouncedSearch.length < MIN_SEARCH_LENGTH && !hasActiveFilter
-                      ? 'Import contacts'
+                      ? 'Import clients and bookings'
                       : undefined
                 }
                 onAction={

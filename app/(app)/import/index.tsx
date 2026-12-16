@@ -49,7 +49,7 @@ import { useTheme } from '@/theme/useTheme';
  */
 export default function ImportHubScreen() {
   return (
-    <ImportStepFrame title="Data import">
+    <ImportStepFrame title="Import">
       <ImportHub />
     </ImportStepFrame>
   );
@@ -107,7 +107,7 @@ function ImportHub() {
   return (
     <View style={importStyles.stack}>
       <View style={importStyles.tight}>
-        <Text variant="heading">Data import</Text>
+        <Text variant="heading">Import clients and bookings</Text>
         <Text variant="bodySmall" tone="secondary">
           Bring in your clients and appointments from your old booking system. Upload its spreadsheet exports and we
           walk you through the rest.

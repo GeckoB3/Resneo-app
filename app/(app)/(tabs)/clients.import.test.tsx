@@ -1,9 +1,9 @@
 /**
- * Clients-05: "Import contacts" on the Contacts tab opens the in-app data import
+ * Clients-05: "Import" on the Contacts tab opens the in-app data import
  * wizard (`/import`, web parity with `/dashboard/import`).
  *
  * These tests pin:
- *   - the admin action row shows an "Import contacts" chip; pressing it pushes
+ *   - the admin action row shows an "Import" chip; pressing it pushes
  *     the in-app import route (no browser);
  *   - the empty directory offers the same action to admins;
  *   - non-admins see neither.
@@ -123,13 +123,13 @@ beforeEach(() => {
   mockVenue = { id: 'venue-1', current_user_role: 'admin' };
 });
 
-describe('Contacts tab: Import contacts', () => {
-  it('shows an admin "Import contacts" chip that opens the in-app import wizard', async () => {
+describe('Contacts tab: Import', () => {
+  it('shows an admin "Import" chip that opens the in-app import wizard', async () => {
     await withQueryClient(<ClientsScreen />);
 
-    // The action-row chip + the empty-state action both read "Import contacts".
-    const matches = screen.getAllByText('Import contacts');
-    expect(matches.length).toBeGreaterThanOrEqual(1);
+    // The action-row chip reads "Import" (16 Dec 2026); the empty-state action names the tool.
+    const matches = screen.getAllByText('Import');
+    expect(matches.length).toBe(1);
 
     await press(() => matches[0]);
     expect(mockPush).toHaveBeenCalledWith('/import');
@@ -140,10 +140,8 @@ describe('Contacts tab: Import contacts', () => {
   it('also offers it from the empty-state action for admins', async () => {
     await withQueryClient(<ClientsScreen />);
 
-    // Empty directory + no search/filter: both the chip AND the EmptyState action.
-    const matches = screen.getAllByText('Import contacts');
-    expect(matches.length).toBe(2);
-    await press(() => matches[1]);
+    // Empty directory + no search/filter: the EmptyState action too.
+    await press(() => screen.getByText('Import clients and bookings'));
     expect(mockPush).toHaveBeenCalledWith('/import');
   });
 
@@ -151,6 +149,7 @@ describe('Contacts tab: Import contacts', () => {
     mockVenue = { id: 'venue-1', current_user_role: 'staff' };
     await withQueryClient(<ClientsScreen />);
 
-    expect(screen.queryByText('Import contacts')).toBeNull();
+    expect(screen.queryByText('Import')).toBeNull();
+    expect(screen.queryByText('Import clients and bookings')).toBeNull();
   });
 });

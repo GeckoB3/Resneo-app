@@ -8,7 +8,6 @@ jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, useRouter: () =
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-image', () => ({ Image: () => null }));
 jest.mock('@/lib/linked/useLiveCollectiveSettings', () => ({ useLiveCollectiveSettings: () => null }));
-jest.mock('@/components/manage/RecentImportsSection', () => ({ RecentImportsSection: () => null }));
 jest.mock('@/lib/queries/useSlugAvailable', () => ({ useSlugAvailable: () => ({ isSuccess: false, isError: false }) }));
 jest.mock('@/lib/queries/useVenueImageUpload', () => ({
   pickVenueImage: jest.fn(),

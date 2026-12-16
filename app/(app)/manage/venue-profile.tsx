@@ -6,7 +6,6 @@ import { Stack, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
-import { RecentImportsSection } from '@/components/manage/RecentImportsSection';
 import { VenueLocationFields } from '@/components/manage/VenueLocationFields';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -59,7 +58,6 @@ const SERVER_INVALID_WEBSITE = 'Invalid website URL';
 
 /** Web Profile-tab hand-offs (tools that still live on the web dashboard). */
 /** The in-app data import wizard (web parity with `/dashboard/import`). */
-const IMPORT_ROUTE = '/import' as Href;
 
 /**
  * Curated IANA zones — the fallback when `Intl.supportedValuesOf('timeZone')`
@@ -978,23 +976,7 @@ export default function VenueProfileScreen() {
             Brand colours, fonts, announcement, social links and public tabs.
           </Text>
 
-          {/* Data import (web Profile tab parity, admin-only): the in-app wizard. */}
-          <SectionHeader title="Data import" />
-
-          <Text variant="bodySmall" tone="secondary">
-            Bring in your clients and bookings from a CSV or Excel export of your previous booking
-            system. We match the columns, check every row, and you can undo the whole import for
-            24 hours.
-          </Text>
-          <Button
-            label="Open Data import"
-            variant="secondary"
-            fullWidth
-            onPress={() => router.push(IMPORT_ROUTE)}
-          />
-
-          {/* Recent imports and the 24-hour Undo, run in the app. */}
-          <RecentImportsSection onOpenHub={() => router.push(IMPORT_ROUTE)} />
+          {/* Import moved to its own place, More then Import, as on web Settings, Import (16 Dec 2026). */}
 
           {/* Feedback */}
           {error ? (
