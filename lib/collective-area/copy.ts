@@ -148,6 +148,9 @@ export const AREA_COPY = {
   "ov.venue.calendars": "calendars",
   "ov.venue.counts": "{services} services, {calendars} calendars on the page",
   "ov.venue.countsWords": "{services}, {calendars} on the page",
+  // A member whose plan has lapsed: its card says so rather than "Up to date ... on the page" (16 Dec 2026).
+  "ov.venue.lapsedLine": "Its calendars are hidden from the page until its subscription is put right.",
+  "ov.venue.lapsedLineYou": "Your calendars are hidden from the page until your subscription is renewed.",
   "ov.venue.failed": "An update did not go through.",
   "ov.venue.service": "service",
   "ov.venue.services": "services",

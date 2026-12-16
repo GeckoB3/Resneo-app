@@ -470,6 +470,11 @@ function AreaBody({
                 onRetry={onRetry}
                 retryingVenueId={retry.isPending ? (retry.variables ?? null) : null}
                 canRetry={collective.isHost}
+                // Members whose plan has lapsed: their cards say their calendars are hidden, as the notice does.
+                lapsedVenueIds={
+                  new Set((entry?.members ?? []).filter((m) => m.status === 'active' && m.lapsed).map((m) => m.venueId))
+                }
+                myVenueId={entry?.myVenueId ?? null}
               />
               {/* What needs you opens what it is about on the page's grid, never behind Every venue's
                   services, and a venue's row goes straight to its calendars (CQ-10.7). */}

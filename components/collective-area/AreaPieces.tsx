@@ -122,6 +122,8 @@ export function VenueHealthCards({
   onRetry,
   retryingVenueId,
   canRetry,
+  lapsedVenueIds,
+  myVenueId = null,
 }: {
   groups: CollectiveCalendarGroup[];
   onRetry: (venueId: string) => void;
@@ -129,12 +131,17 @@ export function VenueHealthCards({
   retryingVenueId: string | null;
   /** The host runs a venue's updates; a member reads its card only. */
   canRetry: boolean;
+  /** Venues whose plan has lapsed: the page leaves their calendars out, so their cards say so. */
+  lapsedVenueIds?: ReadonlySet<string>;
+  /** The viewer's own venue, whose lapsed card reads "Your calendars". */
+  myVenueId?: string | null;
 }) {
   if (groups.length === 0) return null;
   return (
     <View style={styles.cards}>
       {groups.map((group) => {
-        const status = groupStatus(group);
+        const lapsed = lapsedVenueIds?.has(group.venue_id) === true;
+        const status = lapsed ? 'up_to_date' : groupStatus(group);
         const retrying = retryingVenueId === group.venue_id;
         return (
           <Card key={group.venue_id} style={styles.venueCard}>
@@ -142,10 +149,12 @@ export function VenueHealthCards({
               <Text variant="label" style={styles.flex1} numberOfLines={2}>
                 {group.is_host ? areaCopy('svc.cal.venueYou', { venue: group.venue_name }) : group.venue_name}
               </Text>
-              <SyncBadge status={status} />
+              <SyncBadge status={lapsed ? 'hidden' : status} />
             </View>
             <Text variant="caption" tone="secondary">
-              {venueCountsLine(group)}
+              {lapsed
+                ? areaCopy(group.venue_id === myVenueId ? 'ov.venue.lapsedLineYou' : 'ov.venue.lapsedLine')
+                : venueCountsLine(group)}
             </Text>
             {status === 'failed' ? (
               <>
