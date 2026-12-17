@@ -1,3 +1,4 @@
+import { useOptionalVenueContext } from '@/providers/VenueProvider';
 import { useEffect, useState } from 'react';
 
 import { formatPhoneForDisplay } from '@/lib/phone/e164';
@@ -10,7 +11,7 @@ import {
   StaffRequireChargeCheckbox,
 } from '@/components/booking-wizard/StaffChargeControls';
 import {
-  DEFAULT_STAFF_CARD_REQUEST,
+  defaultStaffCardRequest,
   staffCardRequestFields,
   staffCardVenues,
   useStaffCardLookup,
@@ -212,7 +213,9 @@ export function ConfirmStep({
    * deposit (web deposit-handling plan DH1): declared here because the server's quote is asked with
    * them.
    */
-  const [cardRequest, setCardRequest] = useState<StaffCardRequestState>(DEFAULT_STAFF_CARD_REQUEST);
+  // Starts as the signed-in business set it in Booking Settings (web 17 Dec 2026).
+  const startsOff = useOptionalVenueContext()?.featureFlags?.resolved?.staff_card_request_off;
+  const [cardRequest, setCardRequest] = useState<StaffCardRequestState>(() => defaultStaffCardRequest(startsOff));
   const [cancelIfUnpaid, setCancelIfUnpaid] = useState(true);
 
   // For "Any available" rows the booking targets the slot's real practitioner.

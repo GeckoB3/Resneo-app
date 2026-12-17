@@ -80,6 +80,8 @@ export type VenueFeatureFlagsRaw = Partial<
   waitlist_config?: WaitlistConfig;
   /** Avoid short gaps (web Docs/avoid-short-gaps-plan.md): absent when Off. Saving 0 removes it. */
   min_booking_gap?: { minutes: number };
+  /** "Send a card request" starts off on staff booking forms (web 17 Dec 2026). Absent: starts on. */
+  staff_card_request_off?: boolean;
 };
 
 /**
@@ -104,7 +106,10 @@ export type ResolvedAppointmentsFeatureFlags = Record<
   AppointmentsFeatureFlagKey,
   boolean
 > &
-  Partial<Record<PlatformOnlyFeatureFlagKey, boolean>>;
+  Partial<Record<PlatformOnlyFeatureFlagKey, boolean>> & {
+    /** "Send a card request" starts off (web 17 Dec 2026). An older server leaves it out: starts on. */
+    staff_card_request_off?: boolean;
+  };
 
 export interface VenueFeatureFlagsPayload {
   raw: VenueFeatureFlagsRaw;

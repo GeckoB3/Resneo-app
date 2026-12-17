@@ -1,3 +1,4 @@
+import { useOptionalVenueContext } from '@/providers/VenueProvider';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -8,7 +9,7 @@ import { StaffCardConfirmation } from '@/components/booking-wizard/StaffCardConf
 import { StaffCardRequestControls } from '@/components/booking-wizard/StaffChargeControls';
 import { StaffPaymentLinkLines } from '@/components/booking-wizard/StaffPaymentLinkLines';
 import {
-  DEFAULT_STAFF_CARD_REQUEST,
+  defaultStaffCardRequest,
   staffCardRequestFields,
   staffCardVenues,
   useStaffCardLookup,
@@ -283,7 +284,9 @@ export function BookingFlowConfirm({
   const requireDeposit = false;
   // The card line (web card-on-file-plan §6.2): "Send a card request" on by
   // default (C2), the optional tick off. Walk-ins included, without the tick.
-  const [cardRequest, setCardRequest] = useState<StaffCardRequestState>(DEFAULT_STAFF_CARD_REQUEST);
+  // Starts as the signed-in business set it in Booking Settings (web 17 Dec 2026).
+  const startsOff = useOptionalVenueContext()?.featureFlags?.resolved?.staff_card_request_off;
+  const [cardRequest, setCardRequest] = useState<StaffCardRequestState>(() => defaultStaffCardRequest(startsOff));
   const [addCardOpen, setAddCardOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [complianceError, setComplianceError] = useState<string | null>(null);

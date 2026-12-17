@@ -1,3 +1,4 @@
+import { useOptionalVenueContext } from '@/providers/VenueProvider';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -14,7 +15,7 @@ import { VariantStep } from '@/components/booking-wizard/VariantStep';
 import { StaffAddCardSheet } from '@/components/booking-wizard/StaffAddCardSheet';
 import { staffCardConfirmationView } from '@/components/booking-wizard/StaffCardConfirmation';
 import {
-  DEFAULT_STAFF_CARD_REQUEST,
+  defaultStaffCardRequest,
   groupBookedAtVenueId,
   staffCardRequestFields,
   staffCardVenues,
@@ -194,7 +195,9 @@ export function GroupBookingFlow({
    * request", on by default (C2), sent explicitly.
    */
   const [requireDeposit, setRequireDeposit] = useState(false);
-  const [cardRequest, setCardRequest] = useState<StaffCardRequestState>(DEFAULT_STAFF_CARD_REQUEST);
+  // Starts as the signed-in business set it in Booking Settings (web 17 Dec 2026).
+  const startsOff = useOptionalVenueContext()?.featureFlags?.resolved?.staff_card_request_off;
+  const [cardRequest, setCardRequest] = useState<StaffCardRequestState>(() => defaultStaffCardRequest(startsOff));
   const [addCardOpen, setAddCardOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [complianceError, setComplianceError] = useState<string | null>(null);

@@ -15,6 +15,13 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
+## Unreleased: card requests can start off (web 2026-12-17)
+
+Not yet published. Works with any web server: an older one leaves `staff_card_request_off` out, which reads as on (as today).
+
+- **Booking settings, Card requests on staff bookings** (`components/payments/StaffCardRequestCard.tsx`): an admin chooses whether **Send a card request** starts on or off on staff bookings. Asked for by a salon whose team books clients in at the desk and whose clients were being sent card requests.
+- The staff confirm, group and class, event and resource steps start the card line from it (`defaultStaffCardRequest`). Staff can still change it per booking.
+
 ## Unreleased: add a service to an appointment (web 2026-12-17)
 
 Not yet published. Needs the web change of 2026-12-17 (`GET`/`PATCH /api/venue/bookings/[id]/services`, `POST .../partner-service`) and production migration `20270501138500_collective_add_visit_service`; an older server answers the add-service read with 404, and the section says the feature needs the latest ResNeo.

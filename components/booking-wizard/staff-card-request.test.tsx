@@ -191,3 +191,12 @@ describe('staffCardConfirmationView', () => {
     });
   });
 });
+
+describe('defaultStaffCardRequest (a business may start the card request off, web 17 Dec 2026)', () => {
+  it('starts on unless the business set it to start off', () => {
+    const { defaultStaffCardRequest, DEFAULT_STAFF_CARD_REQUEST } = jest.requireActual('@/components/booking-wizard/staff-card-request');
+    expect(defaultStaffCardRequest(undefined)).toEqual(DEFAULT_STAFF_CARD_REQUEST);
+    expect(defaultStaffCardRequest(false).requestCard).toBe(true);
+    expect(defaultStaffCardRequest(true)).toEqual({ ...DEFAULT_STAFF_CARD_REQUEST, requestCard: false });
+  });
+});

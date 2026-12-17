@@ -32,6 +32,14 @@ export const DEFAULT_STAFF_CARD_REQUEST: StaffCardRequestState = {
   dontUseCard: false,
 };
 
+/**
+ * The card line as a staff form opens it: "Send a card request" on (C2), unless the signed-in
+ * business set it to start off in Booking Settings (`staff_card_request_off`, web 17 Dec 2026).
+ */
+export function defaultStaffCardRequest(startsOff: boolean | null | undefined): StaffCardRequestState {
+  return { ...DEFAULT_STAFF_CARD_REQUEST, requestCard: startsOff !== true };
+}
+
 export interface StaffCardRequestFields {
   require_card_hold: boolean;
   use_card_on_file?: false;

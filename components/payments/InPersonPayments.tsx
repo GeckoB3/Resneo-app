@@ -4,6 +4,7 @@ import { StyleSheet, Switch, View } from 'react-native';
 import { ReaderSettingsSheet } from '@/components/bookings/ReaderSettingsSheet';
 import { MoreRow } from '@/components/more/MoreRow';
 import { TapToPaySettings } from '@/components/payments/TapToPaySettings';
+import { StaffCardRequestCard } from '@/components/payments/StaffCardRequestCard';
 import { CheckoutSwitchCard } from '@/components/pos/switches/CheckoutSwitchCard';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
@@ -238,6 +239,7 @@ export function BookingSettingsPayments() {
       ) : null}
 
       <CheckoutSwitchCard />
+      <StaffCardRequestCard />
     </View>
   );
 }
