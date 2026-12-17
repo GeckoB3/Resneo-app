@@ -68,6 +68,8 @@ import { useVenueContext } from '@/providers/VenueProvider';
 import { useDiaryScope } from '@/providers/ViewerAccessProvider';
 import { useTheme } from '@/theme/useTheme';
 import { styles } from '@/components/bookings/modify/modify-booking-styles';
+import { nextVisitLineKey } from '@/components/bookings/modify/visit-line-key';
+import { AddServiceSection } from '@/components/bookings/modify/AddServiceSection';
 import type {
   AppointmentCatalogAddonGroup,
   AppointmentCatalogService,
@@ -141,11 +143,6 @@ type ModifyBookingSheetProps = {
   onClose: () => void;
 };
 
-let visitLineSeq = 0;
-function nextVisitLineKey(): string {
-  visitLineSeq += 1;
-  return `visit-line-${visitLineSeq}`;
-}
 
 
 /**
@@ -2357,6 +2354,8 @@ export function ModifyBookingSheet({ target, onClose }: ModifyBookingSheetProps)
                 </View>
               </View>
             ) : null}
+            {/* Add a service (web add-service plan): saves on its own, then the sheet closes. */}
+            <AddServiceSection bookingId={target.id} mode={isVisit ? 'visit' : 'single'} ownServices={services} offeredBy={offeredBy} practitioners={practitioners} currency={venue?.currency} onAdded={(m) => { toast.success(m); onClose(); }} />
 
             {multiCalendarVisit ? (
               // No whole-visit calendar on a visit with more than one person

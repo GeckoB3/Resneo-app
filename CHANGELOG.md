@@ -15,6 +15,13 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
+## Unreleased: add a service to an appointment (web 2026-12-17)
+
+Not yet published. Needs the web change of 2026-12-17 (`GET`/`PATCH /api/venue/bookings/[id]/services`, `POST .../partner-service`) and production migration `20270501138500_collective_add_visit_service`; an older server answers the add-service read with 404, and the section says the feature needs the latest ResNeo.
+
+- **Modify, Add a service** (`components/bookings/modify/AddServiceSection.tsx`, `lib/queries/useAddService.ts`): add another treatment to an appointment and save it straight away. A single appointment becomes a visit. In a live collective it also lists the other businesses at the same address (by business name, with their prices), adds the service on that business's books, and checks the client is not in two places at once. "Tell the client" starts off when the client has already arrived.
+- Device-tested 2026-12-17 on the Samsung against the local web server.
+
 ## Unreleased: close your booking page (web 2026-12-14)
 
 Not yet published. Needs the web change of 2026-12-14 and production migration `20270501138300_booking_page_closed` applied first; an older server leaves the card showing open and refuses nothing.

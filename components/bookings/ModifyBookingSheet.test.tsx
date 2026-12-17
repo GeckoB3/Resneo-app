@@ -247,6 +247,11 @@ jest.mock('@/lib/queries/useVisitMutations', () => ({
 
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
+// "Add a service" (AddServiceSection) reads and writes through its own hooks; closed here.
+jest.mock('@/lib/queries/useAddService', () => ({
+  useAddServiceContext: () => ({ data: undefined, isLoading: false, error: null }),
+  useAddServiceMutations: () => ({ own: { mutateAsync: jest.fn() }, partner: { mutateAsync: jest.fn() }, notify: { mutateAsync: jest.fn() } }),
+}));
 
 jest.mock('@/providers/VenueProvider', () => ({
   useVenueContext: () => ({ venue: { id: 'venue-1', timezone: 'Europe/London' } }),
