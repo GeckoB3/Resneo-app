@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 
 import { CreditsSection } from '@/components/customer/passes/CreditsSection';
 import { CoursesSection } from '@/components/customer/passes/CoursesSection';
@@ -7,7 +8,10 @@ import { MembershipsSection } from '@/components/customer/passes/MembershipsSect
 import { RecurringSection } from '@/components/customer/passes/RecurringSection';
 import { Screen } from '@/components/ui/Screen';
 import { Segmented } from '@/components/ui/Segmented';
+import { queryKeys } from '@/lib/queries/keys';
+import { useFocusRefresh } from '@/lib/queries/useFocusRefresh';
 import { spacing } from '@/theme/index';
+import { useTheme } from '@/theme/useTheme';
 
 type Tab = 'credits' | 'memberships' | 'courses' | 'recurring';
 
@@ -24,10 +28,22 @@ type Tab = 'credits' | 'memberships' | 'courses' | 'recurring';
  * others.
  */
 export default function CustomerPassesScreen() {
+  // Pull to refresh, and fresh again on return to the tab, as Home and Bookings are (20 Dec 2026):
+  // after buying credits the screen said they "will appear here shortly" and never refreshed.
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.customer.all() }),
+    [queryClient],
+  );
+  const { refreshing, onRefresh } = useFocusRefresh(refresh);
   const [tab, setTab] = useState<Tab>('credits');
 
   return (
-    <Screen scroll padded>
+    <Screen
+      scroll
+      padded
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />}>
       <Segmented
         options={[
           { value: 'credits', label: 'Credits' },

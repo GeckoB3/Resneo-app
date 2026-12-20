@@ -1,4 +1,6 @@
-import { StyleSheet, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AccountEmailSection } from '@/components/customer/profile/AccountEmailSection';
 import { AccountSecuritySection } from '@/components/customer/profile/AccountSecuritySection';
@@ -7,9 +9,13 @@ import { MarketingConsentSection } from '@/components/customer/profile/Marketing
 import { PaymentHistorySection } from '@/components/customer/profile/PaymentHistorySection';
 import { ProfileDetailsSection } from '@/components/customer/profile/ProfileDetailsSection';
 import { SavedCardsSection } from '@/components/customer/profile/SavedCardsSection';
+import { SignOutSection } from '@/components/customer/profile/SignOutSection';
 import { YourDataSection } from '@/components/customer/profile/YourDataSection';
 import { Screen } from '@/components/ui/Screen';
+import { queryKeys } from '@/lib/queries/keys';
+import { useFocusRefresh } from '@/lib/queries/useFocusRefresh';
 import { spacing } from '@/theme/index';
+import { useTheme } from '@/theme/useTheme';
 
 /**
  * Everything about the customer rather than about a booking.
@@ -24,8 +30,20 @@ import { spacing } from '@/theme/index';
  * their own name.
  */
 export default function CustomerProfileScreen() {
+  // Pull to refresh, and fresh again on return to the tab, as Home and Bookings are (20 Dec 2026):
+  // after buying credits the screen said they "will appear here shortly" and never refreshed.
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const refresh = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: queryKeys.customer.all() }),
+    [queryClient],
+  );
+  const { refreshing, onRefresh } = useFocusRefresh(refresh);
   return (
-    <Screen scroll padded>
+    <Screen
+      scroll
+      padded
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />}>
       <View style={styles.stack}>
         <ProfileDetailsSection />
         {/*
@@ -56,6 +74,7 @@ export default function CustomerProfileScreen() {
         {/* Last, because closing the account is the most consequential thing
             here and should not sit above the settings people came for. */}
         <YourDataSection />
+        <SignOutSection />
       </View>
     </Screen>
   );

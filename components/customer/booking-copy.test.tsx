@@ -10,10 +10,16 @@ import { render } from '@testing-library/react-native';
 import React from 'react';
 
 import { BookingDetailBody } from '@/components/customer/BookingDetailBody';
-import { cancelConsequence } from '@/components/customer/BookingActions';
+import { BookingExtras } from '@/components/customer/BookingExtras';
+import { cancelConsequence, cancelMessage } from '@/components/customer/BookingActions';
 import type { CustomerBookingDetail } from '@/lib/queries/useCustomerBookings';
 
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => ({ success: jest.fn(), error: jest.fn() }) }));
+jest.mock('@/lib/queries/useCustomerAccount', () => ({
+  useCustomerPayments: () => ({
+    data: { payments: [{ id: 'p1', booking_id: 'b-1', venue_id: 'v-1', method: 'online', status: 'refunded', amount_pence: 2000, currency: 'GBP', purpose: 'deposit', created_at: '2026-12-01T10:00:00Z' }] },
+  }),
+}));
 
 const BASE: CustomerBookingDetail = {
   booking_id: 'bk-1',
@@ -192,5 +198,41 @@ describe('what cancelling costs, said before the person commits', () => {
       cancel({ part_of_course: true, deposit_paid: true, deposit_amount_pence: 2000 }),
     ].join(' ');
     expect(all).not.toContain('—');
+  });
+});
+
+describe('the cancel wording comes from the server when it sends it (20 Dec 2026)', () => {
+  it("uses the web manage page's lines, which warn of a held card's no-show fee", () => {
+    const text = cancelMessage({
+      ...BASE,
+      cancel_consequences: ['SV Studio may charge a no-show fee of up to £20.00 because the free cancellation time has passed.'],
+    });
+    expect(text).toContain('no-show fee of up to £20.00');
+    expect(text).toContain('This cannot be undone from here.');
+  });
+
+  it("falls back to the app's own wording for an older server", () => {
+    expect(cancelMessage({ ...BASE })).toBe(cancelConsequence({ ...BASE }));
+  });
+});
+
+describe('what the web booking page showed and the app now does (20 Dec 2026)', () => {
+  const renderExtras = (o: Partial<CustomerBookingDetail> = {}) => render(<BookingExtras booking={{ ...BASE, ...o }} />);
+
+  it("shows the business's notes before the visit", async () => {
+    const { getByText } = await renderExtras({ pre_appointment_instructions: 'Please arrive with clean hair.' });
+    expect(getByText('BEFORE YOUR VISIT')).toBeTruthy();
+    expect(getByText('Please arrive with clean hair.')).toBeTruthy();
+  });
+
+  it('says who cancelled', async () => {
+    const { getByText } = await renderExtras({ status: 'Cancelled', cancelled_by: 'venue', venue_name: 'SV Studio' });
+    expect(getByText('SV Studio cancelled this booking.')).toBeTruthy();
+  });
+
+  it('offers a deposit that is due, and lists the payments with a refund marked', async () => {
+    const { getByText } = await renderExtras({ deposit_amount_pence: 1500, deposit_payment_link: 'https://pay.test/b/abc' });
+    expect(getByText('Pay deposit')).toBeTruthy();
+    expect(getByText(/£20\.00 · Refunded/)).toBeTruthy();
   });
 });

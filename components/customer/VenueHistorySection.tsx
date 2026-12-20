@@ -1,4 +1,5 @@
-import { Linking, StyleSheet, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -6,6 +7,7 @@ import { Text } from '@/components/ui/Text';
 import { formatDayHeading } from '@/lib/dates/venue-dates';
 import { formatPence } from '@/lib/format';
 import { venueCurrencyFor, type CustomerHome, type CustomerVenueHistory } from '@/lib/queries/useCustomerHome';
+import { webOrigin } from '@/lib/web/web-origin';
 import { spacing } from '@/theme/index';
 
 type Props = { home: CustomerHome };
@@ -60,7 +62,7 @@ export function VenueHistorySection({ home }: Props) {
               label="Book again"
               variant="secondary"
               size="sm"
-              onPress={() => void Linking.openURL(absolute(entry.rebook_href as string))}
+              onPress={() => void WebBrowser.openBrowserAsync(absolute(entry.rebook_href as string))}
               style={styles.action}
             />
           ) : null}
@@ -97,7 +99,9 @@ function visitsLine(entry: CustomerVenueHistory): string {
  */
 function absolute(href: string): string {
   if (href.startsWith('http://') || href.startsWith('https://')) return href;
-  return `https://www.resneo.com${href.startsWith('/') ? '' : '/'}${href}`;
+  // This build's own web address (a staging build opens staging), in the in-app browser so the
+  // customer comes straight back to the app when they close it (20 Dec 2026).
+  return `${webOrigin()}${href.startsWith('/') ? '' : '/'}${href}`;
 }
 
 const styles = StyleSheet.create({

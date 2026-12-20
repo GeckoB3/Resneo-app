@@ -6,7 +6,7 @@ import { SymbolView } from 'expo-symbols';
 import { Button } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
-import { PUSH_ASK_COPY, pushAskSnoozed, pushPermissionState, snoozePushAsk } from '@/lib/push/permission-ask';
+import { CUSTOMER_PUSH_ASK_COPY, PUSH_ASK_COPY, pushAskSnoozed, pushPermissionState, snoozePushAsk } from '@/lib/push/permission-ask';
 import { registerCurrentDeviceForPush } from '@/lib/push/registerDevice';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { isSiteOfferDue, subscribeSiteOffer } from '@/lib/sites/active-site';
@@ -32,7 +32,15 @@ const PUSH_ASK_RETRY_MS = 4_000;
  * notifications" raises the OS question and registers this phone; "Not now" is remembered for this
  * person for two weeks. Nothing shows where permission is already given or was refused for good.
  */
-export function NotificationPermissionAsk({ ready }: { ready: boolean }) {
+export function NotificationPermissionAsk({
+  ready,
+  audience = 'staff',
+}: {
+  ready: boolean;
+  /** Who is being asked: the staff side (booking alerts) or a client (their own bookings). */
+  audience?: 'staff' | 'customer';
+}) {
+  const copy = audience === 'customer' ? CUSTOMER_PUSH_ASK_COPY : PUSH_ASK_COPY;
   const { colors } = useTheme();
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -76,8 +84,8 @@ export function NotificationPermissionAsk({ ready }: { ready: boolean }) {
     }
     setBusy(true);
     try {
-      // Raises the OS question, then registers this phone for the staff alerts.
-      await registerCurrentDeviceForPush({ accessToken, audience: 'staff' });
+      // Raises the OS question, then registers this phone for this side's notifications.
+      await registerCurrentDeviceForPush({ accessToken, audience });
     } finally {
       setBusy(false);
       setDue(false);
@@ -100,14 +108,14 @@ export function NotificationPermissionAsk({ ready }: { ready: boolean }) {
           />
         </View>
         <Text variant="heading" accessibilityRole="header" style={styles.center}>
-          {PUSH_ASK_COPY.title}
+          {copy.title}
         </Text>
         <Text variant="body" tone="secondary" style={styles.center}>
-          {PUSH_ASK_COPY.body}
+          {copy.body}
         </Text>
         <View style={styles.buttons}>
-          <Button label={PUSH_ASK_COPY.turnOn} size="lg" fullWidth loading={busy} onPress={() => void turnOn()} />
-          <Button label={PUSH_ASK_COPY.notNow} variant="ghost" fullWidth disabled={busy} onPress={notNow} />
+          <Button label={copy.turnOn} size="lg" fullWidth loading={busy} onPress={() => void turnOn()} />
+          <Button label={copy.notNow} variant="ghost" fullWidth disabled={busy} onPress={notNow} />
         </View>
       </View>
     </Sheet>

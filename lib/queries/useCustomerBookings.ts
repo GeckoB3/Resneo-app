@@ -115,6 +115,22 @@ export interface CustomerBookingDetail {
   compliance_forms: { name: string; url: string }[];
   /** False when the forms lookup FAILED, so an empty list carries no meaning. */
   compliance_forms_checked?: boolean;
+  /**
+   * The business's "Before your visit" notes for the service, such as patch-test or preparation
+   * advice (web booking detail). Null when there are none.
+   */
+  pre_appointment_instructions?: string | null;
+  /** Who cancelled, once it is cancelled. Absent on older servers. */
+  cancelled_by?: 'customer' | 'venue' | null;
+  /** Add to calendar: a Google Calendar link and the .ics file's content. */
+  calendar?: { google_url: string | null; ics: string | null };
+  /**
+   * What cancelling does, in the web manage page's words and the business's time zone (web, 20
+   * Dec 2026). Absent on older servers, which fall back to `cancelConsequence`.
+   */
+  cancel_consequences?: string[];
+  /** The page to pay a deposit still owed online. Absent when nothing is owed. */
+  deposit_payment_link?: string;
 }
 
 export function useCustomerBookingDetail(bookingId: string | null | undefined) {

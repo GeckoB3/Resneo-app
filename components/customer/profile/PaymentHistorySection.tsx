@@ -4,6 +4,7 @@ import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Text } from '@/components/ui/Text';
+import { paymentPurposeLabel, paymentStatusLabel } from '@/lib/customer/payment-labels';
 import { formatPence } from '@/lib/format';
 import { useCustomerPayments } from '@/lib/queries/useCustomerAccount';
 import { useCustomerHome, venueNameFor } from '@/lib/queries/useCustomerHome';
@@ -56,10 +57,14 @@ export function PaymentHistorySection() {
               <Text variant="body">{venueNameFor(home, payment.venue_id)}</Text>
               <Text variant="caption" tone="muted">
                 {expiryPhrase(payment.created_at)}
-                {payment.purpose ? ` · ${payment.purpose.replace(/_/g, ' ')}` : ''}
+                {paymentPurposeLabel(payment.purpose) ? ` · ${paymentPurposeLabel(payment.purpose)}` : ''}
               </Text>
             </View>
-            <Text variant="body">{formatPence(payment.amount_pence, payment.currency ?? 'GBP')}</Text>
+            {/* A refund or a failed payment says so beside the amount, as on the web (20 Dec 2026). */}
+            <Text variant="body">
+              {formatPence(payment.amount_pence, payment.currency ?? 'GBP')}
+              {paymentStatusLabel(payment.status) ? ` · ${paymentStatusLabel(payment.status)}` : ''}
+            </Text>
           </View>
         ))
       )}

@@ -15,6 +15,7 @@ import { queryKeys } from '@/lib/queries/keys';
 import { useCustomerBookings } from '@/lib/queries/useCustomerBookings';
 import { useCustomerHome } from '@/lib/queries/useCustomerHome';
 import { useFocusRefresh } from '@/lib/queries/useFocusRefresh';
+import { splitUpcomingPast } from '@/lib/customer/booking-when';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
@@ -55,9 +56,8 @@ export default function CustomerBookingsScreen() {
 
   const items = useMemo(() => {
     const all = data?.bookings ?? [];
-    const today = new Date().toISOString().slice(0, 10);
-    const upcoming = all.filter((b) => b.booking_date >= today);
-    const past = all.filter((b) => b.booking_date < today);
+    // On the real clock and with a visit kept whole (20 Dec 2026), not against the UTC date.
+    const { upcoming, past } = splitUpcomingPast(all);
     // Soonest first when looking forward, most recent first when looking back:
     // in both cases the nearest thing to now is at the top.
     const rows =

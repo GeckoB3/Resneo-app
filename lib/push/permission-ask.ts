@@ -20,6 +20,14 @@ export const PUSH_ASK_COPY = {
   notNow: 'Not now',
 } as const;
 
+/** The same question for a client of a business (portal review, 20 Dec 2026). */
+export const CUSTOMER_PUSH_ASK_COPY = {
+  title: 'Get reminders and changes to your bookings',
+  body: "We'll tell you on this phone when a booking is coming up, or when the business changes it. You can turn this off at any time in your phone's settings.",
+  turnOn: 'Turn on notifications',
+  notNow: 'Not now',
+} as const;
+
 /** How long "Not now" holds before the sheet is offered again. */
 export const ASK_AGAIN_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 

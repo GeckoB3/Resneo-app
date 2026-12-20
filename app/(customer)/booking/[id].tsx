@@ -5,6 +5,7 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import { BookingActions } from '@/components/customer/BookingActions';
 import { BookingCardHoldCard } from '@/components/customer/BookingCardHoldCard';
 import { BookingDetailBody } from '@/components/customer/BookingDetailBody';
+import { BookingExtras } from '@/components/customer/BookingExtras';
 import { GroupActions } from '@/components/customer/GroupActions';
 import { RescheduleSheet } from '@/components/customer/RescheduleSheet';
 import { VisitActions } from '@/components/customer/VisitActions';
@@ -154,6 +155,7 @@ export default function CustomerBookingDetailScreen() {
       <View style={styles.stack}>
         <BookingDetailBody booking={data} />
         <BookingCardSection booking={data} />
+        <BookingExtras booking={data} />
         <BookingActions
           booking={data}
           onReschedule={() => setRescheduling(true)}

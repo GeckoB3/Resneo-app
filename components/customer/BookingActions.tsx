@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { Text } from '@/components/ui/Text';
+import { ApiError } from '@/lib/api/client';
 import { useToast } from '@/providers/ToastProvider';
 import { customerBookingState } from '@/lib/booking/customer-booking-state';
 import {
@@ -96,21 +97,29 @@ export function BookingActions({ booking, onReschedule, onCancelled }: Props) {
       <ConfirmSheet
         visible={confirmingCancel}
         title="Cancel this booking?"
-        message={cancelConsequence(booking)}
+        message={cancelMessage(booking)}
         confirmLabel="Cancel booking"
         cancelLabel="Keep it"
         loading={cancel.isPending}
         onClose={() => setConfirmingCancel(false)}
         onConfirm={() => {
           cancel.mutate(undefined, {
-            onSuccess: () => {
+            onSuccess: (result) => {
               setConfirmingCancel(false);
-              toast.success('Your booking is cancelled.');
+              // The server's refund sentence, as the visit cancel already shows (20 Dec 2026).
+              const refund = (result as { refund_message?: string } | undefined)?.refund_message;
+              toast.success(['Your booking is cancelled.', refund].filter(Boolean).join(' '));
               onCancelled();
             },
-            onError: () => {
+            onError: (error) => {
               setConfirmingCancel(false);
-              toast.error('Could not cancel. Please ring the business.');
+              // The server's own reason when it gives one (a 409 says why it cannot be cancelled
+              // here); otherwise the app's friendly message for the failure.
+              toast.error(
+                error instanceof ApiError
+                  ? error.message
+                  : 'Could not cancel. Please check your connection and try again.',
+              );
             },
           });
         }}
@@ -149,6 +158,22 @@ export function cancelConsequence(booking: CustomerBookingDetail): string {
 
   parts.push('This cannot be undone from here. You would need to book again.');
   return parts.join(' ');
+}
+
+/**
+ * The confirm sheet's words: the server's (the web manage page's lines, which cover a held card's
+ * no-show fee, the deadline, vouchers and credits) when it sends them, else this app's own.
+ */
+export function cancelMessage(booking: CustomerBookingDetail): string {
+  const lines = booking.cancel_consequences;
+  if (!lines || lines.length === 0) return cancelConsequence(booking);
+  return [
+    ...(booking.part_of_course
+      ? ['This cancels this session only. The rest of your course stays booked.']
+      : []),
+    ...lines,
+    'This cannot be undone from here. You would need to book again.',
+  ].join(' ');
 }
 
 /** Whether there is anything left to manage. */

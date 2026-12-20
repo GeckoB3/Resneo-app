@@ -98,9 +98,9 @@ describe('asking for permission (AP-11)', () => {
     expect((mockRegister.mock.calls[0]?.[0] as { askPermission?: unknown }).askPermission).toBe(false);
   });
 
-  it('still asks a customer here, as before', async () => {
+  it('does not ask a customer cold either: the customer layout asks with a reason (20 Dec 2026)', async () => {
     state.role = 'customer';
     await mount();
-    expect((mockRegister.mock.calls[0]?.[0] as { askPermission?: unknown }).askPermission).toBe(true);
+    expect((mockRegister.mock.calls[0]?.[0] as { askPermission?: unknown }).askPermission).toBe(false);
   });
 });

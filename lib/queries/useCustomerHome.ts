@@ -20,6 +20,14 @@ export interface CustomerBooking {
   venue_id: string;
   booking_date: string;
   booking_time: string;
+  /**
+   * When it starts and ends, as instants with the business's offset, and the business's zone
+   * (sent by the web on every row). Used to tell upcoming from past on the business's clock.
+   * Optional: older servers.
+   */
+  starts_at?: string;
+  ends_at?: string | null;
+  time_zone?: string;
   status: string;
   booking_model: string;
   payment_state?: string | null;

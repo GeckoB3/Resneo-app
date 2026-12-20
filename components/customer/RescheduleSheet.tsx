@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
+import { DatePickerField } from '@/components/ui/DatePickerField';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
@@ -13,6 +14,8 @@ import {
   type CustomerBookingDetail,
 } from '@/lib/queries/useCustomerBookings';
 import { useRescheduleSlots } from '@/lib/queries/useRescheduleSlots';
+import { ApiError } from '@/lib/api/client';
+import { todayInZone } from '@/lib/retail/report-dates';
 import { useToast } from '@/providers/ToastProvider';
 import { spacing } from '@/theme/index';
 
@@ -22,8 +25,6 @@ type Props = {
   onClose: () => void;
 };
 
-/** How far ahead a customer may move a booking themselves. */
-const DAYS_OFFERED = 14;
 
 /**
  * Move a booking to another time.
@@ -39,19 +40,25 @@ const DAYS_OFFERED = 14;
  * a property of the venue rather than of the caller and no `/api/v1/me/*` route
  * offers any.
  */
+function noonOf(ymd: string): Date {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y!, (m ?? 1) - 1, d ?? 1, 12, 0, 0, 0);
+}
+
 export function RescheduleSheet({ booking, visible, onClose }: Props) {
   const toast = useToast();
   const options = useRescheduleOptions(booking.booking_id, visible);
   const [date, setDate] = useState<string>(booking.booking_date);
   const [chosen, setChosen] = useState<string | null>(null);
 
-  const dates = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    // From today rather than from the booking's own date: a booking whose date
-    // has passed cannot be moved backwards, and offering yesterday is noise.
-    const start = booking.booking_date > today ? today : today;
-    return Array.from({ length: DAYS_OFFERED }, (_, i) => addDaysToDateStr(start, i));
-  }, [booking.booking_date]);
+  // Today on the business's clock, not the UTC date (20 Dec 2026): `reschedule-options` names its zone.
+  const today = todayInZone(options.data?.venue.timezone || 'Europe/London');
+  const pickDate = (next: string) => {
+    if (next < today) return;
+    setDate(next);
+    // A time chosen on one day means nothing on another.
+    setChosen(null);
+  };
 
   const slots = useRescheduleSlots({
     venueId: booking.venue_id,
@@ -79,22 +86,29 @@ export function RescheduleSheet({ booking, visible, onClose }: Props) {
               {booking.booking_time.slice(0, 5)}.
             </Text>
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.dateRow}>
-                {dates.map((d) => (
-                  <Chip
-                    key={d}
-                    label={formatShortDayLabel(d)}
-                    selected={d === date}
-                    onPress={() => {
-                      setDate(d);
-                      // A time chosen on one day means nothing on another.
-                      setChosen(null);
-                    }}
-                  />
-                ))}
-              </View>
-            </ScrollView>
+            {/*
+              A date picker with previous and next day, as the visit change sheet has. The 14 chips
+              this replaced could not reach a booking further away than that, whose own day was
+              then not among them (20 Dec 2026).
+            */}
+            <DatePickerField value={date} onChange={pickDate} accessibilityLabel="Day" minimumDate={noonOf(today)} />
+            <View style={styles.dayNav}>
+              <Button
+                label="Previous day"
+                variant="secondary"
+                size="sm"
+                disabled={date <= today}
+                onPress={() => pickDate(addDaysToDateStr(date, -1))}
+                style={styles.flex1}
+              />
+              <Button
+                label="Next day"
+                variant="secondary"
+                size="sm"
+                onPress={() => pickDate(addDaysToDateStr(date, 1))}
+                style={styles.flex1}
+              />
+            </View>
 
             {slots.isLoading ? (
               <LoadingState message="Finding free times…" />
@@ -144,8 +158,13 @@ export function RescheduleSheet({ booking, visible, onClose }: Props) {
                       toast.success('Your booking has been moved.');
                       onClose();
                     },
-                    onError: () => {
-                      toast.error('That time was not available. Please pick another.');
+                    onError: (error) => {
+                      // A refused move says why (409); a dropped connection is not "not available".
+                      toast.error(
+                        error instanceof ApiError
+                          ? error.message
+                          : 'Could not move your booking. Please check your connection and try again.',
+                      );
                     },
                   },
                 );
@@ -160,6 +179,7 @@ export function RescheduleSheet({ booking, visible, onClose }: Props) {
 
 const styles = StyleSheet.create({
   body: { gap: spacing.base, padding: spacing.base },
-  dateRow: { flexDirection: 'row', gap: spacing.xs },
+  dayNav: { flexDirection: 'row', gap: spacing.sm },
+  flex1: { flex: 1 },
   slotWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
 });
