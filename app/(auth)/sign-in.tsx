@@ -68,6 +68,13 @@ export default function SignInScreen() {
   */
   const [code, setCode] = useState('');
   const [codeSent, setCodeSent] = useState(false);
+  /*
+    True when the person came to the code box with a code they already had
+    (from an email the website sent, say) rather than one this screen just
+    asked for. Only the words change: nothing was sent, so the screen must not
+    say "We sent a code".
+  */
+  const [haveCode, setHaveCode] = useState(false);
 
   async function handlePasswordSignIn() {
     setError(null);
@@ -121,10 +128,31 @@ export default function SignInScreen() {
       }
       setCode('');
       setCodeSent(result.codeSent);
+      setHaveCode(false);
       setView('magic-sent');
     } finally {
       setLoading(false);
     }
+  }
+
+  /*
+    "I already have a code": straight to the code box, sending nothing.
+
+    Any ResNeo sign-in email carries a code, including one the website sent, so
+    somebody holding one should not have to ask for another (asking would also
+    cancel the one they hold: only the newest code works). The address is still
+    needed, because a code is checked against the email it was sent to.
+  */
+  function handleAlreadyHaveCode() {
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+      setError('Enter the email address the code was sent to first.');
+      return;
+    }
+    setError(null);
+    setCode('');
+    setCodeSent(true);
+    setHaveCode(true);
+    setView('magic-sent');
   }
 
   /*
@@ -190,6 +218,7 @@ export default function SignInScreen() {
       }
       setCode('');
       setCodeSent(result.codeSent);
+      setHaveCode(false);
       setView('magic-sent');
     } finally {
       setLoading(false);
@@ -219,12 +248,14 @@ export default function SignInScreen() {
       <AuthShell>
         <View style={styles.headerBlock}>
           <Text variant="title" style={styles.center}>
-            Check your email
+            {haveCode ? 'Enter your code' : 'Check your email'}
           </Text>
           <Text variant="bodySmall" tone="secondary" style={styles.center}>
-            {codeSent
-              ? `We sent a code to ${email.trim()}. Enter it below to sign in.`
-              : `We sent a sign-in link to ${email.trim()}. Open it on this device to continue.`}
+            {haveCode
+              ? `Enter the code from your latest ResNeo sign-in email to ${email.trim()}.`
+              : codeSent
+                ? `We sent a code to ${email.trim()}. Enter it below to sign in.`
+                : `We sent a sign-in link to ${email.trim()}. Open it on this device to continue.`}
           </Text>
         </View>
 
@@ -276,8 +307,9 @@ export default function SignInScreen() {
               </Text>
             ) : null}
             <Text variant="caption" tone="muted" style={styles.codeError}>
-              The email also has a button, which opens the ResNeo website. The code signs you in
-              here.
+              {haveCode
+                ? 'Each code works once. If you have already used the button in that email, or asked for a newer code, send yourself a new one below.'
+                : 'The email also has a button, which opens the ResNeo website. The code signs you in here.'}
             </Text>
           </Card>
         ) : (
@@ -476,6 +508,18 @@ export default function SignInScreen() {
             }}
           />
         )}
+
+        {mode === 'magic' ? (
+          <Pressable
+            accessibilityRole="button"
+            hitSlop={LINK_HIT_SLOP}
+            onPress={handleAlreadyHaveCode}
+            style={styles.linkWrap}>
+            <Text variant="label" tone="brand">
+              I already have a code
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <NewBusinessLine />

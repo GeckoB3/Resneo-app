@@ -19,10 +19,11 @@ jest.mock('@/lib/analytics', () => ({
 }));
 
 const mockSignInWithEmail = jest.fn((..._a: unknown[]) => Promise.resolve({ error: null, codeSent: true }));
+const mockVerifySignInCode = jest.fn((..._a: unknown[]) => Promise.resolve({ error: null }));
 jest.mock('@/providers/AuthProvider', () => ({
   useAuth: () => ({
     signInWithEmail: (...args: unknown[]) => mockSignInWithEmail(...args),
-    verifySignInCode: jest.fn(),
+    verifySignInCode: (...args: unknown[]) => mockVerifySignInCode(...args),
     signInWithPassword: jest.fn(),
     initError: null,
   }),
@@ -35,6 +36,7 @@ import SignInScreen from '@/app/(auth)/sign-in';
 beforeEach(() => {
   mockOpenBrowser.mockClear();
   mockSignInWithEmail.mockClear();
+  mockVerifySignInCode.mockClear();
 });
 
 describe('the new-business line', () => {
@@ -95,5 +97,53 @@ describe('"Nothing arriving?"', () => {
     });
     expect(mockSignInWithEmail).toHaveBeenCalledWith('owner@example.com');
     expect(screen.getByText(NOTHING_ARRIVING)).toBeTruthy();
+  });
+});
+
+describe('"I already have a code"', () => {
+  async function openCodeTab(address: string) {
+    await render(<SignInScreen />);
+    await act(async () => {
+      fireEvent.press(screen.getByText('Email me a code'));
+    });
+    await act(async () => {
+      fireEvent.changeText(screen.getByPlaceholderText('you@email.com'), address);
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText('I already have a code'));
+    });
+  }
+
+  it('opens the code box without sending anything, and signs in with the code held', async () => {
+    // Asking for a code would cancel the one they hold: only the newest works.
+    await openCodeTab('client@example.com');
+    expect(mockSignInWithEmail).not.toHaveBeenCalled();
+    expect(screen.getByText('Enter your code')).toBeTruthy();
+    expect(screen.queryByText(/We sent a code/)).toBeNull();
+    await act(async () => {
+      fireEvent.changeText(screen.getByPlaceholderText('Code from the email'), '123456');
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText('Sign in'));
+    });
+    expect(mockVerifySignInCode).toHaveBeenCalledWith('client@example.com', '123456');
+  });
+
+  it('asks for the email first, since a code is checked against it', async () => {
+    await openCodeTab('');
+    expect(screen.getByText('Enter the email address the code was sent to first.')).toBeTruthy();
+    expect(screen.queryByText('Enter your code')).toBeNull();
+  });
+
+  it('is offered on the code tab only', async () => {
+    await render(<SignInScreen />);
+    expect(screen.queryByText('I already have a code')).toBeNull();
+  });
+
+  it('says that a code works once, with no long dashes', async () => {
+    await openCodeTab('client@example.com');
+    const note = screen.getByText(/Each code works once/);
+    expect(note).toBeTruthy();
+    expect(String(note.props.children)).not.toContain('\u2014');
   });
 });
