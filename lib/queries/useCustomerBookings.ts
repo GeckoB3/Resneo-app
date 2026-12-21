@@ -131,6 +131,8 @@ export interface CustomerBookingDetail {
   cancel_consequences?: string[];
   /** The page to pay a deposit still owed online. Absent when nothing is owed. */
   deposit_payment_link?: string;
+  /** What that page takes, in pence: for a visit, the one payment covering its services. */
+  deposit_due_pence?: number;
 }
 
 export function useCustomerBookingDetail(bookingId: string | null | undefined) {

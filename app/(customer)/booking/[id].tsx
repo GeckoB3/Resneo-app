@@ -5,7 +5,7 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import { BookingActions } from '@/components/customer/BookingActions';
 import { BookingCardHoldCard } from '@/components/customer/BookingCardHoldCard';
 import { BookingDetailBody } from '@/components/customer/BookingDetailBody';
-import { BookingExtras } from '@/components/customer/BookingExtras';
+import { BookingExtras, PayDepositCard } from '@/components/customer/BookingExtras';
 import { GroupActions } from '@/components/customer/GroupActions';
 import { RescheduleSheet } from '@/components/customer/RescheduleSheet';
 import { VisitActions } from '@/components/customer/VisitActions';
@@ -100,6 +100,7 @@ export default function CustomerBookingDetailScreen() {
         <View style={styles.stack}>
           <GroupActions bookingId={data.booking_id} group={groupQuery.data} />
           <BookingDetailBody booking={data} inGroup />
+          <PayDepositCard booking={data} />
           <BookingCardSection booking={data} />
         </View>
       </Screen>
@@ -115,6 +116,7 @@ export default function CustomerBookingDetailScreen() {
         <Stack.Screen options={{ title: 'Your visit' }} />
         <View style={styles.stack}>
           <BookingDetailBody booking={data} visit={visit} />
+          <PayDepositCard booking={data} />
           <BookingCardSection booking={data} />
           <VisitActions bookingId={data.booking_id} visit={visit} />
         </View>

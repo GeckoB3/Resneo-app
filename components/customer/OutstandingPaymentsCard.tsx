@@ -29,6 +29,12 @@ export function OutstandingPaymentsCard({ home }: Props) {
 
   if (owing.length === 0) return null;
 
+  // A booking waiting on its deposit is paid from its own screen (20 Dec 2026), not on arrival.
+  const depositDue = owing.some(
+    ({ booking }) =>
+      booking.status === 'Pending' && booking.deposit_status === 'Pending' && (booking.deposit_amount_pence ?? 0) > 0,
+  );
+
   return (
     <Card>
       <Text variant="overline" tone="secondary">
@@ -43,7 +49,9 @@ export function OutstandingPaymentsCard({ home }: Props) {
         </View>
       ))}
       <Text variant="bodySmall" tone="secondary" style={styles.note}>
-        You can settle this with the business when you arrive.
+        {depositDue
+          ? 'Open the booking to pay a deposit that is due. Anything else you settle with the business when you arrive.'
+          : 'You can settle this with the business when you arrive.'}
       </Text>
     </Card>
   );

@@ -29,6 +29,9 @@ export interface CustomerBooking {
   ends_at?: string | null;
   time_zone?: string;
   status: string;
+  /** The deposit's own state and amount, as the web sends them on every row. */
+  deposit_status?: string | null;
+  deposit_amount_pence?: number | null;
   booking_model: string;
   payment_state?: string | null;
   booking_total_price_pence?: number | null;

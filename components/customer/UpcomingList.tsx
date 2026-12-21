@@ -1,11 +1,12 @@
-import { StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { servicesCountLabel } from '@/lib/booking/customer-visit-list';
 import { formatShortDayLabel } from '@/lib/dates/venue-dates';
 import { venueNameFor, type CustomerHome } from '@/lib/queries/useCustomerHome';
-import { spacing } from '@/theme/index';
+import { minTouchTarget, spacing } from '@/theme/index';
 
 type Props = { home: CustomerHome };
 
@@ -18,6 +19,7 @@ type Props = { home: CustomerHome };
  * extra, because the aggregate already carries them.
  */
 export function UpcomingList({ home }: Props) {
+  const router = useRouter();
   if (home.upcoming_after_next.length === 0) return null;
 
   return (
@@ -26,7 +28,13 @@ export function UpcomingList({ home }: Props) {
         ALSO COMING UP
       </Text>
       {home.upcoming_after_next.map((booking) => (
-        <View key={booking.id} style={styles.row}>
+        // Opens the booking, as the next one's card does (20 Dec 2026: these rows did nothing).
+        <Pressable
+          key={booking.id}
+          accessibilityRole="button"
+          accessibilityHint="Opens the booking"
+          onPress={() => router.push(`/booking/${booking.id}`)}
+          style={styles.row}>
           <Text variant="body" style={styles.when}>
             {formatShortDayLabel(booking.booking_date)}
           </Text>
@@ -40,7 +48,7 @@ export function UpcomingList({ home }: Props) {
           <Text variant="bodySmall" tone="secondary">
             {booking.booking_time.slice(0, 5)}
           </Text>
-        </View>
+        </Pressable>
       ))}
     </Card>
   );
@@ -50,7 +58,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: spacing.sm,
+    minHeight: minTouchTarget,
     gap: spacing.sm,
   },
   when: { minWidth: 64 },

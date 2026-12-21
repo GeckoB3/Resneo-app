@@ -30,7 +30,7 @@ jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
 
 jest.mock('@/components/customer/BookingDetailBody', () => ({ BookingDetailBody: () => null }));
 jest.mock('@/components/customer/BookingActions', () => ({ BookingActions: () => null }));
-jest.mock('@/components/customer/BookingExtras', () => ({ BookingExtras: () => null }));
+jest.mock('@/components/customer/BookingExtras', () => ({ BookingExtras: () => null, PayDepositCard: () => null }));
 jest.mock('@/components/customer/RescheduleSheet', () => ({ RescheduleSheet: () => null }));
 jest.mock('@/components/customer/VisitActions', () => ({ VisitActions: () => null }));
 jest.mock('@/components/customer/BookingCardHoldCard', () => {

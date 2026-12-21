@@ -7,6 +7,7 @@ import { LoyaltyCard } from '@/components/customer/LoyaltyCard';
 import { NextBookingCard } from '@/components/customer/NextBookingCard';
 import { OutstandingPaymentsCard } from '@/components/customer/OutstandingPaymentsCard';
 import { PassesSummaryCard } from '@/components/customer/PassesSummaryCard';
+import { StoredValueCard } from '@/components/customer/StoredValueCard';
 import { UpcomingList } from '@/components/customer/UpcomingList';
 import { VenueHistorySection } from '@/components/customer/VenueHistorySection';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -42,7 +43,7 @@ export default function CustomerHomeScreen() {
   const refresh = useCallback(
     () =>
       Promise.all(
-        (['home', 'loyalty'] as const).map((part) =>
+        (['home', 'loyalty', 'storedValue'] as const).map((part) =>
           queryClient.invalidateQueries({ queryKey: [...queryKeys.customer.all(), part] }),
         ),
       ),
@@ -80,6 +81,7 @@ export default function CustomerHomeScreen() {
         {/* With the passes, as the other thing a customer holds at a venue, and
             before venue history, where the web account puts it too. */}
         <LoyaltyCard />
+        <StoredValueCard />
         {/* Last, and the reason an empty hub is not a dead end: a customer with
             nothing booked usually still has venues to go back to. */}
         <VenueHistorySection home={data} />

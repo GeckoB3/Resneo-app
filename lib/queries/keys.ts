@@ -108,6 +108,9 @@ export const queryKeys = {
     /** `GET /api/v1/me/loyalty`: the customer's loyalty stamp cards (POS Pass LC). */
     loyalty: (accessToken?: string | null) =>
       [...queryKeys.customer.all(), 'loyalty', keyScope(accessToken)] as const,
+    /** Gift vouchers and account credit (`GET /api/v1/me/stored-value`). */
+    storedValue: (accessToken?: string | null) =>
+      [...queryKeys.customer.all(), 'storedValue', keyScope(accessToken)] as const,
     /** Public appointment slots for a reschedule. Not scoped to the caller. */
     slots: (venueId: string | null, date: string | null, serviceId: string | null, practitionerId: string | null) =>
       [...queryKeys.customer.all(), 'slots', venueId, date, serviceId, practitionerId] as const,

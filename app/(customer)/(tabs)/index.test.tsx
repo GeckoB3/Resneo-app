@@ -26,6 +26,8 @@ jest.mock('@/lib/queries/useCustomerProfile', () => ({ useCustomerProfile: () =>
 jest.mock('@/lib/env', () => ({ isBackendConfigured: () => true }));
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token-A' }));
 const mockApiFetch = jest.fn();
+// Vouchers have their own tests (components/customer/home-cards.test.tsx).
+jest.mock('@/lib/queries/useCustomerStoredValue', () => ({ useCustomerStoredValue: () => ({ data: undefined }) }));
 jest.mock('@/lib/api/client', () => {
   const actual = jest.requireActual<typeof import('@/lib/api/client')>('@/lib/api/client');
   return { ...actual, apiFetch: (...args: unknown[]) => mockApiFetch(...args) };

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as WebBrowser from 'expo-web-browser';
@@ -8,6 +9,7 @@ import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { paymentPurposeLabel, paymentStatusLabel } from '@/lib/customer/payment-labels';
 import { formatPence } from '@/lib/format';
+import { queryKeys } from '@/lib/queries/keys';
 import { useCustomerPayments } from '@/lib/queries/useCustomerAccount';
 import type { CustomerBookingDetail } from '@/lib/queries/useCustomerBookings';
 import { useToast } from '@/providers/ToastProvider';
@@ -30,16 +32,22 @@ export function BookingExtras({ booking }: { booking: CustomerBookingDetail }) {
 }
 
 /** A deposit still owed online, with the way to pay it. */
-function PayDepositCard({ booking }: { booking: CustomerBookingDetail }) {
+export function PayDepositCard({ booking }: { booking: CustomerBookingDetail }) {
+  const queryClient = useQueryClient();
   const link = booking.deposit_payment_link;
-  if (!link || booking.deposit_amount_pence == null) return null;
+  if (!link || booking.deposit_due_pence == null) return null;
+  // The booking is read again when the pay page closes, so a deposit just paid stops being asked for.
+  const pay = async () => {
+    await WebBrowser.openBrowserAsync(link);
+    await queryClient.invalidateQueries({ queryKey: queryKeys.customer.all() });
+  };
   return (
     <Card>
       <Text variant="body">
-        A deposit of {formatPence(booking.deposit_amount_pence, booking.venue_currency ?? 'GBP')} is due to confirm this
-        booking.
+        A deposit of {formatPence(booking.deposit_due_pence, booking.venue_currency ?? 'GBP')}{' '}
+        {booking.status === 'Pending' ? 'is due to confirm this booking.' : 'is still due for this booking.'}
       </Text>
-      <Button label="Pay deposit" onPress={() => void WebBrowser.openBrowserAsync(link)} style={styles.gap} />
+      <Button label="Pay deposit" onPress={() => void pay()} style={styles.gap} />
     </Card>
   );
 }

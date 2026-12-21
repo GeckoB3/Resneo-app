@@ -6,6 +6,7 @@
  * money and one is about whether somebody turns up to an appointment without a
  * signed form.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react-native';
 import React from 'react';
 
@@ -217,7 +218,12 @@ describe('the cancel wording comes from the server when it sends it (20 Dec 2026
 });
 
 describe('what the web booking page showed and the app now does (20 Dec 2026)', () => {
-  const renderExtras = (o: Partial<CustomerBookingDetail> = {}) => render(<BookingExtras booking={{ ...BASE, ...o }} />);
+  const renderExtras = (o: Partial<CustomerBookingDetail> = {}) => 
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <BookingExtras booking={{ ...BASE, ...o }} />
+      </QueryClientProvider>,
+    );
 
   it("shows the business's notes before the visit", async () => {
     const { getByText } = await renderExtras({ pre_appointment_instructions: 'Please arrive with clean hair.' });
@@ -231,8 +237,10 @@ describe('what the web booking page showed and the app now does (20 Dec 2026)', 
   });
 
   it('offers a deposit that is due, and lists the payments with a refund marked', async () => {
-    const { getByText } = await renderExtras({ deposit_amount_pence: 1500, deposit_payment_link: 'https://pay.test/b/abc' });
+    const { getByText } = await renderExtras({ deposit_amount_pence: 700, deposit_due_pence: 1500, deposit_payment_link: 'https://pay.test/b/abc' });
     expect(getByText('Pay deposit')).toBeTruthy();
+    // The whole visit's payment, not this service's share.
+    expect(getByText(/A deposit of £15\.00/)).toBeTruthy();
     expect(getByText(/£20\.00 · Refunded/)).toBeTruthy();
   });
 });
