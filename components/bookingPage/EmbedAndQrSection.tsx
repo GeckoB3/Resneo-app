@@ -91,7 +91,7 @@ export function EmbedAndQrSection({
       <Card style={styles.card}>
         <Text variant="bodySmall" tone="secondary">
           {lockedCollective
-            ? `Paste this into your website to show the ${lockedCollective.name} combined booking page in a frame that resizes to fit.`
+            ? `Paste this into your website to show the ${lockedCollective.name} shared booking page in a frame that resizes to fit.`
             : 'Paste this into your website to show your booking form in a frame that resizes to fit.'}
         </Text>
 
@@ -108,14 +108,14 @@ export function EmbedAndQrSection({
             {collectiveOptions.map((c) => (
               <RadioRow
                 key={c.slug}
-                label={`Business collective: ${c.name}`}
+                label={`Shared booking page: ${c.name}`}
                 selected={chosen?.slug === c.slug}
                 onPress={() => setTarget(c.slug)}
               />
             ))}
             <Text variant="caption" tone="muted">
               {chosen
-                ? 'This embeds the combined collective booking page.'
+                ? 'This embeds the shared booking page.'
                 : 'This embeds only your own business’s booking flow.'}
             </Text>
           </View>
@@ -130,7 +130,7 @@ export function EmbedAndQrSection({
         />
         <Text variant="caption" tone="muted">
           {locked
-            ? 'Buttons and highlights in the embedded widget. Enter a 6-digit hex value, saved automatically. Leave it empty to use the combined page’s own colour. This business’s own widget uses the same setting.'
+            ? 'Buttons and highlights in the embedded widget. Enter a 6-digit hex value, saved automatically. Leave it empty to use the shared booking page’s own colour. This business’s own widget uses the same setting.'
             : 'Buttons and highlights in the embedded widget. Enter a 6-digit hex value, saved automatically.'}
         </Text>
         {accent.invalid ? (

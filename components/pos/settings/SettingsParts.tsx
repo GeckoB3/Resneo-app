@@ -1,10 +1,10 @@
-import { Stack, useNavigation } from 'expo-router';
+import { Stack } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
-import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
+import { useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -615,37 +615,11 @@ export function ReasonChips({
 }
 
 /**
- * Asks before leaving with unsaved changes (web `useUnsavedSettings`; the app's `common.unsaved`).
- * Returns the confirm sheet to render.
+ * Asks before leaving with unsaved changes (web `useUnsavedSettings`), with the app's one question
+ * (`DiscardGuard`). Returns the question to render.
  */
 export function useUnsavedGuard(dirty: boolean): ReactNode {
-  const navigation = useNavigation();
-  const { t } = useSettingsT();
-  const [leaving, setLeaving] = useState<Parameters<typeof navigation.dispatch>[0] | null>(null);
-  const leavingOk = useRef(false);
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
-      if (!dirty || leavingOk.current) return;
-      e.preventDefault();
-      setLeaving(e.data.action);
-    });
-    return unsubscribe;
-  }, [navigation, dirty]);
-  return (
-    <ConfirmSheet
-      visible={leaving !== null}
-      title={t('common.unsaved')}
-      confirmLabel={t('common.leave')}
-      cancelLabel={t('common.stay')}
-      onConfirm={() => {
-        const action = leaving;
-        setLeaving(null);
-        leavingOk.current = true;
-        if (action) navigation.dispatch(action);
-      }}
-      onClose={() => setLeaving(null)}
-    />
-  );
+  return useLeaveGuard({ dirty }).dialog;
 }
 
 export const settingsStyles = StyleSheet.create({

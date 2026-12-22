@@ -17,11 +17,13 @@ import { FeesToChargeHomeCard } from '@/components/today/FeesToChargeHomeCard';
 import { LowStockHomeCard } from '@/components/today/LowStockHomeCard';
 import { WaitingForCardHomeCard } from '@/components/today/WaitingForCardHomeCard';
 import { DepositsWaitingHomeCard } from '@/components/today/DepositsWaitingHomeCard';
+import { TakingsTodayHomeCard } from '@/components/today/TakingsTodayHomeCard';
 import { TillHomeCard } from '@/components/today/TillHomeCard';
+import { TakeAmountButton } from '@/components/take-amount/TakeAmountSheet';
 import { NewBookingsCard } from '@/components/reports/NewBookingsCard';
 import { CollectRequestsCard } from '@/components/pos/CollectRequests';
 import { PosSetupCard } from '@/components/pos/setup/SetupCard';
-import { GoLiveCard } from '@/components/today/GoLiveCard';
+import { SetupCards } from '@/components/today/SetupCards';
 import { SetupChecklistCard } from '@/components/today/SetupChecklistCard';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PlatformAnnouncementBanners } from '@/components/ui/PlatformAnnouncementBanners';
@@ -153,6 +155,11 @@ export default function TodayScreen() {
     ? Object.values(payload.today_by_booking_model).reduce((sum, c) => sum + c, 0)
     : today.bookings;
 
+  const dayIsEmpty = recent_bookings.length === 0;
+  // Set-up, admins only: Go live until the business is live (AP-1, owner decision 5), then the
+  // checklist. Never both (UX audit AS-1).
+  const setupCards = <SetupCards />;
+
   return (
     <Screen scroll={false} padded={false}>
       {header}
@@ -163,10 +170,10 @@ export default function TodayScreen() {
             refreshing={query.isRefetching}
             onRefresh={() => {
               void query.refetch();
-              // The Till and Low stock cards read their own routes; pull to refresh reads them again.
+              // The takings, Till and Low stock cards read their own routes; pull to refresh reads them again.
               void queryClient.invalidateQueries({
                 queryKey: queryKeys.pos.all(),
-                predicate: (q) => q.queryKey[2] === 'till-sessions' || q.queryKey[2] === 'low-stock',
+                predicate: (q) => q.queryKey[2] === 'till-sessions' || q.queryKey[2] === 'low-stock' || q.queryKey[2] === 'takings',
               });
               // Fees to charge reads its own route too.
               void queryClient.invalidateQueries({ queryKey: queryKeys.feesToCharge.all() });
@@ -204,11 +211,18 @@ export default function TodayScreen() {
             each with its deadline, Send payment link and Keep without deposit. Hidden when none. */}
         <DepositsWaitingHomeCard />
 
-        {/* Go live (AP-1, owner decision 5): admins, until set-up is finished. Hides itself after. */}
-        <GoLiveCard />
-
-        {/* Setup checklist (admin-only; pinned pre-onboarding, dismissible after) */}
-        <SetupChecklistCard />
+        {/* The day itself, straight after anything that needs someone to act (UX audit AD-12): it was
+            the last thing on the screen. A business with nothing booked today sees its set-up first. */}
+        {dayIsEmpty ? setupCards : null}
+        <DiarySection
+          recentBookings={recent_bookings}
+          isAppointment={isAppointment}
+          tableFocusSecondariesEnabled={tableFocusSecondariesEnabled}
+          listsOtherTypes={diaryListsOtherTypes}
+          totalCount={bookingsCountAllModes}
+        />
+        <AlertsCard alerts={alerts} />
+        {dayIsEmpty ? null : setupCards}
 
         {/* Checkout's offer (POS Part 5): admins of a venue ResNeo offers it to, while it is off,
             until they hide it. Hides itself otherwise. */}
@@ -217,6 +231,14 @@ export default function TodayScreen() {
         {/* "Finish setting up Checkout" (POS Part 4): admins, while Checkout is on and a step is
             left, until they hide it. Hides itself otherwise. */}
         <PosSetupCard place="today" />
+
+        {/* Today's money, and "Take an amount", both on the server's word (UX audit MO-1, MO-2). An
+            older server sends neither, so nothing shows. */}
+        {payload.show_takings_today === true ? (
+          <TakingsTodayHomeCard canTakeAmount={payload.can_take_amount === true} />
+        ) : payload.can_take_amount === true ? (
+          <TakeAmountButton />
+        ) : null}
 
         {/* Till and Low stock (web home parity): only with POS on, and only while the venue counts
             cash in till sessions / tracks stock. Each hides itself otherwise. */}
@@ -247,9 +269,6 @@ export default function TodayScreen() {
         {/* 7-day capacity heatmap outlook (table/restaurant venues only) */}
         {!isAppointment && heatmap.length > 0 ? <HeatmapWeek days={heatmap} /> : null}
 
-        {/* Alerts */}
-        <AlertsCard alerts={alerts} />
-
         {/* 7-day forecast chart */}
         {forecast.length > 0 ? (
           <ForecastChart days={forecast} isAppointment={isAppointment} />
@@ -259,15 +278,6 @@ export default function TodayScreen() {
         {tableFocusSecondariesEnabled && payload.secondary_booking_activity ? (
           <SecondaryActivitySection secondary={payload.secondary_booking_activity} />
         ) : null}
-
-        {/* Today's bookings diary with tappable rows */}
-        <DiarySection
-          recentBookings={recent_bookings}
-          isAppointment={isAppointment}
-          tableFocusSecondariesEnabled={tableFocusSecondariesEnabled}
-          listsOtherTypes={diaryListsOtherTypes}
-          totalCount={bookingsCountAllModes}
-        />
 
         <View style={styles.spacer} />
       </ScrollView>

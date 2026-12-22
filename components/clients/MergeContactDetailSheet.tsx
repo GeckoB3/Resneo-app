@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
@@ -667,6 +668,11 @@ export function MergeContactDetailSheet({
                 <Text variant="bodySmall" tone="muted" style={styles.emptyHint}>
                   Type at least 2 characters.
                 </Text>
+              ) : searchQuery.isError ? (
+                <InlineLoadError
+                  message="We could not search. Check your connection and try again."
+                  onRetry={() => void searchQuery.refetch()}
+                />
               ) : searchResults.length === 0 ? (
                 <Text variant="bodySmall" tone="muted" style={styles.emptyHint}>
                   No matches found.

@@ -69,6 +69,10 @@ jest.mock('@/lib/queries/useTakePayment', () => ({
 
 // The Terminal SDK is present in these tests unless a case says otherwise.
 let mockSdkAvailable = true;
+const mockUpdateGuest = jest.fn();
+jest.mock('@/lib/queries/useGuestMutations', () => ({
+  useUpdateGuest: () => ({ mutateAsync: mockUpdateGuest, isPending: false }),
+}));
 jest.mock('@/lib/payments/terminal-sdk', () => ({
   isTerminalSdkAvailable: () => mockSdkAvailable,
   getTerminalSdk: () => ({ useStripeTerminal: () => ({}) }),
@@ -154,8 +158,9 @@ jest.mock('@/lib/payments/bluetoothReader', () => ({
 }));
 
 // The venue name only feeds the card receipt.
+let mockCardBlock: 'stripe_not_ready' | null = null;
 jest.mock('@/providers/VenueProvider', () => ({
-  useVenueContext: () => ({ name: 'Test Salon' }),
+  useVenueContext: () => ({ name: 'Test Salon', venue: { card_present_block: mockCardBlock } }),
 }));
 
 /**
@@ -196,6 +201,7 @@ function target(over: Partial<TakePaymentTarget> = {}): TakePaymentTarget {
   return {
     id: 'bk-1',
     guestName: 'Ada Lovelace',
+    guestEmail: 'ada@example.com',
     balanceDuePence: 2500,
     isAdmin: false,
     payments: [],
@@ -327,7 +333,7 @@ describe('known balance', () => {
     await render(<TakePaymentSheet target={target()} onClose={jest.fn()} />);
     await press('Record cash');
     await press('Record £25.00 cash');
-    expect(screen.queryByText(/receipt has been emailed/i)).toBeNull();
+    expect(screen.queryByText(/emailing a receipt|receipt was sent/i)).toBeNull();
   });
 
   it('says what is left after a part payment', async () => {
@@ -516,6 +522,41 @@ describe('card availability', () => {
   });
 });
 
+describe('Stripe is not ready to take cards (UX audit MO-6)', () => {
+  const SAYS =
+    'Stripe is not ready to take cards for your business yet. An admin can see what it needs in Settings, then Payments. You can still record cash or another payment.';
+  afterEach(() => {
+    mockCardBlock = null;
+  });
+
+  it('says why there is no card option, and still takes cash', async () => {
+    mockCardBlock = 'stripe_not_ready';
+    await render(<TakePaymentSheet target={target()} onClose={jest.fn()} />);
+    expect(screen.queryByText('Card payment')).toBeNull();
+    expect(screen.getByText(SAYS)).toBeTruthy();
+    expect(screen.getByText('Record cash')).toBeTruthy();
+  });
+
+  it('goes back to the choices when Stripe stops taking cards on the card step', async () => {
+    const view = await render(<TakePaymentSheet target={target()} onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.press(screen.getByText('Card payment'));
+    });
+    expect(screen.queryByText('Record cash')).toBeNull();
+    mockCardBlock = 'stripe_not_ready';
+    await view.rerender(<TakePaymentSheet target={target()} onClose={jest.fn()} />);
+    expect(screen.getByText(SAYS)).toBeTruthy();
+    expect(screen.getByText('Record cash')).toBeTruthy();
+  });
+
+  it("does not judge another business's Stripe by this one's", async () => {
+    mockCardBlock = 'stripe_not_ready';
+    await render(<TakePaymentSheet target={target({ ownerVenueId: 'venue-2', ownerVenueName: 'Glow' })} onClose={jest.fn()} />);
+    expect(screen.queryByText(SAYS)).toBeNull();
+    expect(screen.getByText('Card payment')).toBeTruthy();
+  });
+});
+
 describe('a build with no Tap to Pay entitlement (iOS, pending Apple)', () => {
   it('hides Tap to Pay but keeps the Bluetooth reader path', async () => {
     mockBuildSupportsTapToPay = false;
@@ -571,7 +612,34 @@ describe('card collection', () => {
     );
 
     expect(screen.getByText('£25.00 collected')).toBeTruthy();
-    expect(screen.getByText(/receipt has been emailed to Ada Lovelace/i)).toBeTruthy();
+    expect(screen.getByText(/emailing a receipt to Ada Lovelace/i)).toBeTruthy();
+  });
+
+  // The server emails a receipt only to a client with an email address (UX audit MO-5).
+  it('with no email on file: says no receipt was sent, leads with Share receipt, and takes one', async () => {
+    mockUpdateGuest.mockResolvedValue({});
+    await render(<TakePaymentSheet target={target({ guestEmail: null, guestId: 'g1' })} onClose={jest.fn()} />);
+    await press('Card payment');
+    await press('Tap to Pay on iPhone');
+    expect(screen.getByText('No email on file, so no receipt was sent.')).toBeTruthy();
+    expect(screen.queryByText(/emailing a receipt/i)).toBeNull();
+    const labels = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel);
+    expect(labels.indexOf('Share receipt')).toBeLessThan(labels.indexOf('Done'));
+
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Add an email for Ada Lovelace'), 'ada@example.com');
+    });
+    await press('Save email');
+    expect(mockUpdateGuest).toHaveBeenCalledWith({ email: 'ada@example.com' });
+    expect(screen.getByText(/Receipts will go to ada@example\.com from the next payment/)).toBeTruthy();
+  });
+
+  it('promises nothing when this person may not see whether there is an email', async () => {
+    await render(<TakePaymentSheet target={target({ guestEmail: undefined })} onClose={jest.fn()} />);
+    await press('Card payment');
+    await press('Tap to Pay on iPhone');
+    expect(screen.getByText("If Ada Lovelace has an email on file, we're emailing them a receipt.")).toBeTruthy();
+    expect(screen.queryByText(/No email on file/)).toBeNull();
   });
 
   it('collects on the reader without a second tap once one is connected', async () => {

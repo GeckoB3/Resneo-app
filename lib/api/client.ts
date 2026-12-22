@@ -116,6 +116,16 @@ export function zodDetailMessage(details: unknown): string | null {
 }
 
 /**
+ * A write refused because of the ResNeo bill (UX audit AS-12). The owner can sort it out in the app,
+ * and this line cannot know who is reading, so it says both. Screens that can, show
+ * `BillingLockNotice` too, with the button.
+ */
+export const BILLING_PAST_DUE_MESSAGE =
+  'Your ResNeo payment did not go through, so changes are paused. Update your card under More, then Plan & payments, or ask the owner to.';
+export const PLAN_ENDED_MESSAGE =
+  'Your ResNeo plan has ended, so changes are paused. Resubscribe under More, then Plan & payments, or ask the owner to.';
+
+/**
  * The sentence to show for a failed answer (web codebase standards plan P4.8).
  *
  * A 4xx keeps the server's own words: those are written for people. A 5xx gets the plain
@@ -135,10 +145,10 @@ export function getApiErrorMessage(body: unknown, status: number): string {
       return body.error;
     }
     if (body.code === 'VENUE_PAST_DUE') {
-      return 'Billing is past due. Update payment on the web dashboard to edit bookings.';
+      return BILLING_PAST_DUE_MESSAGE;
     }
     if (body.code === 'VENUE_SUBSCRIPTION_EXPIRED') {
-      return 'Subscription ended. Resubscribe on the web dashboard to edit bookings.';
+      return PLAN_ENDED_MESSAGE;
     }
     if (body.code === 'VENUE_SUSPENDED') {
       return 'This account has been suspended by ResNeo. Contact support@resneo.com if you think this is a mistake.';

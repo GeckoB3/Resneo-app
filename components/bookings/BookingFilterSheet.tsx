@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Sheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import type { ApiCardState } from '@/lib/booking/card-hold';
 import type { CollectiveChoice, CollectiveFilter } from '@/lib/booking/collective-filter';
@@ -286,6 +287,9 @@ export function BookingFilterSheet({
               ? [0, 1, 2].map((i) => (
                   <Skeleton key={i} width={96} height={36} radius={radius.pill} />
                 ))
+              : catalogQuery.isError && !catalogQuery.data ? (
+                  <InlineLoadError onRetry={() => void catalogQuery.refetch()} />
+                )
               : services.map((s) => (
                   <Chip
                     key={s.id}

@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { ListSkeleton } from '@/components/ui/Skeletons';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -88,6 +89,13 @@ export function TeamProfilesSheet({ visible, onClose, title = 'Meet the team' }:
     }
   };
 
+  const changed = useChangedSinceOpen(visible ? venue?.id : null, JSON.stringify(profiles));
+  const { sheetProps, requestClose } = useDiscardGuard({
+    dirty: changed,
+    onClose,
+    busy: update.isPending || uploadPhoto.isPending,
+  });
+
   async function handleSave() {
     try {
       await update.mutateAsync({ team_profiles: profiles });
@@ -104,7 +112,7 @@ export function TeamProfilesSheet({ visible, onClose, title = 'Meet the team' }:
   const framingProfile = framingId ? (profiles[framingId] ?? {}) : {};
 
   return (
-    <Sheet visible={visible} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={visible} {...sheetProps} maxHeight="92%" fill>
       {framingId ? (
         <View style={styles.framingWrap}>
           <ImageFramingEditor
@@ -130,7 +138,7 @@ export function TeamProfilesSheet({ visible, onClose, title = 'Meet the team' }:
               icon={{ ios: 'xmark', android: 'close', web: 'close' }}
               accessibilityLabel="Close"
               tint={colors.textSecondary}
-              onPress={onClose}
+              onPress={requestClose}
             />
           </View>
 

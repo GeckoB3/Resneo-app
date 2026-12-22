@@ -19,7 +19,7 @@ type DiarySectionProps = {
   tableFocusSecondariesEnabled: boolean;
   /**
    * The venue also runs classes, events or resources. The diary lists every
-   * booking today, those included, while the tiles above count appointments only
+   * booking today, those included, while the tiles below it count appointments only
    * (web QA A-2, 2026-09-23), so it is "Today's bookings" rather than
    * "Today's appointments".
    */

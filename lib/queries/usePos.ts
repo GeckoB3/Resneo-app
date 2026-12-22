@@ -77,7 +77,8 @@ export function usePosEnabled(): boolean {
  * `reports` is for Reports' Takings and Sales reads (takings, sales, tips, cash-ups, payouts) from
  * a screen that has the server's word that this venue has them (`usePosReportAccess`, `visible`):
  * with Checkout off, a venue with past sales keeps those reports, and their routes serve them
- * (plan §4.18, PQ69). Everywhere else the switch alone decides, as before.
+ * (plan §4.18, PQ69). Everywhere else the switch alone decides, as before. The sales made by "Take
+ * an amount" at a business without Checkout (UX audit MO-2) are read under the same option.
  */
 export function usePosGate(
   extra = true,
@@ -131,9 +132,9 @@ export function usePosQueue(date?: string | null, options: { enabled?: boolean }
  */
 export function usePosSaleList(
   params: { status?: string | null; q?: string | null },
-  options: { enabled?: boolean; finishing?: boolean } = {},
+  options: { enabled?: boolean; finishing?: boolean; reports?: boolean } = {},
 ) {
-  const { accessToken, enabled } = usePosGate(options.enabled ?? true, { finishing: options.finishing });
+  const { accessToken, enabled } = usePosGate(options.enabled ?? true, options);
   const path = posPaths.saleList({ status: params.status ?? null, q: params.q ?? null });
   return useQuery({
     queryKey: queryKeys.pos.sales(accessToken, path),
@@ -154,8 +155,11 @@ export function saleRefetchInterval(sale: PosSale | undefined): number | false {
  * One sale (`GET /api/venue/pos/sales/[id]`), which also settles a card a lost webhook left pending.
  * `finishing` lets Sales history open a past sale while Checkout is off (`usePosGate`).
  */
-export function usePosSale(saleId: string | null | undefined, options: { enabled?: boolean; finishing?: boolean } = {}) {
-  const { accessToken, enabled } = usePosGate((options.enabled ?? true) && Boolean(saleId), { finishing: options.finishing });
+export function usePosSale(
+  saleId: string | null | undefined,
+  options: { enabled?: boolean; finishing?: boolean; reports?: boolean } = {},
+) {
+  const { accessToken, enabled } = usePosGate((options.enabled ?? true) && Boolean(saleId), options);
   return useQuery({
     queryKey: queryKeys.pos.sale(accessToken, saleId ?? null),
     enabled,
@@ -420,8 +424,8 @@ export function reportQuery(preset: PosReportPreset): string {
   return `preset=${preset}`;
 }
 
-export function useTakingsReport(preset: PosReportPreset, options: { enabled?: boolean } = {}) {
-  const { accessToken, enabled } = usePosGate(options.enabled ?? true);
+export function useTakingsReport(preset: PosReportPreset, options: { enabled?: boolean; reports?: boolean } = {}) {
+  const { accessToken, enabled } = usePosGate(options.enabled ?? true, { reports: options.reports });
   const query = reportQuery(preset);
   return useQuery({
     queryKey: queryKeys.pos.takings(accessToken, query),

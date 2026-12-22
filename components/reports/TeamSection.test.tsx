@@ -95,7 +95,7 @@ describe('TeamSection', () => {
     expect(rows).toHaveLength(2);
     const hannah = within(rows[0]!);
     expect(hannah.getByText('Hannah')).toBeTruthy();
-    for (const label of ['Booked value', 'Visits', 'Utilisation', 'Rebooking', 'First-visit retention', 'Average visit value', 'No-show rate']) {
+    for (const label of ['Booked value', 'Visits', 'Time booked', 'Rebooking', 'First-visit retention', 'Average visit value', 'No-show rate']) {
       expect(hannah.getByText(label)).toBeTruthy();
     }
     expect(hannah.getByText('£1,034.00')).toBeTruthy();
@@ -111,7 +111,7 @@ describe('TeamSection', () => {
     expect(jess.getByText('Jess (no longer active)')).toBeTruthy();
     expect(jess.getAllByText('None')).toHaveLength(2);
     expect(jess.queryByLabelText(/^First-visit retention change/)).toBeNull();
-    expect(jess.queryByLabelText(/^Utilisation change/)).toBeNull();
+    expect(jess.queryByLabelText(/^Time booked change/)).toBeNull();
   });
 
   it('names each calendar at its business for everyone together or a business', async () => {

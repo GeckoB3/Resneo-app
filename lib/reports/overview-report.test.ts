@@ -194,9 +194,9 @@ describe('report 4 CSV', () => {
     expect(csv.filename).toBe('report4-deposit-2026-09-01-2026-09-30.csv');
     expect(csv.rows).toEqual([
       ['Metric', 'Pence', 'GBP'],
-      ['Total collected', '4500', '45.00'],
-      ['Total refunded', '1000', '10.00'],
-      ['Total forfeited', '500', '5.00'],
+      ['Deposits collected', '4500', '45.00'],
+      ['Deposits refunded', '1000', '10.00'],
+      ['Deposits forfeited', '500', '5.00'],
       ['No-show fees charged (2)', '2000', '20.00'],
       ['Active card holds', '3', ''],
     ]);

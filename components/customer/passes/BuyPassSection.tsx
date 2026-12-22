@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { nameById } from '@/components/customer/passes/lookup';
+import { membershipPriceLabel, type MembershipPrice } from '@/lib/customer/membership-price-label';
 import { formatPence } from '@/lib/format';
 import { useCustomerPurchase } from '@/lib/queries/useCustomerPurchase';
 import type { PurchaseKind } from '@/lib/payments/customer-purchase';
@@ -14,10 +15,12 @@ export interface BuyableProduct {
   id: string;
   name: string;
   venue_id: string;
-  /** Absent for a membership, whose recurring price lives in Stripe. */
+  /** A course's one price. A membership has `price` instead. */
   price_pence?: number | null;
   /** The currency the venue charges in; absent means pounds. */
   currency?: string | null;
+  /** A membership's price and how often, read from Stripe. Null when it could not be, absent from an older server. */
+  price?: MembershipPrice | null;
 }
 
 type Props = {
@@ -40,11 +43,10 @@ type Props = {
  * Both were built and tested in C3 and never surfaced: the engine handled all
  * four kinds, and only credits had a screen. This is that gap closed.
  *
- * **A membership shows no price**, and that is deliberate rather than missing.
- * The catalogue carries a `stripe_price_id` rather than an amount, because a
- * recurring price can have intervals and trials the table does not model.
- * Printing a number the server did not give would be inventing one, about
- * money, on something that then charges every month.
+ * **A membership without a price cannot be bought here** (UX audit AS-5). It
+ * charges again and again, so the amount and how often are said on the card and
+ * in the button before a card is asked for. When the server could not read the
+ * price, or is too old to send one, the row says so and has no button.
  */
 export function BuyPassSection({ heading, kind, products, venues, note }: Props) {
   const toast = useToast();
@@ -63,34 +65,44 @@ export function BuyPassSection({ heading, kind, products, venues, note }: Props)
           <Text variant="bodySmall" tone="secondary">
             {nameById(venues, product.venue_id)}
           </Text>
-          <Button
-            label={buyLabel(product)}
-            loading={purchase.isPending}
-            onPress={() =>
-              purchase.mutate(
-                {
-                  kind,
-                  venueId: product.venue_id,
-                  venueName: nameById(venues, product.venue_id),
-                  productId: product.id,
-                },
-                {
-                  onSuccess: (outcome) => {
-                    if (outcome.status === 'succeeded') {
-                      // "Paid", never "you have it". The membership or place is
-                      // created server-side from the Stripe webhook, so it may
-                      // not exist for a second or two yet.
-                      toast.success('Paid. This will appear here shortly.');
-                    } else if (outcome.status === 'failed') {
-                      toast.error(outcome.message);
-                    }
+          {product.price ? (
+            <Text variant="bodySmall">{`${membershipPriceLabel(product.price)}, taken by the business until you cancel.`}</Text>
+          ) : null}
+          {kind === 'membership' && !product.price ? (
+            <Text variant="bodySmall" tone="muted" style={styles.gap}>
+              We cannot show this membership&apos;s price just now, so it cannot be started here. Please try again later, or
+              ask the business.
+            </Text>
+          ) : (
+            <Button
+              label={buyLabel(product)}
+              loading={purchase.isPending}
+              onPress={() =>
+                purchase.mutate(
+                  {
+                    kind,
+                    venueId: product.venue_id,
+                    venueName: nameById(venues, product.venue_id),
+                    productId: product.id,
                   },
-                  onError: () => toast.error('Could not start the payment. Please try again.'),
-                },
-              )
-            }
-            style={styles.gap}
-          />
+                  {
+                    onSuccess: (outcome) => {
+                      if (outcome.status === 'succeeded') {
+                        // "Paid", never "you have it". The membership or place is
+                        // created server-side from the Stripe webhook, so it may
+                        // not exist for a second or two yet.
+                        toast.success('Paid. This will appear here shortly.');
+                      } else if (outcome.status === 'failed') {
+                        toast.error(outcome.message);
+                      }
+                    },
+                    onError: () => toast.error('Could not start the payment. Please try again.'),
+                  },
+                )
+              }
+              style={styles.gap}
+            />
+          )}
         </Card>
       ))}
       <Text variant="caption" tone="muted">
@@ -102,6 +114,7 @@ export function BuyPassSection({ heading, kind, products, venues, note }: Props)
 
 /** Names the price when there is one, and does not pretend otherwise. */
 function buyLabel(product: BuyableProduct): string {
+  if (product.price) return `Buy for ${membershipPriceLabel(product.price)}`;
   return product.price_pence ? `Buy for ${formatPence(product.price_pence, product.currency ?? 'GBP')}` : 'Buy';
 }
 

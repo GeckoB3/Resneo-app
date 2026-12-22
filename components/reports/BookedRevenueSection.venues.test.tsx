@@ -108,7 +108,7 @@ function collectiveReport(over: Partial<BookedRevenueReport> = {}): BookedRevenu
 
 const COLLECTIVE_NOTE =
   "Includes Member Studio, which is part of Aura Collective with you. Every business in a collective sees each business's booked revenue, business by business.";
-const LINKED_NOTE = 'Includes calendars from Partner, shared with you through a linked account.';
+const LINKED_NOTE = 'Includes calendars from Partner, shared with you by linked businesses.';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -144,7 +144,7 @@ describe('BookedRevenueSection: linked and collective businesses', () => {
     expect(screen.getByText(COLLECTIVE_NOTE)).toBeTruthy();
     expect(screen.getByText(LINKED_NOTE)).toBeTruthy();
     // The member is never called a linked account.
-    expect(screen.queryByText(/Member Studio.*linked account/)).toBeNull();
+    expect(screen.queryByText(/Member Studio.*by linked businesses/)).toBeNull();
   });
 
   it('gives a collective with no links the collective note alone', async () => {
@@ -156,7 +156,7 @@ describe('BookedRevenueSection: linked and collective businesses', () => {
     });
     await render(<BookedRevenueSection bookingWord="Appointment" today="2026-09-11" />);
     expect(screen.getByText(COLLECTIVE_NOTE)).toBeTruthy();
-    expect(screen.queryByText(/shared with you through a linked account/)).toBeNull();
+    expect(screen.queryByText(/shared with you by linked businesses/)).toBeNull();
   });
 
   it('leaves out "Through {collective}" when there is no collective', async () => {
@@ -248,7 +248,7 @@ describe('BookedRevenueSection: the Reports calendar filter', () => {
     );
     expect(screen.queryByLabelText('Booked revenue by business')).toBeNull();
     expect(screen.queryByText(/part of Aura Collective/)).toBeNull();
-    expect(screen.queryByText(/linked account/)).toBeNull();
+    expect(screen.queryByText(/by linked businesses/)).toBeNull();
   });
 
   it("starts the CSV with the calendar and puts its name in the file name, as the web's", async () => {

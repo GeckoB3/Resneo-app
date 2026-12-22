@@ -57,7 +57,7 @@ describe('TableUtilisationCard', () => {
       />,
     );
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Export Table utilisation as CSV'));
+      fireEvent.press(screen.getByLabelText('Export Time booked by table as CSV'));
     });
     expect(buildAndShareCsv).toHaveBeenCalledWith(
       'report5-table-utilisation-2026-09-01-2026-09-30.csv',
@@ -70,13 +70,13 @@ describe('TableUtilisationCard', () => {
 
   it('says so when the range has no table data, and blocks the export', async () => {
     await render(<TableUtilisationCard rows={[]} range={RANGE} />);
-    expect(screen.getByText('No table utilisation data for this range.')).toBeTruthy();
+    expect(screen.getByText('No table figures for this range.')).toBeTruthy();
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Export Table utilisation as CSV'));
+      fireEvent.press(screen.getByLabelText('Export Time booked by table as CSV'));
     });
     expect(buildAndShareCsv).not.toHaveBeenCalled();
     expect(mockToast.info).toHaveBeenCalledWith(
-      'There is no table utilisation data to export for this period.',
+      'There are no table figures to export for this period.',
     );
   });
 });
@@ -104,7 +104,7 @@ describe('ResourceUtilisationCard', () => {
   it('exports the web CSV', async () => {
     await render(<ResourceUtilisationCard rows={rows} range={RANGE} />);
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Export Resource utilisation as CSV'));
+      fireEvent.press(screen.getByLabelText('Export Time booked by resource as CSV'));
     });
     expect(buildAndShareCsv).toHaveBeenCalledWith(
       'report-resource-utilisation-2026-09-01-2026-09-30.csv',

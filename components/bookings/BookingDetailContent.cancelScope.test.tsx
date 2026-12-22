@@ -88,9 +88,9 @@ jest.mock('@/components/bookings/DepositSheet', () => ({ DepositSheet: () => nul
 jest.mock('@/components/bookings/TakePaymentSheet', () => ({ TakePaymentSheet: () => null }));
 jest.mock('@/components/bookings/GroupVisitCards', () => ({ GroupVisitCards: () => null }));
 jest.mock('@/components/bookings/ModifyBookingSheet', () => ({ ModifyBookingSheet: () => null }));
-let mockRescheduleProps: { onMoved?: () => void } | null = null;
+let mockRescheduleProps: { onLengthChanged?: () => void } | null = null;
 jest.mock('@/components/calendar/RescheduleSheet', () => ({
-  RescheduleSheet: (props: { onMoved?: () => void }) => {
+  RescheduleSheet: (props: { onLengthChanged?: () => void }) => {
     mockRescheduleProps = props;
     return null;
   },
@@ -284,11 +284,13 @@ describe('BookingDetailContent: cancelling your part of a visit across businesse
 });
 
 describe('BookingDetailContent reschedule feedback (found 2026-11-04)', () => {
-  it('says the appointment moved once the reschedule sheet saves', async () => {
+  // A move is said on the sheet itself now ("Booking moved", with the question of telling the client;
+  // RescheduleSheet.test.tsx). Only a change of length closes the sheet without a word of its own.
+  it('says the length changed once the reschedule sheet saves only that', async () => {
     await renderDetail();
     mockToast.success.mockClear();
-    mockRescheduleProps?.onMoved?.();
-    expect(mockToast.success).toHaveBeenCalledWith('Appointment moved.');
+    mockRescheduleProps?.onLengthChanged?.();
+    expect(mockToast.success).toHaveBeenCalledWith('Length updated.');
   });
 });
 

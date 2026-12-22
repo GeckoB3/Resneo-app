@@ -145,6 +145,12 @@ describe('JoinCollectiveSheet held up by a link with less than full access', () 
   });
 });
 
+/** The two ticks: the shared booking page, and client details (CO-12). */
+async function tickBoth() {
+  await fireEvent.press(screen.getByRole('checkbox', { name: /booking page sends clients to the shared booking page/ }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: /can see each other’s diary/ }));
+}
+
 describe('JoinCollectiveSheet with links to make', () => {
   const toMake: JoinPreview = {
     ...basePreview,
@@ -164,6 +170,7 @@ describe('JoinCollectiveSheet with links to make', () => {
     expect(screen.queryByText('Linked with less than full access both ways. Change it first.')).toBeNull();
     // Step 1 still says which links joining makes, what they let each venue do, and that they last
     // (CQ-08): host first, each with where its link stands.
+    await fireEvent.press(screen.getByLabelText('Read more: What they can see'));
     const disclosure = screen.getByTestId('join-links-disclosure');
     expect(within(disclosure).getByText('Your links with the businesses in it')).toBeTruthy();
     expect(within(disclosure).getAllByText('Linked when you join')).toHaveLength(3);
@@ -173,9 +180,13 @@ describe('JoinCollectiveSheet with links to make', () => {
     ).toBeTruthy();
     await walkToCheck();
     expect(screen.getByText('Joining also links your business with Ash, Zen and Oak, with full access both ways.')).toBeTruthy();
-    await act(async () => {
-      fireEvent.press(screen.getByText(/^I understand that clients who visit Light 3/));
-    });
+    const join = () => screen.getByRole('button', { name: 'Join Northside' });
+    // Either tick alone is not agreement to both.
+    await fireEvent.press(screen.getByRole('checkbox', { name: /can see each other’s diary/ }));
+    expect(join()).toBeDisabled();
+    await fireEvent.press(screen.getByRole('checkbox', { name: /can see each other’s diary/ }));
+    await tickBoth();
+    expect(join()).not.toBeDisabled();
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Join Northside' }));
     });
@@ -185,7 +196,8 @@ describe('JoinCollectiveSheet with links to make', () => {
     mockPreview = toMake;
     await joinThrough();
     expect(mockJoin).toHaveBeenCalledTimes(1);
-    expect(mockJoin.mock.calls[0]?.[0]).toMatchObject({ collectiveId: 'col-1', payload: { action: 'accept' } });
+    expect(mockJoin.mock.calls[0]?.[0]).toMatchObject({ collectiveId: 'col-1', payload: { action: 'accept', consents: { shared_booking_page: true, client_details: true } },
+    });
     expect(mockApiFetch).not.toHaveBeenCalled();
   });
 
@@ -237,15 +249,14 @@ describe('ReviewLinkRequestSheet with other businesses in the collective', () =>
     await walkToCheck(3);
     // The request under review is described by the sheet itself, so only Zen and Oak are named.
     expect(screen.getByText('Joining also links your business with Zen and Oak, with full access both ways.')).toBeTruthy();
-    await act(async () => {
-      fireEvent.press(screen.getByText(/^I understand what Bright Cuts will be able to see and do/));
-    });
+    await tickBoth();
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Accept and join Northside' }));
     });
     expect(mockApiFetch).not.toHaveBeenCalled();
     expect(mockRespond).toHaveBeenCalledTimes(1);
-    expect(mockRespond.mock.calls[0]?.[0]).toMatchObject({ linkId: 'l0', action: 'accept', collective: { collective_id: 'col-1' } });
+    expect(mockRespond.mock.calls[0]?.[0]).toMatchObject({ linkId: 'l0', action: 'accept', collective: { collective_id: 'col-1', consents: { shared_booking_page: true, client_details: true } },
+    });
   });
 
   it('keeps "start" for a collective not running yet', async () => {
@@ -281,5 +292,47 @@ describe('ReviewLinkRequestSheet with other businesses in the collective', () =>
       fireEvent.press(screen.getByRole('button', { name: 'Change it in Linked businesses' }));
     });
     expect(onOpenLinked).toHaveBeenCalled();
+  });
+
+  /** "Also invite [name] to [collective]", when a host accepts a full link (CO-14). */
+  describe('for a business that hosts a collective', () => {
+    const mine = { id: 'col-9', name: 'The Old Bank', blocked: null };
+    const open = (over: { blocked?: string | null } = {}, on: AccountLinkView = link) =>
+      render(
+        <ReviewLinkRequestSheet link={on} visible venueName="Light 3" collective={null} inviteOnAccept={{ ...mine, ...over }} onClose={jest.fn()} />,
+      );
+    const box = () => screen.queryByRole('checkbox', { name: 'Also invite Bright Cuts to The Old Bank' });
+
+    it('sends the invitation with the accept, and says on the receipt that it went', async () => {
+      mockRespond.mockImplementation((_v: unknown, on: { onSuccess: (d: unknown) => void; onSettled: () => void }) => {
+        on.onSuccess({ invited_to: { id: 'col-9', name: 'The Old Bank', invited: true } });
+        on.onSettled();
+      });
+      await open();
+      await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+      if (!box()!.props.accessibilityState.checked) await fireEvent.press(box()!);
+      await fireEvent.press(screen.getByRole('button', { name: 'Accept' }));
+      expect(mockRespond.mock.calls[0][0]).toMatchObject({ linkId: 'l0', action: 'accept', inviteTo: 'col-9' });
+      expect(screen.getByText('You are linked with Bright Cuts, and we have asked them to join The Old Bank.')).toBeTruthy();
+    });
+
+    it('sends no invitation when it is not ticked', async () => {
+      await open();
+      await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+      if (box()!.props.accessibilityState.checked) await fireEvent.press(box()!);
+      await fireEvent.press(screen.getByRole('button', { name: 'Accept' }));
+      expect(mockRespond.mock.calls[0][0].inviteTo).toBeUndefined();
+    });
+
+    it('is not offered for a link too narrow for a collective, and says why when they cannot be asked', async () => {
+      const view = await open({}, { ...link, iCan: { ...full, act: 'none' } } as AccountLinkView);
+      await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+      expect(box()).toBeNull();
+      await view.unmount();
+      await open({ blocked: 'They are in another collective.' });
+      await fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+      expect(box()).toBeNull();
+      expect(screen.getByText('Bright Cuts cannot be invited to The Old Bank yet: They are in another collective.')).toBeTruthy();
+    });
   });
 });

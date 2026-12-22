@@ -9,6 +9,7 @@ import {
   Switch,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookingSettingsPayments } from '@/components/payments/InPersonPayments';
 import { BookingPageClosedCard } from '@/components/manage/BookingPageClosedCard';
@@ -18,10 +19,12 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
+import { useJustSaved, useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { IconButton } from '@/components/ui/IconButton';
 import { Screen } from '@/components/ui/Screen';
-import { DetailSkeleton } from '@/components/ui/Skeletons';
+import { ScreenWaiting } from '@/components/ui/ScreenWaiting';
+import { StickySaveBar } from '@/components/ui/StickySaveBar';
 import { OpenClassProductsLink } from '@/components/manage/OpenClassProductsLink';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -899,7 +902,7 @@ const FORCED_ON_MESSAGE =
   'This feature is turned on for your account by ResNeo and cannot be switched off. Contact support if you need it changed.';
 
 export default function BookingSettingsScreen() {
-  const { venue, isLoading, refetch } = useVenueContext();
+  const { venue, isLoading, isError, refetch } = useVenueContext();
   const router = useRouter();
   const toast = useToast();
   const update = useUpdateVenue();
@@ -950,13 +953,28 @@ export default function BookingSettingsScreen() {
   const [loginSaving, setLoginSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  const originalModels: BookingModel[] = venue
+    ? venue.active_booking_models?.length
+      ? venue.active_booking_models
+      : [venue.booking_model]
+    : [];
+  const hasModelChanges =
+    JSON.stringify([...models].sort()) !== JSON.stringify([...originalModels].sort());
+  // Only the booking types wait for Save here; every other switch saves as it is changed.
+  const [modelsJustSaved, markModelsSaved] = useJustSaved(JSON.stringify([...models].sort()));
+  const leaveGuard = useLeaveGuard({
+    dirty: Boolean(venue) && isAdmin && models.length > 0 && hasModelChanges && !modelsJustSaved,
+  });
+  const insets = useSafeAreaInsets();
+  const [barHeight, setBarHeight] = useState(0);
+
   const header = <Stack.Screen options={{ headerShown: true, title: 'Booking settings' }} />;
 
   if (isLoading || !venue) {
     return (
       <Screen padded={false}>
         {header}
-        <DetailSkeleton />
+        <ScreenWaiting failed={!venue && isError} onRetry={() => void refetch()} />
       </Screen>
     );
   }
@@ -975,13 +993,6 @@ export default function BookingSettingsScreen() {
   // ---------------------------------------------------------------------------
   const primaryModel = venue.active_booking_models?.[0] ?? venue.booking_model;
   const primaryLabel = MODEL_LABELS[primaryModel] ?? primaryModel;
-
-  const originalModels = venue.active_booking_models?.length
-    ? venue.active_booking_models
-    : [venue.booking_model];
-
-  const hasModelChanges =
-    JSON.stringify([...models].sort()) !== JSON.stringify([...originalModels].sort());
 
   // ---------------------------------------------------------------------------
   // Booking-model toggle
@@ -1010,6 +1021,7 @@ export default function BookingSettingsScreen() {
     try {
       await update.mutateAsync({ active_booking_models: ordered });
       hapticSuccess();
+      markModelsSaved();
       setModelsSaved(true);
     } catch (e) {
       hapticWarning();
@@ -1024,7 +1036,7 @@ export default function BookingSettingsScreen() {
       // booking ("Appointments cannot be turned off yet. You have 12 upcoming
       // bookings of that type, the next on Thu 13 Aug 2026 at 9:30am."). Do not
       // re-add a special case here — any local copy is vaguer than what arrives.
-      setModelsError(e instanceof ApiError ? e.message : 'Could not save booking types.');
+      setModelsError(e instanceof ApiError ? e.message : 'Could not save what you offer.');
       // The server kept the previous models, so the switches show that state again rather
       // than the change that was not saved (web CER-8, 2026-09-21).
       setModels([...originalModels]);
@@ -1094,10 +1106,10 @@ export default function BookingSettingsScreen() {
       // All four models are peers — none is pinned read-only.
       return (
         <Card>
-          <Text variant="label">Booking models</Text>
+          <Text variant="label">What you offer</Text>
           <Text variant="caption" tone="muted" style={styles.cardCaption}>
-            Your Appointments plan includes appointments, classes, events, and resources. Choose
-            which models are active on your booking page.
+            Your Appointments plan includes appointments, classes, events and resources. Turn on
+            the ones clients can book with you.
           </Text>
           <View style={styles.section}>
             {APPOINTMENTS_PLAN_MODELS.map((row, idx) => {
@@ -1156,15 +1168,6 @@ export default function BookingSettingsScreen() {
               Saved.
             </Text>
           ) : null}
-
-          <Button
-            label="Save booking models"
-            fullWidth
-            loading={update.isPending}
-            disabled={!hasModelChanges}
-            onPress={() => void handleSaveModels()}
-            style={{ marginTop: spacing.base }}
-          />
         </Card>
       );
     }
@@ -1218,15 +1221,6 @@ export default function BookingSettingsScreen() {
               Saved.
             </Text>
           ) : null}
-
-          <Button
-            label="Save changes"
-            fullWidth
-            loading={update.isPending}
-            disabled={!hasModelChanges}
-            onPress={() => void handleSaveModels()}
-            style={{ marginTop: spacing.base }}
-          />
         </Card>
       </>
     );
@@ -1239,10 +1233,13 @@ export default function BookingSettingsScreen() {
   const rawFlags = venue.feature_flags?.raw as VenueFeatureFlagsRaw | undefined;
 
   return (
-    <Screen scroll={false} padded={false}>
+    <Screen scroll={false} padded={false} bottomInset={false}>
       {header}
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: spacing.base + (hasModelChanges ? barHeight : insets.bottom) },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1334,6 +1331,14 @@ export default function BookingSettingsScreen() {
 
         <View style={styles.spacer} />
       </ScrollView>
+      <StickySaveBar
+        hasChanges={hasModelChanges}
+        isSaving={update.isPending && !loginSaving}
+        label={appointmentsPlan ? 'Save what you offer' : 'Save changes'}
+        onSave={() => void handleSaveModels()}
+        onHeight={setBarHeight}
+      />
+      {leaveGuard.dialog}
     </Screen>
   );
 }

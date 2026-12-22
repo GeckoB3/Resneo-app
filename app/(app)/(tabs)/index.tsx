@@ -19,6 +19,7 @@ import { AllCalendarsDayGrid } from '@/components/calendar/AllCalendarsDayGrid';
 import { BlockEditSheet, type BlockTarget } from '@/components/calendar/BlockEditSheet';
 import { CalendarDayGrid } from '@/components/calendar/CalendarDayGrid';
 import type { GridWindowOverride } from '@/components/calendar/grid-layout';
+import { bookingDay } from '@/lib/booking/booking-day';
 import { resolveDayLoadState } from '@/lib/calendar/day-load-state';
 import { resolveGridErrorState } from '@/lib/calendar/grid-error-state';
 import { nextVisibleCalendars } from '@/lib/calendar/calendar-selection';
@@ -153,6 +154,7 @@ import {
   isWideDayViewport,
   scheduleKey,
   SWIPE_STEP_THRESHOLD,
+  type LinkedSheet,
   type Scope,
 } from '@/lib/calendar/diary-screen';
 import { useNowMinutes } from '@/lib/calendar/use-now-minutes';
@@ -180,15 +182,6 @@ import { DiaryToolbar } from '@/components/calendar/diary/DiaryToolbar';
 import { CalendarOfflineGate } from '@/components/calendar/offline/CalendarOfflineGate';
 import { useDiaryDayColumns } from '@/lib/calendar/diary/useDiaryDayColumns';
 import { useDiaryWeekData } from '@/lib/calendar/diary/useDiaryWeekData';
-
-/**
- * Active linked-venue sheet (view/edit/create a cross-venue booking). Carries
- * its own `venue` so the sheet works for either a single focused linked venue or
- * one of several shown together in the "All" view.
- */
-type LinkedSheet =
-  | { kind: 'detail'; venue: LinkedVenueCalendar; booking: LinkedBooking }
-  | null;
 
 // NOTE: the calendar diary intentionally has NO status-filter pill row
 // (All / Pending / Booked / Confirmed / Started / Completed / No-Show). The
@@ -876,6 +869,8 @@ function LiveCalendarScreen() {
   );
 
   const isToday = anchor === today;
+  // Arrived and Start are on the bars of today only (AD-9, VI-2).
+  const barsDay = bookingDay(anchor, today);
   // The now-line ticks while today is in view: the anchor day in day/month
   // scope, or any day of the visible week in week scope.
   const nowActive = scope === 'week' ? week.days.includes(today) : isToday;
@@ -1829,6 +1824,7 @@ function LiveCalendarScreen() {
       onStatusChange={dayColumnWritable ? handleStatusChange : undefined}
       onArrivalToggle={dayColumnWritable ? handleArrivalToggle : undefined}
       pendingActionIds={pendingActionIds}
+      barsDay={barsDay}
       complianceFlags={complianceFlags}
       onEmptyPress={createAt}
       onBlockTimeBlockPress={handleBlockTimeBlockPress}
@@ -2026,6 +2022,7 @@ function LiveCalendarScreen() {
                   onStatusChange={handleStatusChange}
                   onArrivalToggle={handleArrivalToggle}
                   pendingActionIds={pendingActionIds}
+                  barsDay={barsDay}
                   onDragReschedule={handleDragReschedule}
                   onDragResize={handleDragResize}
                   onDragConflictReject={handleDragConflictReject}
@@ -2163,6 +2160,7 @@ function LiveCalendarScreen() {
                 onDragMoveToColumn={handleDragMoveToColumn}
                 onDragColumnReject={handleDragColumnReject}
                 pendingActionIds={pendingActionIds}
+                barsDay={barsDay}
                 refreshing={refreshing}
                 onRefresh={onRefresh}
                 compact={compactDay}

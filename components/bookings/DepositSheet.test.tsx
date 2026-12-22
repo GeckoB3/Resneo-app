@@ -38,6 +38,9 @@ jest.mock('@/lib/haptics', () => ({
   hapticTap: jest.fn(),
 }));
 
+const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
+jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
+
 const mockDeposit = jest.fn();
 const mockKeep = jest.fn();
 jest.mock('@/lib/queries/useBookingMutations', () => ({
@@ -141,6 +144,50 @@ describe('DepositSheet — which actions are offered', () => {
   it('never fires a deposit action just by opening', async () => {
     await render(<DepositSheet target={target({ status: 'Not Required' })} onClose={onClose} />);
     expect(mockDeposit).not.toHaveBeenCalled();
+  });
+});
+
+/** Waive gives up the client's deposit for good, so it asks first (UX audit MO-8). */
+describe('Waive deposit', () => {
+  const waiving = target({ guestName: 'Sam', amountPence: 2000, bookingStatus: 'Booked' });
+
+  it('asks first, and does nothing on "Keep asking"', async () => {
+    await render(<DepositSheet target={waiving} onClose={onClose} />);
+    await fireEvent.press(screen.getByText('Waive deposit'));
+    expect(mockDeposit).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Let Sam off the £20.00 deposit? They keep the booking and won't be asked to pay it."),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByText('Keep asking'));
+    expect(screen.queryByText('Waive £20.00')).toBeNull();
+    expect(mockDeposit).not.toHaveBeenCalled();
+  });
+
+  it('waives on the second tap, and says what happened', async () => {
+    await render(<DepositSheet target={waiving} onClose={onClose} />);
+    await fireEvent.press(screen.getByText('Waive deposit'));
+    await fireEvent.press(screen.getByText('Waive £20.00'));
+    expect(mockDeposit).toHaveBeenCalledWith({ action: 'waive' });
+    expect(onClose).toHaveBeenCalled();
+    expect(mockToast.success).toHaveBeenCalledWith("The £20.00 deposit is waived. Sam won't be asked to pay it.");
+  });
+
+  it('names no amount for a visit, whose deposit covers other services too', async () => {
+    await render(<DepositSheet target={{ ...waiving, wholeVisit: true }} onClose={onClose} />);
+    await fireEvent.press(screen.getByText('Waive deposit'));
+    expect(screen.getByText(/off the deposit for this visit\?.*Every service waiting for the same deposit is included\./)).toBeTruthy();
+    expect(screen.queryByText(/£20\.00 deposit/)).toBeNull();
+  });
+
+  it('claims nothing when the server refuses', async () => {
+    mockToast.success.mockClear();
+    mockDeposit.mockRejectedValue(new ApiError('This deposit has just been paid.', 409, { error: 'x' }));
+    await render(<DepositSheet target={waiving} onClose={onClose} />);
+    await fireEvent.press(screen.getByText('Waive deposit'));
+    await fireEvent.press(screen.getByText('Waive £20.00'));
+    expect(await screen.findByText('This deposit has just been paid.')).toBeTruthy();
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

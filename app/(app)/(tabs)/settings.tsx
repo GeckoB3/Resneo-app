@@ -13,6 +13,7 @@ import { AskResneoRow } from "@/components/more/AskResneoRow";
 import { FeatureTile } from "@/components/more/FeatureTile";
 import { MoreHero } from "@/components/more/MoreHero";
 import { MoreRow } from "@/components/more/MoreRow";
+import { MoreSearchField, MoreSearchResults } from "@/components/more/MoreSearch";
 import { PrimaryTile } from "@/components/more/PrimaryTile";
 import {
   CardReaderRow,
@@ -41,6 +42,7 @@ import {
   LIST_GROUPS,
   type Destination,
 } from "@/lib/navigation/more-destinations";
+import { searchDestinations } from "@/lib/navigation/search-destinations";
 import { useBillingStatus } from "@/lib/queries/useBillingStatus";
 import { useCollectives } from "@/lib/queries/useCollectives";
 import { usePosWayBack } from "@/lib/queries/useFeatureSwitches";
@@ -97,14 +99,13 @@ function Group({ title, children }: { title?: string; children: ReactNode }) {
 
 /**
  * More tab — the entry point to every surface beyond Calendar / Appointments /
- * Contacts. A brand-gradient identity hero, the Ask ResNeo row, a "quick
- * actions" grid of the daily-driver tools, and the full grouped settings list.
+ * Contacts. A brand-gradient identity hero, the Ask ResNeo row with a
+ * find-a-screen field under it, a "quick actions" grid of the daily-driver
+ * tools, and the full grouped settings list.
  *
- * Ask ResNeo stands where the settings search field used to: a person at the
- * top of this tab is looking for how to do something, and an answer from the
- * help centre beats a filtered list of screen names. The synonyms that fed that
- * filter stay on each destination (`Destination.keywords`) so the row is not a
- * one-way door.
+ * Ask ResNeo answers how to do something; the field opens the place to do it
+ * (UX audit AS-10). While something is typed, what it finds stands in place of
+ * the grid and the lists.
  */
 export default function MoreScreen() {
   const router = useRouter();
@@ -154,6 +155,7 @@ export default function MoreScreen() {
   // path names this venue (`?site=`), so a multi-site login lands on the
   // business the app is showing (web roles plan §6.2b).
   const openWeb = useOpenWebDashboard(toast.error);
+  const openAssistant = () => router.push("/assistant" as Href);
 
   // Toggle the opt-in biometric lock. Enabling prompts for Face ID/passcode
   // (handled inside the provider); if the user cancels, the switch stays off.
@@ -189,9 +191,7 @@ export default function MoreScreen() {
         c.serviceModel === "replicas" &&
         (c.isHost || c.myMembershipStatus === "active"),
     );
-    // `joined`: two venues or more are in, so Manage Collective is the one collective row
-    // (2026-10-28). A host still waiting for its first venue keeps Venue collectives too.
-    return live ? { name: live.name, joined: live.activeMemberCount >= 2 } : null;
+    return live ? { name: live.name } : null;
   }, [collectivesQuery.data]);
 
   // Orders (POS app step 5): for logins with manage_orders, while the shop is on or new paid
@@ -283,6 +283,13 @@ export default function MoreScreen() {
   const featured = useMemo(
     () => destinations.filter((d) => d.featured && !d.primary),
     [destinations],
+  );
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const searching = searchTerm.trim().length > 0;
+  const searchResults = useMemo(
+    () => searchDestinations(destinations, searchTerm),
+    [destinations, searchTerm],
   );
 
   if (staffLoading || venueLoading) {
@@ -379,9 +386,18 @@ export default function MoreScreen() {
           an older deploy sends no flag and keeps the row, whose screen still
           explains a 404. */}
       {venue?.assistant_enabled !== false ? (
-        <AskResneoRow onPress={() => router.push("/assistant" as Href)} />
+        <AskResneoRow onPress={openAssistant} />
       ) : null}
-
+      <MoreSearchField value={searchTerm} onChange={setSearchTerm} />
+      {searching ? (
+        <MoreSearchResults
+          term={searchTerm}
+          results={searchResults}
+          onOpen={handlePress}
+          onAsk={venue?.assistant_enabled !== false ? openAssistant : null}
+        />
+      ) : (
+        <>
       <View style={styles.section}>
         <Text variant="overline" tone="muted" style={styles.sectionLabel}>
           Quick actions
@@ -445,6 +461,8 @@ export default function MoreScreen() {
           </Fragment>
         );
       })}
+        </>
+      )}
 
       {/* Privacy & security — opt-in biometric app lock. Only shown when the
           device actually has Face ID / fingerprint enrolled (W9.1). */}

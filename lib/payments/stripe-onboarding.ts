@@ -12,7 +12,8 @@ import { STRIPE_RETURN_ROUTE, stripeReturnStatus } from './stripe-return';
  */
 
 export const STRIPE_ONBOARDING_COPY = {
-  expired: 'That link to Stripe expired. Tap the button again to get a new one.',
+  // The web's words (STRIPE_LINK_EXPIRED).
+  expired: 'That link ran out. Carry on with Stripe to pick up where you left off.',
   failed: 'Could not open Stripe. Try again.',
 } as const;
 

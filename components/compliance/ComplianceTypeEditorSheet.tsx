@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
 import { Segmented } from '@/components/ui/Segmented';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -158,6 +159,8 @@ export function ComplianceTypeEditorSheet({
 
   // --- Meta form state, hydrated once per opened template ---
   const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  /** Counts each fill of the form, so restoring a version starts a new comparison. */
+  const [fills, setFills] = useState(0);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ComplianceTypeCategory>('test');
   const [resultType, setResultType] = useState<ComplianceResultType>('completed');
@@ -278,6 +281,7 @@ export function ComplianceTypeEditorSheet({
     setErrors([]);
     setConfirmingArchive(false);
     setHydratedKey(targetKey);
+    setFills((n) => n + 1);
   }
   if (!visible && hydratedKey !== null) {
     setHydratedKey(null);
@@ -518,11 +522,27 @@ export function ComplianceTypeEditorSheet({
   const saving = pendingAction === 'save' && (createType.isPending || update.isPending);
   const archiving = pendingAction === 'archive' && (archiveType.isPending || restoreType.isPending);
   const duplicating = pendingAction === 'duplicate' && duplicateType.isPending;
+  const changed = useChangedSinceOpen(
+    visible && hydratedKey !== null ? `${hydratedKey}:${fills}` : null,
+    JSON.stringify([
+      name,
+      category,
+      resultType,
+      validityMode,
+      validityDaysText,
+      clientsOnline,
+      expiryDaysText,
+      unmetMessage,
+      changelog,
+      builder,
+    ]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: canEdit && changed, onClose, busy: saving });
   const loadingDetail = !isCreate && detail.isLoading;
   const detailError = !isCreate && (detail.isError || !type);
 
   return (
-    <Sheet visible={visible} onClose={onClose} fill maxHeight="92%">
+    <Sheet visible={visible} {...sheetProps} fill maxHeight="92%">
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
@@ -866,7 +886,7 @@ export function ComplianceTypeEditorSheet({
         <Button
           label={canEdit ? 'Cancel' : 'Close'}
           variant="secondary"
-          onPress={onClose}
+          onPress={requestClose}
           style={styles.footerBtn}
         />
         {canEdit ? (

@@ -240,6 +240,10 @@ export function useRescheduleBooking(bookingId: string) {
        * move with 412 `stale_booking` when someone changed the booking since.
        */
       expectedUpdatedAt?: string | null;
+      /** Hold the client's "booking changed" message: the sheet asks whether to send it. */
+      deferGuestNotification?: boolean;
+      /** Nothing to tell the client: only the length changed, or the move was undone. */
+      skipGuestNotification?: boolean;
     }): Promise<BookingDetail> => {
       if (!accessToken) {
         throw new Error('Missing access token');
@@ -265,6 +269,8 @@ export function useRescheduleBooking(bookingId: string) {
             : input.endTime
               ? { booking_end_time: input.endTime }
               : {}),
+          ...(input.deferGuestNotification ? { defer_modification_guest_notification: true } : {}),
+          ...(input.skipGuestNotification ? { skip_booking_modification_guest_notification: true } : {}),
         }),
       });
     },

@@ -459,6 +459,7 @@ function CalendarValuesStep({
     defaults: calendarValueDefaults(service),
     currencySymbol,
     hasOptions: (service.variants ?? []).some((v) => (v as { is_active?: boolean }).is_active !== false),
+    hostName: service.collective?.host_venue_name,
     onSaved: onBack,
     onUnchanged: onBack,
   });

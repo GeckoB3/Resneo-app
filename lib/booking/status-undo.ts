@@ -14,13 +14,16 @@ import type { BookingStatus } from '@/types/booking-detail';
  *    is offered for 10 seconds and nothing is said about sending.
  *  - No-show: 10 seconds, Undo marks it Booked again (the existing Undo No-Show).
  *  - Complete: 10 seconds, Undo takes it back to started (the existing Reopen).
+ *  - Arrived: 10 seconds, Undo clears it again (`{ client_arrived: false }`, UX audit AD-9). Not a
+ *    status, so it has no entry in {@link UNDO_TARGET}.
  *
  * One pending item at a time: a new one first settles the last (sending a held message). Leaving
  * the screen settles it the same way, so a held cancellation message is sent, never dropped.
  *
  * Pure (timers and the network are injected), so the bookkeeping is tested without rendering.
  */
-export type UndoKind = 'cancel' | 'no_show' | 'complete';
+export type StatusUndoKind = 'cancel' | 'no_show' | 'complete';
+export type UndoKind = StatusUndoKind | 'arrived';
 
 export interface PendingUndo {
   kind: UndoKind;
@@ -40,7 +43,7 @@ export const UNDO_WINDOW_MS = {
 } as const;
 
 /** The status Undo goes back to. */
-export const UNDO_TARGET: Record<UndoKind, BookingStatus> = {
+export const UNDO_TARGET: Record<StatusUndoKind, BookingStatus> = {
   cancel: 'Booked',
   no_show: 'Booked',
   complete: 'Seated',
@@ -51,6 +54,7 @@ export const UNDO_COPY = {
   cancelled: 'Appointment cancelled.',
   noShow: 'Marked as no-show.',
   complete: 'Marked complete.',
+  arrived: 'Marked as arrived.',
   undo: 'Undo',
   sendNow: 'Send now',
   /** Under the held cancel: says what the timer is for. */
@@ -59,6 +63,7 @@ export const UNDO_COPY = {
     cancel: 'Appointment reinstated.',
     no_show: 'No-show undone.',
     complete: 'Marked as started again.',
+    arrived: 'Arrived cleared.',
   } satisfies Record<UndoKind, string>,
   notifySent: 'Cancellation message sent to the client.',
   notifyFailed: 'We could not send the cancellation message. Open the booking to message the client.',
@@ -68,11 +73,12 @@ export const UNDO_COPY = {
 export function undoHeadline(kind: UndoKind): string {
   if (kind === 'cancel') return UNDO_COPY.cancelled;
   if (kind === 'no_show') return UNDO_COPY.noShow;
+  if (kind === 'arrived') return UNDO_COPY.arrived;
   return UNDO_COPY.complete;
 }
 
 /** Which undo a successful status change offers, if any. */
-export function undoKindForStatus(status: BookingStatus): UndoKind | null {
+export function undoKindForStatus(status: BookingStatus): StatusUndoKind | null {
   if (status === 'Cancelled') return 'cancel';
   if (status === 'No-Show') return 'no_show';
   if (status === 'Completed') return 'complete';

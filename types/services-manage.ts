@@ -168,6 +168,11 @@ export interface ServiceCollectiveBlock {
    * its own calendars' values. Absent on older servers.
    */
   member_values_locked?: boolean;
+  /**
+   * Whether this venue's services off the page refuse bookings (web CO-1, 2026-12-21): false until
+   * clients can book the venue on the page. Absent on older servers, which held them back always.
+   */
+  held_back?: boolean;
 }
 
 /**

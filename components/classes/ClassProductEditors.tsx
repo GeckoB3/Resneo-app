@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -189,6 +190,8 @@ export function CreditEditorSheet({
   }, [target]);
 
   const saving = create.isPending || update.isPending;
+  const changed = useChangedSinceOpen(target, JSON.stringify(state));
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving });
   const valid = state.name.trim().length > 0 && Number(state.credits_count) > 0;
 
   function onSave() {
@@ -212,7 +215,7 @@ export function CreditEditorSheet({
   }
 
   return (
-    <Sheet visible={target !== null} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={target !== null} {...sheetProps} maxHeight="92%" fill>
       <View style={styles.header}>
         <Text variant="subheading">
           {target?.mode === 'edit' ? 'Edit credit pack' : 'New credit pack'}
@@ -272,7 +275,7 @@ export function CreditEditorSheet({
         />
         <EditorActions
           saving={saving}
-          onCancel={onClose}
+          onCancel={requestClose}
           onSave={onSave}
           saveLabel={target?.mode === 'edit' ? 'Save changes' : 'Create credit pack'}
         />
@@ -347,6 +350,8 @@ export function CourseEditorSheet({
   }, [target]);
 
   const saving = create.isPending || update.isPending;
+  const changed = useChangedSinceOpen(target, JSON.stringify(state));
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving });
   // Active courses must list ≥1 session (server enforces too).
   const valid =
     state.name.trim().length > 0 &&
@@ -388,7 +393,7 @@ export function CourseEditorSheet({
   }
 
   return (
-    <Sheet visible={target !== null} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={target !== null} {...sheetProps} maxHeight="92%" fill>
       <View style={styles.header}>
         <Text variant="subheading">
           {target?.mode === 'edit' ? 'Edit course' : 'New course'}
@@ -483,7 +488,7 @@ export function CourseEditorSheet({
         />
         <EditorActions
           saving={saving}
-          onCancel={onClose}
+          onCancel={requestClose}
           onSave={onSave}
           saveLabel={target?.mode === 'edit' ? 'Save changes' : 'Create course'}
         />
@@ -575,6 +580,8 @@ export function MembershipEditorSheet({
   }, [target]);
 
   const saving = create.isPending || update.isPending;
+  const changed = useChangedSinceOpen(target, JSON.stringify(state));
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving });
   // An active membership needs billing: a recurring price + interval, OR a
   // manual Stripe price id, OR (on edit) an existing connected price.
   const hasRecurring = Number(state.recurring_price.trim().replace(/^[£€]/, '')) > 0;
@@ -604,7 +611,7 @@ export function MembershipEditorSheet({
   }
 
   return (
-    <Sheet visible={target !== null} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={target !== null} {...sheetProps} maxHeight="92%" fill>
       <View style={styles.header}>
         <Text variant="subheading">
           {target?.mode === 'edit' ? 'Edit membership' : 'New membership'}
@@ -766,7 +773,7 @@ export function MembershipEditorSheet({
         ) : null}
         <EditorActions
           saving={saving}
-          onCancel={onClose}
+          onCancel={requestClose}
           onSave={onSave}
           saveLabel={target?.mode === 'edit' ? 'Save changes' : 'Create membership'}
         />

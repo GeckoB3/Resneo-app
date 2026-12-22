@@ -283,7 +283,7 @@ describe('a business already linked (CQ-17.2)', () => {
     mockLookup = linked({ link: { ...LINK, state: 'full' }, requester_collective: null, same_collective: false });
     await open();
     expect(
-      screen.getByText('You are already linked with Bright Cuts. To share one booking page with them, use Create business collective, on the Business collectives screen.'),
+      screen.getByText('You are already linked with Bright Cuts. To share one booking page with them, open Work together.'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit permissions' })).toBeNull();
   });
@@ -299,7 +299,7 @@ describe('the shared page on the level step and after it (CQ-17.4, CQ-17.7)', ()
   it("says when the other business cannot be on a shared page and why, and leaves the step out", async () => {
     mockLookup = { ...BRIGHT, collective: { standing: 'blocked', reason: 'In Europe/Paris, not Europe/London', detail: null } };
     await openAtLevel();
-    expect(screen.getByText('No shared page with Bright Cuts')).toBeTruthy();
+    expect(screen.getByText('No shared booking page with Bright Cuts')).toBeTruthy();
     expect(screen.getByText('In Europe/Paris, not Europe/London')).toBeTruthy();
     expect(screen.queryByText('Collective ready')).toBeNull();
 
@@ -312,7 +312,7 @@ describe('the shared page on the level step and after it (CQ-17.4, CQ-17.7)', ()
   it('tells a member, and offers them no collective', async () => {
     mockLookup = { ...BRIGHT, collective: OK, link: null, requester_collective: { ...PLUS_1, role: 'member' }, same_collective: false };
     await openAtLevel();
-    expect(screen.getByText('You are part of Plus 1, so you can link with Bright Cuts but not start a shared page.')).toBeTruthy();
+    expect(screen.getByText('You are part of Plus 1, so you can link with Bright Cuts but not start a shared booking page.')).toBeTruthy();
     await pick(FULL_CARD);
     await press('Continue');
     expect(screen.queryByRole('radio', { name: 'Also start a collective' })).toBeNull();
@@ -332,21 +332,68 @@ describe('the shared page on the level step and after it (CQ-17.4, CQ-17.7)', ()
       same_collective: false,
     };
     await openAtLevel();
-    expect(screen.getByText('You are part of Plus 1, so you can link with Bright Cuts but not start a shared page.')).toBeTruthy();
-    expect(screen.queryByText('No shared page with Bright Cuts')).toBeNull();
+    expect(screen.getByText('You are part of Plus 1, so you can link with Bright Cuts but not start a shared booking page.')).toBeTruthy();
+    expect(screen.queryByText('No shared booking page with Bright Cuts')).toBeNull();
   });
 
   it('tells a business with an open invitation to answer it, in the app', async () => {
     mockLookup = { ...BRIGHT, collective: OK, link: null, requester_collective: { ...PLUS_1, role: 'invited' }, same_collective: false };
     await openAtLevel();
     expect(
-      screen.getByText('Your business has been invited to Plus 1. Accept or decline the invitation on the Business collectives screen first.'),
+      screen.getByText('Your business has been invited to Plus 1. Accept or decline the invitation on the Collectives screen first.'),
     ).toBeTruthy();
     await pick(FULL_CARD);
     await press('Continue');
     expect(screen.getByRole('button', { name: 'Send request' })).toBeTruthy();
     await press('Send request');
     expect(mockSend.mock.calls[0][0].inviteTo).toBeUndefined();
+  });
+
+  it('asks to join the collective the other business hosts, in the note, and takes the question out again (CO-2)', async () => {
+    mockLookup = {
+      ...BRIGHT,
+      collective: { standing: 'blocked', reason: 'Already part of another collective', detail: null },
+      link: null,
+      requester_collective: null,
+      same_collective: false,
+      ask_to_join: { name: 'Plus 1' },
+    };
+    const asked = 'I would like to join Plus 1. Could you invite me when you accept this link?';
+    await openAtLevel();
+    // Asking is possible, so it does not read as a dead end.
+    expect(screen.queryByText('No shared booking page with Bright Cuts')).toBeNull();
+    await pick(FULL_CARD);
+    const box = () => screen.getByRole('checkbox', { name: 'Ask to join Plus 1' });
+    expect(box().props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(box());
+    expect(box().props.accessibilityState.checked).toBe(false);
+    await fireEvent.press(box());
+    await press('Continue');
+    await press('Send request');
+    expect(mockSend.mock.calls[0][0].requestMessage).toBe(asked);
+    expect(mockSend.mock.calls[0][0].collective).toBeUndefined();
+  });
+
+  it('makes room for the question in a long note, so the request is not refused at the end', async () => {
+    mockLookup = {
+      ...BRIGHT,
+      collective: { standing: 'blocked', reason: 'Already part of another collective', detail: null },
+      link: null,
+      requester_collective: null,
+      same_collective: false,
+      ask_to_join: { name: 'Plus 1' },
+    };
+    await openAtLevel();
+    await pick(FULL_CARD);
+    await press('Continue');
+    await fireEvent.changeText(screen.getByLabelText(/note/i), 'x'.repeat(1000));
+    await press('Back');
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'Ask to join Plus 1' }));
+    await press('Continue');
+    await press('Send request');
+    const note = mockSend.mock.calls[0][0].requestMessage as string;
+    expect(note).toContain('I would like to join Plus 1.');
+    expect(note.length).toBeLessThanOrEqual(1000);
   });
 
   describe('as a host', () => {
@@ -356,7 +403,7 @@ describe('the shared page on the level step and after it (CQ-17.4, CQ-17.7)', ()
 
     const toInviteStep = async () => {
       await openAtLevel();
-      expect(screen.getByText('You already host Plus 1, so this link cannot start another shared page.')).toBeTruthy();
+      expect(screen.getByText('You already host Plus 1, so this link cannot start another shared booking page.')).toBeTruthy();
       await pick(FULL_CARD);
       await press('Continue');
     };
@@ -410,7 +457,7 @@ describe('the shared page on the level step and after it (CQ-17.4, CQ-17.7)', ()
         same_collective: false,
       };
       await openAtLevel();
-      expect(screen.getByText('No shared page with Bright Cuts')).toBeTruthy();
+      expect(screen.getByText('No shared booking page with Bright Cuts')).toBeTruthy();
       expect(screen.getByText('Already part of another collective')).toBeTruthy();
       await pick(FULL_CARD);
       await press('Continue');
@@ -435,7 +482,7 @@ describe('an older server, which sends none of the new fields', () => {
   it('keeps the plain already-linked line', async () => {
     mockLookup = { ...BRIGHT, eligible: false, alreadyLinked: true, reason: 'You are already linked with this business.' };
     await open();
-    expect(screen.getByText(/To share one booking page with them, use Create business collective/)).toBeTruthy();
+    expect(screen.getByText(/To share one booking page with them, open Work together/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Edit permissions' })).toBeNull();
   });
 

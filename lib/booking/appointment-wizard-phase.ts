@@ -31,8 +31,11 @@ const CHOOSE = new Set([
   'addons',
   'chain_options',
 ]);
-/** Steps that settle WHEN. `multi_service` reviews the visit's times. */
-const SCHEDULE = new Set(['date', 'time', 'multi_service']);
+/**
+ * Steps that settle WHEN. `multi_service` reviews the visit's times; `slot_check` asks whether a
+ * tapped time is still free, and `start_now` who is free for a walk-in.
+ */
+const SCHEDULE = new Set(['date', 'time', 'slot_check', 'start_now', 'multi_service']);
 
 /**
  * 0, 1 or 2 for the phase bar. An unknown step reads as Choose: every flow

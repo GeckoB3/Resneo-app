@@ -10,8 +10,8 @@ import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { chargesOffNotice, useNotice } from '@/lib/today/dismissed-notices';
 import { spacing } from '@/theme/index';
 
-/** Where "Go to Payments" goes: the Plan & payments screen, with its Stripe card. */
-export const CHARGES_OFF_PAYMENTS_HREF = '/manage/plan';
+/** Where "Go to Payments" goes: the screen that is only about Stripe (UX audit AS-9). */
+export const CHARGES_OFF_PAYMENTS_HREF = '/manage/payments';
 
 /**
  * The Today screen's warning when the business's Stripe account cannot take charges yet (web
@@ -43,7 +43,7 @@ export function ChargesOffWarningHomeCard() {
           label="Go to Payments"
           variant="secondary"
           size="sm"
-          accessibilityHint="Opens Plan and payments, where you finish setting up Stripe"
+          accessibilityHint="Opens Getting paid by clients, where you finish setting up Stripe"
           onPress={() => router.push(CHARGES_OFF_PAYMENTS_HREF as Href)}
         />
       </SectionCard.Footer>

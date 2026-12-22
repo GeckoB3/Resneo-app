@@ -34,9 +34,6 @@ export const SETTINGS_COPY = {
   'common.discard': 'Discard changes',
   'common.useTheirs': 'Use their changes',
   'common.loading': 'Loading...',
-  'common.unsaved': "You have changes that aren't saved. Leave without saving?",
-  'common.leave': 'Leave without saving',
-  'common.stay': 'Keep editing',
   'err.POS_SETTINGS_STALE':
     "Someone else changed these settings while you were editing. We've loaded their changes. Check them, then save yours again.",
   'err.nameTaken': 'You already have one called {name}. Choose a different name.',

@@ -9,6 +9,7 @@ import {
   bookingCalendarBlockPalette,
   isArrivedWaitingDisplay,
 } from '@/lib/booking/booking-status-visual';
+import type { BookingDay } from '@/lib/booking/booking-day';
 import { bookingStatusDisplayLabel } from '@/lib/booking/infer-booking-row-model';
 import { hexToRgba } from '@/lib/color';
 import { fonts, radius } from '@/theme/index';
@@ -329,12 +330,16 @@ type TrayAction =
 /**
  * Quick actions for a block — mirrors the web /dashboard/calendar on-block
  * buttons exactly (PractitionerCalendarView quick actions):
- * - Pending   → Arrived | Confirm (→ Booked)
+ * - Pending   → Arrived | Accept (→ Booked)
  * - Booked    → Arrived | Start (→ Seated)
  * - Confirmed → Arrived | Start (→ Seated)
  * - Seated    → Undo start (→ Booked) | Complete
  * - Completed → Reopen (→ Seated)
  * - Cancelled / No-Show → none
+ * Arrived and Start are offered on the day of the booking only (UX audit AD-9,
+ * VI-2): a one-tap button on next week's bar marked a client as here today.
+ * Accept keeps on any day. "Clear" stays wherever a client is marked arrived,
+ * so a slip can be taken back.
  * The PRIMARY transition is always last, so slicing the tail keeps the most
  * important control when fewer buttons fit (web omission rule: the arrival
  * toggle / undo drops before Confirm/Start/Complete).
@@ -343,24 +348,31 @@ export function pickTrayActions(params: {
   status: string;
   clientArrivedAt?: string | null;
   max: number;
+  /** The bar's day against the venue's today (`bookingDay`). */
+  day?: BookingDay;
 }): TrayAction[] {
-  const { status, clientArrivedAt, max } = params;
+  const { status, clientArrivedAt, max, day = 'today' } = params;
   if (max <= 0) return [];
   const hasArrived = !!clientArrivedAt;
-  const arrivedToggle: TrayAction = hasArrived
-    ? { kind: 'clearArrived', label: 'Clear' }
-    : { kind: 'arrived', arrived: true, label: 'Arrived' };
+  const onTheDay = day === 'today';
+  const arrivedToggle: TrayAction[] = hasArrived
+    ? [{ kind: 'clearArrived', label: 'Clear' }]
+    : onTheDay
+      ? [{ kind: 'arrived', arrived: true, label: 'Arrived' }]
+      : [];
 
-  const all = (() => {
+  const all = ((): TrayAction[] => {
     switch (status) {
       case 'Pending':
         // "Accept", matching BOOKING_PRIMARY_ACTIONS (web D9): the Confirm on a
         // Booked booking is the attendance action, and this one may be
         // accepting a booking whose deposit is still unpaid.
-        return [arrivedToggle, { kind: 'status', status: 'Booked', label: 'Accept' } as TrayAction];
+        return [...arrivedToggle, { kind: 'status', status: 'Booked', label: 'Accept' }];
       case 'Booked':
       case 'Confirmed':
-        return [arrivedToggle, { kind: 'status', status: 'Seated', label: 'Start' } as TrayAction];
+        return onTheDay
+          ? [...arrivedToggle, { kind: 'status', status: 'Seated', label: 'Start' }]
+          : arrivedToggle;
       case 'Seated':
         return [
           { kind: 'status', status: 'Booked', label: 'Undo' } as TrayAction,
@@ -410,6 +422,8 @@ type AppointmentBlockProps = {
   onArrivalToggle?: (id: string, arrived: boolean) => void;
   /** True while a status/arrival mutation for this block is in flight. */
   actionPending?: boolean;
+  /** The bar's day against the venue's today: Arrived and Start are for the day itself. */
+  day?: BookingDay;
   /** Per-booking compliance flag — renders a small coloured dot. */
   complianceFlag?: ComplianceBookingFlag | null;
   /**
@@ -513,6 +527,7 @@ export function AppointmentBlock({
   onStatusChange,
   onArrivalToggle,
   actionPending = false,
+  day = 'today',
   complianceFlag,
   paid = false,
   waitingForCard = false,
@@ -543,7 +558,7 @@ export function AppointmentBlock({
   // Two-phase like the web: gather the block's full action set, size the layout
   // around whether any exist, then keep the tail that fits the width budget.
   const potentialActions = trayEnabled
-    ? pickTrayActions({ status, clientArrivedAt, max: 2 })
+    ? pickTrayActions({ status, clientArrivedAt, max: 2, day })
     : [];
   // A host lays its text and buttons out in the region its nested bars leave
   // (the tray moves up with them; the corner markers follow the region's top).

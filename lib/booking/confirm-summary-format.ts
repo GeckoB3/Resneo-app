@@ -2,6 +2,7 @@
  * How the staff booking wizard's review and confirmation write a date, a time and a list of names.
  * Moved out of `ConfirmStep.tsx` unchanged, to keep that file under the big-file limit.
  */
+import { formatBookingTime } from '@/lib/booking/booking-format';
 
 /** "Friday 4 December 2026". */
 export function formatSummaryDate(isoDate: string): string {
@@ -15,14 +16,8 @@ export function formatSummaryDate(isoDate: string): string {
   });
 }
 
-/** "2:30pm". */
-export function formatSummaryTime(startTime: string): string {
-  const [hours, minutes] = startTime.slice(0, 5).split(':');
-  const hour = Number(hours);
-  const suffix = hour >= 12 ? 'pm' : 'am';
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hour12}:${minutes}${suffix}`;
-}
+/** "14:30". */
+export const formatSummaryTime = formatBookingTime;
 
 /** "Steph and Amy" / "Steph, Amy and Bea". */
 export function joinNames(names: readonly string[]): string {

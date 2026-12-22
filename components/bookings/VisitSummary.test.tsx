@@ -47,6 +47,7 @@ const common = {
   badges: [],
   canChangeServiceStatus: true,
   detailHydrating: false,
+  today: '2026-09-10',
 };
 
 describe('VisitSummary', () => {
@@ -189,6 +190,29 @@ describe('VisitSummary', () => {
     expect(screen.getByText('Paid in full')).toBeTruthy();
     expect(screen.getByText('€0.00')).toBeTruthy();
     expect(screen.queryByText(/£/)).toBeNull();
+  });
+
+  it('starts each service on its own day: nothing to start before it (AD-9)', async () => {
+    const rows = [
+      { id: 'b1', booking_date: '2026-09-10', booking_time: '10:00', booking_end_time: '10:45', status: 'Confirmed', booking_item_name: 'Cut' },
+      { id: 'b2', booking_date: '2026-09-11', booking_time: '10:45', booking_end_time: '11:30', status: 'Confirmed', booking_item_name: 'Haircut', service_variant_name: 'Short Hair' },
+    ];
+    await render(
+      <VisitSummary
+        {...common}
+        canChangeServiceStatus
+        booking={base({ group_booking_id: 'g' })}
+        visit={{ services: [], totalMinutes: 90, spansDays: true, spansCalendars: false } as never}
+        visitRows={rows as never}
+        headerStatus="Confirmed"
+        timeLabel="10:00 – 11:30"
+        durationMinutes={null}
+        serviceName={null}
+      />,
+    );
+    expect(screen.getAllByText('Start')).toHaveLength(1);
+    // The service with the option chosen (LV-3).
+    expect(screen.getByText(/Haircut – Short Hair/)).toBeTruthy();
   });
 
   it('lists every service of a visit with its own price, status and Start', async () => {

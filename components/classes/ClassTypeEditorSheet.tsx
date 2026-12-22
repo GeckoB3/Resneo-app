@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -191,6 +192,11 @@ export function ClassTypeEditorSheet({
   }, [target]);
 
   const saving = create.isPending || update.isPending;
+  const changed = useChangedSinceOpen(
+    target,
+    JSON.stringify([name, description, colour, isActive, duration, capacity, calendarId, instructorName, advanceDays, noticeHours, cancelHours, sameDay, paymentReq, price, deposit, newCalendarName]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving });
 
   async function handleSave() {
     setError(null);
@@ -208,7 +214,7 @@ export function ClassTypeEditorSheet({
       setError('Capacity must be at least 1.'); return;
     }
     if (!calendarId) {
-      setError('Choose a calendar column for this class.'); return;
+      setError('Choose a calendar for this class.'); return;
     }
     // Up to two years ahead and 30 days of notice (BS-10).
     const rulesProblem =
@@ -321,7 +327,7 @@ export function ClassTypeEditorSheet({
   }
 
   return (
-    <Sheet visible={target !== null} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={target !== null} {...sheetProps} maxHeight="92%" fill>
       <View style={styles.bodyWrap}>
         <Text variant="overline" tone="muted">
           {editing ? 'Edit class' : 'New class'}
@@ -421,8 +427,8 @@ export function ClassTypeEditorSheet({
           {columnOptions.length === 0 ? (
             <Text variant="bodySmall" tone={isAdmin ? 'secondary' : 'danger'}>
               {isAdmin
-                ? 'No calendar columns yet. Add one below to place this class on the calendar.'
-                : 'No calendar columns are available. A business admin can add one.'}
+                ? 'No calendars yet. Add one below for this class.'
+                : 'No calendars are available. A business admin can add one.'}
             </Text>
           ) : (
             <View style={styles.columnWrap}>
@@ -618,7 +624,7 @@ export function ClassTypeEditorSheet({
 
         <BillingLockSaveNote />
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
+          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={requestClose} />
           <Button
             label="Save"
             style={styles.flex1}

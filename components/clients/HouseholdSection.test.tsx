@@ -44,10 +44,15 @@ const mockHouseholds = {
     },
   ],
 };
+/** No answer from the server: neither "Not linked" nor "No matches" may be said. */
+let mockFailed = false;
+const mockRefetch = jest.fn();
 const mockUnlink = jest.fn();
 const mockLink = jest.fn();
 jest.mock('@/lib/queries/useGuestHousehold', () => ({
-  useGuestHousehold: () => ({ data: mockHouseholds, isLoading: false }),
+  useGuestHousehold: () => ({
+    data: mockFailed ? undefined : mockHouseholds, isLoading: false, isError: mockFailed, refetch: mockRefetch,
+  }),
   useAddToHousehold: () => ({ mutateAsync: mockLink, isPending: false }),
   useUnlinkFromHousehold: () => ({ mutateAsync: mockUnlink, isPending: false }),
 }));
@@ -163,4 +168,16 @@ describe('unlinkConfirmCopy', () => {
       unlinkConfirmCopy({ guest_id: 'x', name: null, is_primary: false }, 'guest-a', 'client').title,
     ).toBe('Unlink this client?');
   });
+});
+
+it('says the household could not be loaded, not that there is none', async () => {
+  mockFailed = true;
+  try {
+    await render(<HouseholdSection guestId="guest-a" />);
+    expect(screen.queryByText(/Not linked/)).toBeNull();
+    await press(screen.getByText('Try again'));
+    expect(mockRefetch).toHaveBeenCalled();
+  } finally {
+    mockFailed = false;
+  }
 });

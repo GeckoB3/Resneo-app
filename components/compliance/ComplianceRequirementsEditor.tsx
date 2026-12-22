@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { SELECT_TEXT_ON_FOCUS_PROP, selectAllOnFocus } from '@/components/ui/selectAllOnFocus';
 import { ApiError } from '@/lib/api/client';
@@ -185,10 +186,14 @@ export function ComplianceRequirementsEditor({
   const body = (
     <>
       {venueWideNote}
-      {reqs.isError ? (
-          <Text variant="bodySmall" tone="danger">
-            {reqs.error instanceof ApiError ? reqs.error.message : 'Could not load requirements.'}
-          </Text>
+      {reqs.isError || (typesList.isError && !typesList.data) ? (
+          <InlineLoadError
+            message={reqs.error instanceof ApiError ? reqs.error.message : undefined}
+            onRetry={() => {
+              void reqs.refetch();
+              void typesList.refetch();
+            }}
+          />
         ) : allTypes.length === 0 && !typesList.isLoading ? (
           <Text variant="bodySmall" tone="secondary">
             No forms set up yet. Create one first in Compliance settings, Forms.

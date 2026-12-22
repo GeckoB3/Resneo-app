@@ -103,6 +103,19 @@ describe('pickBlockLayout', () => {
 });
 
 describe('pickTrayActions', () => {
+  it('offers Arrived and Start on the day only (AD-9, VI-2)', () => {
+    for (const day of ['before', 'after'] as const) {
+      for (const status of ['Booked', 'Confirmed']) {
+        expect(pickTrayActions({ status, max: 2, day })).toEqual([]);
+        // Marked arrived by a slip: the way to take it back stays.
+        expect(pickTrayActions({ status, clientArrivedAt: '2026-06-14T10:00:00Z', max: 2, day }).map((a) => a.kind)).toEqual(['clearArrived']);
+      }
+      // Accepting is for any day; a visit in progress is finished on any day.
+      expect(pickTrayActions({ status: 'Pending', max: 2, day }).map((a) => a.label)).toEqual(['Accept']);
+      expect(pickTrayActions({ status: 'Seated', max: 2, day }).map((a) => a.label)).toEqual(['Undo', 'Complete']);
+    }
+  });
+
   const labels = (a: { label: string }[]) => a.map((x) => x.label);
 
   it('returns the status action alone when only one fits (keep-tail rule)', () => {

@@ -139,7 +139,7 @@ describe('Booking settings for a member of a live collective', () => {
     expect(screen.getByLabelText('Enable Appointments & services').props.disabled).toBe(true);
     expect(
       screen.getByText(
-        'You cannot switch appointments off while Zen Studio is in a collective, because the collective page needs them.',
+        'You cannot switch appointments off while Zen Studio is in a collective, because the shared booking page needs them.',
       ),
     ).toBeTruthy();
   });

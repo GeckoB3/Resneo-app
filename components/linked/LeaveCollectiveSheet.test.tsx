@@ -106,7 +106,7 @@ describe('LeaveCollectiveSheet', () => {
     ).toBeTruthy();
     expect(screen.getByText('Bookings made through the Plus 1 page stay with you.')).toBeTruthy();
     // The app's name for the place a link is changed.
-    expect(screen.getByText(/^Your account links with Aura Hair Studio and Light 16 stay exactly as they are.*go to Linked businesses\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Your links with Aura Hair Studio and Light 16 stay exactly as they are.*go to Linked businesses\.$/)).toBeTruthy();
     expect(screen.queryByText('Plus 1 needs at least two businesses, so it ends when you leave.')).toBeNull();
     const buttons = screen.getAllByRole('button').map((b) => b.props.accessibilityLabel ?? '');
     expect(buttons.indexOf('Go back')).toBeLessThan(buttons.indexOf('Leave Plus 1'));

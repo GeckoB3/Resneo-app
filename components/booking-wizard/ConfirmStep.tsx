@@ -1,9 +1,12 @@
 import { useOptionalVenueContext } from '@/providers/VenueProvider';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { formatPhoneForDisplay } from '@/lib/phone/e164';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { useReportCreating } from '@/components/booking-wizard/booking-form-shell';
+import { useSettledContact } from '@/components/booking-wizard/useSettledContact';
+import { WizardFormScroll } from '@/components/booking-wizard/WizardFormScroll';
 import { HiddenContactValue } from '@/components/roles/HiddenContact';
 import { StaffAddCardSheet } from '@/components/booking-wizard/StaffAddCardSheet';
 import {
@@ -47,6 +50,7 @@ import {
   type StaffDepositOutcome,
 } from '@/lib/booking/staff-deposit-deadline';
 import { formatPence } from '@/lib/format';
+import { hapticWarning } from '@/lib/haptics';
 import { multiCreatePayload, singleCreatePayload } from '@/lib/booking/confirm-step-payloads';
 import { chainSpansPeople, type VisitBusinessPart } from '@/lib/booking/visit-plan';
 import { useViewerAccess } from '@/providers/ViewerAccessProvider';
@@ -146,6 +150,16 @@ type ConfirmStepProps = {
    * knowing). Shown on the review and the confirmation.
    */
   bookedAtBusiness?: string | null;
+  /**
+   * The client form, when the client is entered on this screen (an appointment, UX audit AD-2). The
+   * summary then leaves out what the form and the line above it already say. Omitted: `guest` was
+   * entered on the step before, and the summary shows it.
+   */
+  clientForm?: ReactNode;
+  /** Checks that form at Create, which waits until it passes. */
+  validateClient?: () => boolean;
+  /** Under the summary: what to know about this time, and changing or adding services. */
+  belowSummary?: ReactNode;
   /** The business's time zone: the deposit's "Cancel if not paid by ..." deadline is read in it. */
   timeZone?: string | null;
 };
@@ -196,6 +210,9 @@ export function ConfirmStep({
   signedInVenueId = null,
   noCardVenueIds = [],
   timeZone = null,
+  clientForm,
+  validateClient,
+  belowSummary,
 }: ConfirmStepProps) {
   const { colors } = useTheme();
   // A picked client's phone and email read "Hidden" for someone whose contact switch is off; the
@@ -204,6 +221,8 @@ export function ConfirmStep({
   const pickedContactHidden = !canSeeClientContact && Boolean(guest.guest_id);
   const { createBooking, createMultiService, confirmation, complianceError, submitError, checkingCreate, confirm } =
     useConfirmCreate({ onConfirmed });
+  const creating = createBooking.isPending || createMultiService.isPending || checkingCreate;
+  useReportCreating(creating);
   const isMultiService = (multiServiceSegments?.length ?? 0) > 1;
   const first_name = guest.first_name.trim();
   const last_name = guest.last_name.trim();
@@ -217,6 +236,16 @@ export function ConfirmStep({
   const startsOff = useOptionalVenueContext()?.featureFlags?.resolved?.staff_card_request_off;
   const [cardRequest, setCardRequest] = useState<StaffCardRequestState>(() => defaultStaffCardRequest(startsOff));
   const [cancelIfUnpaid, setCancelIfUnpaid] = useState(true);
+  // "Don't use this card" was said about the client then picked, never the one picked after.
+  const [cardChoiceFor, setCardChoiceFor] = useState(guest.guest_id);
+  if (cardChoiceFor !== guest.guest_id) {
+    setCardChoiceFor(guest.guest_id);
+    if (cardRequest.dontUseCard) setCardRequest({ ...cardRequest, dontUseCard: false });
+  }
+  /** Create was pressed with these details and the form refused them; said until they change. */
+  const [refusedGuest, setRefusedGuest] = useState<GuestDetails | null>(null);
+  // Typing a client here would ask the server for a price at every key.
+  const quotedContact = useSettledContact(guest);
 
   // For "Any available" rows the booking targets the slot's real practitioner.
   const practitionerId =
@@ -259,7 +288,7 @@ export function ConfirmStep({
         },
         ...(ownerVenueId ? { owner_venue_id: ownerVenueId } : {}),
         ...(overrideAvailability ? { override_availability: true } : {}),
-        client: quoteClient({ email: guest.email, phone: guest.phone, guest_id: guest.guest_id }),
+        client: quoteClient(quotedContact),
         items: isMultiService
           ? visitQuoteItems(multiServiceSegments!)
           : [
@@ -490,13 +519,20 @@ export function ConfirmStep({
       cancelIfUnpaid, cardFields, overrideAvailability, collectClientAddress,
     });
 
-  const handleConfirm = () =>
+  const handleConfirm = () => {
+    if (validateClient && !validateClient()) {
+      hapticWarning();
+      setRefusedGuest(guest);
+      return;
+    }
+    setRefusedGuest(null);
     confirm({
       bookedAtBusiness, buildMultiPayload, buildPayload, cardFields, chainCardHoldPence, chargeNoun, date,
       depositChoiceApplies, depositOutcomeNow, depositSent, first_name, fullName, guest, isMultiService,
       last_name, multiServiceSegments, partnerVenueId, peopleLabel, phoneDefaultCountry, practitionerId,
       practitionerName, service, slot, source, staffCardHold, timeZone, variant,
     });
+  };
 
   // Show inline confirmation once booking is created.
   if (confirmation) {
@@ -528,15 +564,9 @@ export function ConfirmStep({
     );
   }
 
-  // Create booking is pinned under the scrolling summary: on a long review it sat below the fold.
-  return (
-    <View style={styles.flex}>
-    <ScrollView
-      testID="review-scroll"
-      style={styles.flex}
-      contentContainerStyle={styles.scrollContainer}
-      showsVerticalScrollIndicator={false}>
-      <Text variant="heading">Review &amp; confirm</Text>
+  const body = (
+    <>
+      {clientForm ? null : <Text variant="heading">Review &amp; confirm</Text>}
       <Card>
         <View style={[styles.serviceHeader, { borderBottomColor: colors.border }]}>
           <Text variant="subheading">
@@ -585,23 +615,25 @@ export function ConfirmStep({
             </Text>
           </>
         ) : null}
-        <SummaryRow label="Date" value={formatSummaryDate(date)} />
-        {!isMultiService ? (
-          <SummaryRow label="Time" value={formatSummaryTime(slot.start_time)} />
-        ) : null}
-        <SummaryRow label="Client" value={fullName || 'Not given'} />
-        {pickedContactHidden ? (
+        {clientForm ? null : (
           <>
-            <HiddenSummaryRow label="Phone" />
-            <HiddenSummaryRow label="Email" />
-          </>
-        ) : (
-          <>
-            {guest.phone.trim() ? <SummaryRow label="Phone" value={formatPhoneForDisplay(guest.phone)} /> : null}
-            {guest.email.trim() ? <SummaryRow label="Email" value={guest.email.trim()} /> : null}
+            <SummaryRow label="Date" value={formatSummaryDate(date)} />
+            {!isMultiService ? <SummaryRow label="Time" value={formatSummaryTime(slot.start_time)} /> : null}
+            <SummaryRow label="Client" value={fullName || 'Not given'} />
+            {pickedContactHidden ? (
+              <>
+                <HiddenSummaryRow label="Phone" />
+                <HiddenSummaryRow label="Email" />
+              </>
+            ) : (
+              <>
+                {guest.phone.trim() ? <SummaryRow label="Phone" value={formatPhoneForDisplay(guest.phone)} /> : null}
+                {guest.email.trim() ? <SummaryRow label="Email" value={guest.email.trim()} /> : null}
+              </>
+            )}
+            {comment ? <SummaryRow label="Comments" value={comment} /> : null}
           </>
         )}
-        {comment ? <SummaryRow label="Comments" value={comment} /> : null}
 
         {addons.length > 0 && !isMultiService ? (
           <View style={[styles.addonsBlock, { borderTopColor: colors.border }]}>
@@ -652,6 +684,8 @@ export function ConfirmStep({
         ) : null}
       </Card>
 
+      {belowSummary}
+
       {/* A collective calendar guests cannot book: what staff need to know about it. */}
       {staffNotes.length > 0 ? (
         <View style={[styles.staffNotes, { backgroundColor: colors.warningSurface, borderColor: colors.warning }]}>
@@ -662,6 +696,8 @@ export function ConfirmStep({
           ))}
         </View>
       ) : null}
+
+      {clientForm}
 
       {byBusiness ? (
         // Each business's own deposit and card hold (web split-visit plan 7.1).
@@ -733,10 +769,31 @@ export function ConfirmStep({
           </Text>
         </View>
       ) : null}
+    </>
+  );
 
-    </ScrollView>
+  // Create booking is pinned under the scrolling summary: on a long review it sat below the fold.
+  return (
+    <View style={styles.flex}>
+      {clientForm ? (
+        <WizardFormScroll testID="review-scroll" contentStyle={styles.scrollContainer}>
+          {body}
+        </WizardFormScroll>
+      ) : (
+        <ScrollView
+          testID="review-scroll"
+          style={styles.flex}
+          contentContainerStyle={styles.scrollContainer}
+          showsVerticalScrollIndicator={false}>
+          {body}
+        </ScrollView>
+      )}
       <View style={[styles.createFooter, { borderTopColor: colors.border, backgroundColor: colors.background }]}>
-        {submitError ? (
+        {refusedGuest === guest ? (
+          <Text variant="bodySmall" tone="danger" accessibilityRole="alert">
+            Check the client’s details above, then try again.
+          </Text>
+        ) : submitError ? (
           <Text variant="bodySmall" tone="danger">
             {submitError}
           </Text>
@@ -744,7 +801,7 @@ export function ConfirmStep({
         <Button
           label={isMultiService ? 'Create visit' : 'Create booking'}
           fullWidth
-          loading={createBooking.isPending || createMultiService.isPending || checkingCreate}
+          loading={creating}
           onPress={() => handleConfirm()}
         />
       </View>

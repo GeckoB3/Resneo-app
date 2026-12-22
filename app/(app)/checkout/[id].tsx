@@ -44,7 +44,7 @@ import { isTerminalSdkAvailable } from '@/lib/payments/terminal-sdk';
 import { posPaths } from '@/lib/pos/api';
 import { capitalise } from '@/lib/pos/copy';
 import { declinedSavedCardPayment, pendingCollectPayment, pendingReaderPayment, tipLinkOffered } from '@/lib/pos/card-methods';
-import { canPos, cardAppAvailable, posFinishingOpen } from '@/lib/pos/pos-enabled';
+import { canPos, cardAppAvailable } from '@/lib/pos/pos-enabled';
 import {
   maxRefundablePence,
   paymentMethodName,
@@ -58,6 +58,7 @@ import { isAgeRestrictedLine, productLineStock } from '@/lib/pos/product-math';
 import { isVoucherLine } from '@/lib/pos/voucher-math';
 import { salesHistoryBootstrap } from '@/lib/pos/switches/model';
 import { SaleStaleError, usePosBootstrap, usePosEnabled, usePosSale, useSaleWrite } from '@/lib/queries/usePos';
+import { useSalesHistory } from '@/lib/queries/useSalesHistory';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
@@ -113,17 +114,19 @@ function when(iso: string | null | undefined): { date: string; time: string } {
 
 export default function SaleScreen() {
   const t = usePosT();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `pay=1`: "Take an amount" with Checkout on opens the sale with its payment choices showing.
+  const { id, pay } = useLocalSearchParams<{ id: string; pay?: string }>();
   const saleId = typeof id === 'string' ? id : '';
   const posEnabled = usePosEnabled();
   const { venue } = useVenueContext();
   const me = useStaffMe();
   // Sales history (POS Part 5, section 7.2): with Checkout off at a venue that has had it, an admin
   // opens a past sale read only and may refund money already taken, as on the web.
+  // So does a business that has never had it, for what "Take an amount" took (UX audit MO-2).
   const isAdmin = (me.data?.staff?.role ?? venue?.current_user_role) === 'admin';
-  const history = !posEnabled && isAdmin && posFinishingOpen(venue);
+  const { history, hadCheckout, loading: accessLoading } = useSalesHistory();
   const boot = usePosBootstrap();
-  const saleQ = usePosSale(saleId, { finishing: history });
+  const saleQ = usePosSale(saleId, { reports: history });
   // An open sale polls every 20 seconds (3 while a payment is pending); the spinner answers a pull
   // only (usePullToRefresh).
   const pull = usePullToRefresh(saleQ.refetch);
@@ -132,7 +135,7 @@ export default function SaleScreen() {
 
   const header = (title: string) => <Stack.Screen options={{ headerShown: true, title }} />;
 
-  if (!posEnabled && !history) {
+  if (!posEnabled && !history && !accessLoading) {
     return (
       <Screen>
         {header(t('till.title'))}
@@ -140,7 +143,7 @@ export default function SaleScreen() {
       </Screen>
     );
   }
-  if (saleQ.isLoading || (!history && boot.isLoading)) {
+  if (accessLoading || saleQ.isLoading || (!history && boot.isLoading)) {
     return (
       <Screen padded={false}>
         {header(t('till.title'))}
@@ -206,6 +209,8 @@ export default function SaleScreen() {
       myCalendarIds={me.data?.staff?.linked_calendar_ids ?? []}
       header={header(t('sale.title', { saleNo: saleQ.data.number_label }))}
       historyVenue={history ? venue?.name?.trim() || 'your business' : null}
+      showBanner={hadCheckout}
+      startPaying={pay === '1'}
     />
   );
 }
@@ -219,6 +224,8 @@ function SaleBody({
   myCalendarIds,
   header,
   historyVenue = null,
+  showBanner = true,
+  startPaying = false,
 }: {
   sale: PosSale;
   bootstrap: NonNullable<ReturnType<typeof usePosBootstrap>['data']>;
@@ -229,13 +236,26 @@ function SaleBody({
   header: ReactNode;
   /** Sales history while Checkout is off: the venue's name for the banner; read only but refunds. */
   historyVenue?: string | null;
+  /** "Checkout is switched off" only makes sense where it was once on. */
+  showBanner?: boolean;
+  /** Open with the payment choices showing, when there is something to pay. */
+  startPaying?: boolean;
 }) {
   const t = usePosT();
   const { colors } = useTheme();
   const toast = useToast();
   const router = useRouter();
   const { open, openingKey } = useOpenCheckout();
-  const [sheet, setSheet] = useState<SheetKind | null>(null);
+  const [sheet, setSheet] = useState<SheetKind | null>(() =>
+    startPaying &&
+    historyVenue === null &&
+    saleIsEditable(sale) &&
+    sale.balance_due_pence > 0 &&
+    !pendingCardPayment(sale) &&
+    canPos(bootstrap, 'take_payment')
+      ? 'pay'
+      : null,
+  );
   const [line, setLine] = useState<PosSaleLine | null>(null);
   const [discountLineId, setDiscountLineId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -317,7 +337,7 @@ function SaleBody({
           </Notice>
         ) : null}
 
-        {history ? <Notice tone="warning">{t('hist.banner', { venue: historyVenue })}</Notice> : null}
+        {history && showBanner ? <Notice tone="warning">{t('hist.banner', { venue: historyVenue })}</Notice> : null}
 
         {!completed && !voided ? <PosVisitOtherPartsNote linkedVisitId={sale.linked_visit_ids?.[0] ?? null} /> : null}
 

@@ -1,11 +1,11 @@
-import { Stack, useNavigation } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Stack } from 'expo-router';
+import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { ExtraOffState } from '@/components/pos/switches/ExtraOffState';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
+import { useLeaveGuard as useScreenLeaveGuard } from '@/components/ui/DiscardGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -450,36 +450,11 @@ export function SaveBar({
 }
 
 /**
- * Asks before leaving with unsaved changes (the app's `common.unsaved` guard). Render the returned
- * element anywhere in the screen.
+ * Asks before leaving with unsaved changes, with the app's one question (`DiscardGuard`). Render the
+ * returned element anywhere in the screen.
  */
 export function useLeaveGuard(dirty: boolean): ReactNode {
-  const navigation = useNavigation();
-  const [leaving, setLeaving] = useState<Parameters<typeof navigation.dispatch>[0] | null>(null);
-  const leavingOk = useRef(false);
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
-      if (!dirty || leavingOk.current) return;
-      e.preventDefault();
-      setLeaving(e.data.action);
-    });
-    return unsubscribe;
-  }, [navigation, dirty]);
-  return (
-    <ConfirmSheet
-      visible={leaving !== null}
-      title={smT('common.unsaved')}
-      confirmLabel={smT('common.leave')}
-      cancelLabel={smT('common.stay')}
-      onConfirm={() => {
-        const action = leaving;
-        setLeaving(null);
-        leavingOk.current = true;
-        if (action) navigation.dispatch(action);
-      }}
-      onClose={() => setLeaving(null)}
-    />
-  );
+  return useScreenLeaveGuard({ dirty }).dialog;
 }
 
 /** A day as "9 October 2026" (web `dayText`), from "YYYY-MM-DD" or an ISO time. */

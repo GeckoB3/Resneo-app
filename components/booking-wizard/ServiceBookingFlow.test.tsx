@@ -220,7 +220,7 @@ describe('ServiceBookingFlow — multi-service buffer (regression)', () => {
     // Segment 1: 09:00–09:30 (30 min). Segment 2 MUST start at 09:45, NOT 09:30 —
     // i.e. first start + 30 min duration + 15 min buffer. The old hardcoded
     // bufferMinutes: 0 would have produced 09:30 and the server would 400.
-    await waitFor(() => expect(screen.getByText(/9:00am–9:30am/)).toBeTruthy());
-    expect(screen.getByText(/9:45am–10:05am/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/09:00–09:30/)).toBeTruthy());
+    expect(screen.getByText(/09:45–10:05/)).toBeTruthy();
   });
 });

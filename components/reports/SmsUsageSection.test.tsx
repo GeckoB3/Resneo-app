@@ -59,7 +59,7 @@ function report(over: Partial<SmsUsageReport> = {}): SmsUsageReport {
     totals: { texts: 36, segments: 51, long_texts: 15, average_segments: 1.4 },
     by_type: [
       { key: 'booking-confirmation', label: 'Booking confirmation', texts: 20, segments: 30 },
-      { key: 'pre-visit-reminder', label: 'Pre-visit reminder', texts: 16, segments: 21 },
+      { key: 'reminder', label: 'Reminder', texts: 16, segments: 21 },
     ],
     grain: 'day',
     periods: [{ period_start: '2026-12-04', period_end: '2026-12-04', texts: 2, segments: 3 }],
@@ -146,16 +146,16 @@ it('lists each text with its client, number, time and type, and opens its wordin
 it('asks with the type, segments, sort and search chosen', async () => {
   await render(<SmsUsageSection today="2026-12-04" clientWord="Patient" />);
   await act(async () => {
-    fireEvent.press(screen.getByLabelText('Show only Pre-visit reminder'));
+    fireEvent.press(screen.getByLabelText('Show only Reminder'));
   });
-  expect(lastQuery()).toBe('preset=this_billing_period&type=pre-visit-reminder');
+  expect(lastQuery()).toBe('preset=this_billing_period&type=reminder');
   await act(async () => {
     fireEvent.press(screen.getByText('2 or more'));
   });
   await act(async () => {
     fireEvent.press(screen.getByText('Most segments first'));
   });
-  expect(lastQuery()).toBe('preset=this_billing_period&type=pre-visit-reminder&min_segments=2&sort=most_segments');
+  expect(lastQuery()).toBe('preset=this_billing_period&type=reminder&min_segments=2&sort=most_segments');
 
   await act(async () => {
     fireEvent.changeText(screen.getByPlaceholderText('Patient name or number'), ' jane ');

@@ -115,7 +115,7 @@ describe('Communications, Checkout messages', () => {
     await render(<CommunicationsScreen />);
     await toggle('Refund receipt', true);
     await toggle('Refund receipt', false);
-    await save();
+    expect(screen.queryByText('Save changes')).toBeNull();
     expect(mockUpdatePolicies).not.toHaveBeenCalled();
   });
 });

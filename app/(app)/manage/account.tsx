@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { DeleteAccountSheet, formatScheduledDate } from '@/components/manage/DeleteAccountSheet';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { PhoneInput } from '@/components/ui/PhoneInput';
@@ -112,6 +113,8 @@ export default function AccountScreen() {
       hapticError();
     }
   }
+
+  const leaveGuard = useLeaveGuard({ dirty: seeded && form.hasUnsavedInput });
 
   const header = <Stack.Screen options={{ headerShown: true, title: t('account.title') }} />;
 
@@ -285,6 +288,7 @@ export default function AccountScreen() {
           void signOut();
         }}
       />
+      {leaveGuard.dialog}
     </Screen>
   );
 }

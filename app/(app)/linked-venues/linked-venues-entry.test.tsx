@@ -45,6 +45,12 @@ jest.mock('@/components/linked/LinkedNotificationPrefsCard', () => ({ LinkedNoti
 
 const mockToastError = jest.fn();
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => ({ success: jest.fn(), error: mockToastError }) }));
+jest.mock('@/lib/queries/useBusinessInvitations', () => ({
+  useBusinessInvitations: () => ({ data: { available: false, missing: true, max: 0, collective: null, invitations: [] } }),
+  useCreateBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useResendBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useCancelBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+}));
 jest.mock('@/lib/queries/useStaffMe', () => ({ useStaffMe: () => ({ isLoading: false, data: { staff: { role: 'admin' } } }) }));
 
 let mockList: AccountLinksListResponse;

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { TimePickerField } from '@/components/ui/TimePickerField';
@@ -151,6 +152,9 @@ export function BlockEditSheet({ target, onClose }: BlockEditSheetProps) {
   const isPending =
     createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
 
+  const changed = useChangedSinceOpen(target, JSON.stringify([calendarId, date, startTime, endTime, reason]));
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: isPending });
+
   async function handleSave() {
     if (!target || !selectedCalendarId || !validate()) return;
     setActionError(null);
@@ -219,7 +223,7 @@ export function BlockEditSheet({ target, onClose }: BlockEditSheetProps) {
   return (
     // `fill` with a scrolling body and pinned buttons: however many calendars a venue has, Save stays
     // on screen (components/ui/sheet-scroll-contract.test.ts).
-    <Sheet visible={!!target} onClose={onClose} maxHeight="70%" fill>
+    <Sheet visible={!!target} {...sheetProps} maxHeight="70%" fill>
       <View style={styles.body}>
         <View style={styles.header}>
           <Text variant="overline" tone="muted">
@@ -327,7 +331,7 @@ export function BlockEditSheet({ target, onClose }: BlockEditSheetProps) {
             <Button
               label="Cancel"
               variant="secondary"
-              onPress={onClose}
+              onPress={requestClose}
               disabled={isPending}
               style={styles.actionBtn}
             />

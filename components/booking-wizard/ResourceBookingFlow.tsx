@@ -10,6 +10,7 @@ import {
 import type { GuestDetails } from '@/components/booking-wizard/GuestDetailsStep';
 import { GuestDetailsStep } from '@/components/booking-wizard/GuestDetailsStep';
 import { BookingWizardHeader } from '@/components/booking-wizard/BookingWizardHeader';
+import { useReportBookingForm } from '@/components/booking-wizard/booking-form-shell';
 import { MonthDatePicker } from '@/components/booking-wizard/MonthDatePicker';
 import { WizardStepIndicator } from '@/components/booking-wizard/WizardStepIndicator';
 import { Button } from '@/components/ui/Button';
@@ -249,6 +250,11 @@ export function ResourceBookingFlow({ onCreated }: ResourceBookingFlowProps) {
   // Not once the booking exists: back would reopen its filled-in details, one tap from a duplicate.
   const [created, setCreated] = useState(false);
   const chrome = <BookingWizardHeader canGoBack={stepIndex > 0 && !created} onBack={goBack} />;
+  useReportBookingForm({
+    // Opened for a resource already named, with nothing chosen since, there is nothing to lose.
+    started: selectedResource !== null && !(resourcePrefilled && step === 'date' && !selectedSlot),
+    back: stepIndex > 0 ? goBack : null,
+  });
 
   // ----- resource step -----
   if (step === 'resource') {

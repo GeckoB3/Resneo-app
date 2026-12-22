@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Input } from '@/components/ui/Input';
 import { Segmented } from '@/components/ui/Segmented';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { TimePickerField } from '@/components/ui/TimePickerField';
@@ -252,6 +253,11 @@ export function ClassScheduleSheet({ target, onClose, onSaved }: ClassScheduleSh
   }, [target]);
 
   const saving = create.isPending || update.isPending || bulk.isPending;
+  const changed = useChangedSinceOpen(
+    target,
+    JSON.stringify([mode, date, startMinutes, capacityOverride, intervalWeeks, weeklyEnd, weeklyWeeks, weeklyRangeStart, weeklyUntil, intervalDays, intervalEnd, intervalCount, intervalUntil]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving });
   const startTime = minutesToTime(startMinutes);
   const isEditing = editingInstance !== null;
   // The mode selector is only meaningful when scheduling new sessions.
@@ -401,7 +407,7 @@ export function ClassScheduleSheet({ target, onClose, onSaved }: ClassScheduleSh
   const saveLabel = isEditing ? 'Save' : mode === 'single' ? 'Schedule' : 'Schedule sessions';
 
   return (
-    <Sheet visible={target !== null} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={target !== null} {...sheetProps} maxHeight="92%" fill>
       <View style={styles.bodyWrap}>
         <Text variant="overline" tone="muted">
           {isEditing ? 'Edit session' : 'Schedule session'}
@@ -580,7 +586,7 @@ export function ClassScheduleSheet({ target, onClose, onSaved }: ClassScheduleSh
         </ScrollView>
 
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
+          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={requestClose} />
           <Button
             label={saveLabel}
             style={styles.flex1}

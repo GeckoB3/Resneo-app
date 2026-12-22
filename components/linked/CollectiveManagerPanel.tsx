@@ -20,18 +20,19 @@ type TabKey = 'page' | 'about';
 
 /**
  * The host's combined-page manager: Page (the names, the address, the page's look) and About (the
- * host's contact details and hours the page shows). One component so the Booking page screen and
- * the collective screen under Linked venues edit the same thing the same way (web
+ * host's contact details and hours the page shows). One component so Manage Collective and the
+ * collective's own screen edit the same thing the same way (web
  * `CombinedPageManagerPanel`, inline or in its modal).
  *
  * The services, the venues, the hosting and ending the collective are all in Manage Collective
- * (CQ-10.4), and a card at the foot of Page says so. The older model's Services and Members tabs
+ * (CQ-10.4), and outside it a card at the foot of Page says so. The older model's Services and Members tabs
  * went with W14 / C1 (27 November 2026): every collective shares services.
  */
 export function CollectiveManagerPanel({
   collective,
   onChanged,
   initialTab = 'page',
+  inManageCollective = false,
 }: {
   collective: CollectiveView;
   /** Unused since W14 / C1 (it fed the Members tab); kept so the callers need no change. */
@@ -41,6 +42,8 @@ export function CollectiveManagerPanel({
   onDissolved?: () => void;
   /** The tab to open on. Members and Services, which went with W14 / C1, open on Page. */
   initialTab?: CollectiveManagerTab;
+  /** Already in Manage Collective, so the card that points there is left out. */
+  inManageCollective?: boolean;
 }) {
   const [tab, setTab] = useState<TabKey>(initialTab === 'about' ? 'about' : 'page');
   return (
@@ -65,7 +68,7 @@ export function CollectiveManagerPanel({
               <CombinedPageAddressRow collective={collective} />
             </Card>
             <CombinedPageConfigEditor collective={collective} onChanged={onChanged} />
-            <ManageCollectivePointerCard collectiveName={collective.name} />
+            {inManageCollective ? null : <ManageCollectivePointerCard collectiveName={collective.name} />}
           </>
         ) : null}
 

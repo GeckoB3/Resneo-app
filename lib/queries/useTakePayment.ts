@@ -9,6 +9,7 @@ import {
   ChargeNotConfirmedError,
   type CardSummary,
 } from '@/lib/payments/card-outcome';
+import { refreshWhenCardsNotReady } from '@/lib/payments/cards-not-ready';
 import { wholeBalanceChargeNeedsConfirm } from '@/lib/payments/payment-display';
 import { recordFailedCardAttempt } from '@/lib/payments/failed-attempts';
 import {
@@ -138,7 +139,10 @@ export function useTakePayment(bookingId: string) {
             ...(input.readerType ? { reader_type: input.readerType } : {}),
           }),
         },
-      );
+      ).catch((e: unknown) => {
+        refreshWhenCardsNotReady(e);
+        throw e;
+      });
       if (!charge.client_secret) {
         throw new Error('The payment could not be started. Please try again.');
       }

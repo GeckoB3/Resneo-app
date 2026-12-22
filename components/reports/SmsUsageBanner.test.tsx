@@ -34,13 +34,13 @@ describe('SmsUsageBanner', () => {
     mockSms = { data: undefined, isLoading: true };
     await render(<SmsUsageBanner />);
     expect(screen.getByTestId('sms-usage-loading')).toBeTruthy();
-    expect(screen.getByText('SMS segments this period')).toBeTruthy();
+    expect(screen.getByText('Texts used this period')).toBeTruthy();
   });
 
   it('shows nothing for a venue without SMS tracking', async () => {
     mockSms = { data: null, isLoading: false };
     await render(<SmsUsageBanner />);
-    expect(screen.queryByText('SMS segments this period')).toBeNull();
+    expect(screen.queryByText('Texts used this period')).toBeNull();
   });
 
   it('shows the count, the allowance and what is left', async () => {
@@ -59,7 +59,7 @@ describe('SmsUsageBanner', () => {
     };
     await render(<SmsUsageBanner />);
     expect(screen.getByText('Overage')).toBeTruthy();
-    expect(screen.getByText(/12 SMS segments beyond your included allowance, about £0.60 at £0.05 each/)).toBeTruthy();
+    expect(screen.getByText(/12 texts beyond your included allowance, about £0.60 at £0.05 each/)).toBeTruthy();
   });
 
   it('stays off, and does not ask, when not enabled', async () => {

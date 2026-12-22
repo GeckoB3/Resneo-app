@@ -5,6 +5,8 @@ import { Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AcceptInviteSheet } from '@/components/linked/AcceptInviteSheet';
 import { LinkedNotificationPrefsCard } from '@/components/linked/LinkedNotificationPrefsCard';
+import { InvitedNotSignedUp } from '@/components/linked/invitations/InvitedNotSignedUp';
+import { OpenInvitationSheet } from '@/components/linked/invitations/OpenInvitationSheet';
 import { InviteLinkSheet } from '@/components/linked/InviteLinkSheet';
 import { LinkSetupSheet } from '@/components/linked/setup/LinkSetupSheet';
 import { ReviewLinkRequestSheet } from '@/components/linked/setup/ReviewLinkRequestSheet';
@@ -26,6 +28,7 @@ import { setupCopy } from '@/lib/linked/setup-copy';
 import { pastLinkLine } from '@/lib/linked/linkStatus';
 import { useLinkedVenues, useMyCalendars, useRespondLink } from '@/lib/queries/useLinkedVenues';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
+import { MODAL_SWAP_DELAY_MS } from '@/lib/ui/modal-swap';
 import { useToast } from '@/providers/ToastProvider';
 import { spacing, radius } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -34,9 +37,6 @@ import {
   PAST_LINK_STATUSES,
   type AccountLinkView,
 } from '@/types/linked-venues';
-
-/** iOS drops a Modal presented while another is still sliding away, so the wizard goes first. */
-const MODAL_SWAP_DELAY_MS = 400;
 
 // ---------------------------------------------------------------------------
 // Row
@@ -181,7 +181,7 @@ export default function LinkedVenuesScreen() {
 
   // Receiving end of an invite: a deep link (`/linked-venues?invite=<token>`)
   // opens the verify sheet once; manual paste opens it from the entry prompt.
-  const params = useLocalSearchParams<{ invite?: string; review?: string }>();
+  const params = useLocalSearchParams<{ invite?: string; review?: string; invitation?: string }>();
   const inviteParam = typeof params.invite === 'string' ? params.invite : null;
   const inviteHandledRef = useRef(false);
   useEffect(() => {
@@ -192,6 +192,15 @@ export default function LinkedVenuesScreen() {
       setAcceptOpen(true);
     }
   }, [inviteParam]);
+  // An invitation this business was sent (CO-2): from the banner (`/linked-venues?invitation=<token>`),
+  // or pasted under "Have an invite link?". Taken once, so closing it does not bring it back.
+  const invitationParam = typeof params.invitation === 'string' ? params.invitation : null;
+  const [invitationToken, setInvitationToken] = useState<string | null>(null);
+  const [invitationTaken, setInvitationTaken] = useState<string | null>(null);
+  if (invitationParam && invitationParam !== invitationTaken) {
+    setInvitationTaken(invitationParam);
+    setInvitationToken(invitationParam);
+  }
   // The banner's "Review request" (`/linked-venues?review=<linkId>`, web plan §4) opens the
   // review sheet once the list has that request. Captured once, so a later refresh of the
   // list does not reopen a request that has been answered.
@@ -215,6 +224,12 @@ export default function LinkedVenuesScreen() {
     setSendOpen(true);
   };
 
+  // One sheet at a time: the paste sheet slides away first.
+  const handleInvitationPasted = (token: string) => {
+    setAcceptOpen(false);
+    setTimeout(() => setInvitationToken(token), MODAL_SWAP_DELAY_MS);
+  };
+
   const closeWizard = () => {
     setSendOpen(false);
     setInvitePrefill(null);
@@ -224,6 +239,7 @@ export default function LinkedVenuesScreen() {
   // that arrived after this list was read is fetched first; one withdrawn meanwhile is gone.
   const handleReviewRequest = async (linkId: string) => {
     closeWizard();
+    setInvitationToken(null);
     const isRequest = (l: AccountLinkView) => l.id === linkId && l.status === 'pending' && !l.initiatedByMe;
     const match = links.find(isRequest) ?? (await query.refetch()).data?.links.find(isRequest);
     if (!match) {
@@ -374,8 +390,23 @@ export default function LinkedVenuesScreen() {
       initialToken={acceptToken}
       onClose={() => setAcceptOpen(false)}
       onVerified={handleInviteVerified}
+      onInvitation={handleInvitationPasted}
     />
   );
+  const openInvitationSheet = invitationToken ? (
+    <OpenInvitationSheet
+      key={invitationToken}
+      token={invitationToken}
+      venueName={myVenue?.name ?? 'Your business'}
+      venueSlug={myVenue?.slug ?? null}
+      onDone={() => setInvitationToken(null)}
+      onReviewRequest={(linkId) => void handleReviewRequest(linkId)}
+      onOpenLink={(linkId) => {
+        setInvitationToken(null);
+        if (linkId) router.push(`/linked-venues/${linkId}` as Href);
+      }}
+    />
+  ) : null;
 
   if (links.length === 0) {
     return (
@@ -407,10 +438,12 @@ export default function LinkedVenuesScreen() {
           />
           {invitePrompt}
         </View>
+        <InvitedNotSignedUp show="all" />
 
         {sendSheet}
         {getInviteSheet}
         {acceptInviteSheet}
+        {openInvitationSheet}
       </Screen>
     );
   }
@@ -523,6 +556,8 @@ export default function LinkedVenuesScreen() {
         </Section>
       ) : null}
 
+      <InvitedNotSignedUp show="all" />
+
       {past.length > 0 ? (
         <Section title="Past">
           {past.map((link, i) => (
@@ -546,6 +581,11 @@ export default function LinkedVenuesScreen() {
         venueName={myVenue?.name ?? 'Your business'}
         myCalendars={myCalendars}
         collective={reviewLink ? (proposedCollectives[reviewLink.id] ?? null) : null}
+        inviteOnAccept={reviewLink ? (query.data?.inviteOnAccept?.[reviewLink.id] ?? null) : null}
+        onChangeLink={(linkId) => {
+          setReviewLink(null);
+          router.push(`/linked-venues/${linkId}` as Href);
+        }}
         onClose={() => setReviewLink(null)}
         // Already on Linked venues: closing the sheet shows the link to change.
         onOpenLinked={() => setReviewLink(null)}
@@ -566,6 +606,7 @@ export default function LinkedVenuesScreen() {
       {sendSheet}
       {getInviteSheet}
       {acceptInviteSheet}
+      {openInvitationSheet}
     </Screen>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * Copy and maths for the Reports "SMS segments this period" card, web parity with
+ * Copy and maths for the Reports "Texts used this period" card, web parity with
  * `src/app/dashboard/reports/SmsUsageBanner.tsx`.
  */
 import type { SmsUsageDisplay } from '@/lib/queries/useSmsUsage';
@@ -17,5 +17,5 @@ export function smsUsageOverageLine(
   if (usage.overage_count <= 0) return null;
   const amount = (usage.overage_amount_pence / 100).toFixed(2);
   const unit = usage.billable_unit_gbp.toFixed(2);
-  return `${usage.overage_count} SMS segments beyond your included allowance, about £${amount} at £${unit} each. Overage is metered against the current Stripe subscription period.`;
+  return `${usage.overage_count} texts beyond your included allowance, about £${amount} at £${unit} each. They are added to your bill for this period.`;
 }

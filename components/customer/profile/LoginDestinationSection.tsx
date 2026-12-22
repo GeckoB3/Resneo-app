@@ -67,18 +67,12 @@ export function LoginDestinationSection() {
       />
 
       {/*
-        Says what "Ask me" actually does HERE, because it is not what the word
-        promises and not quite what the website does with it.
-
-        The web renders a chooser page. This app has no chooser: it opens the
-        venue dashboard and offers a switcher, which is a real difference in
-        what happens to you. Leaving the option out would strand anybody who
-        picked it on the website with nothing selected; describing it honestly
-        costs one sentence.
+        Both the app (`choose-account`) and the website ask, once per sign-in. This used to say the
+        app opened the business side with a switcher, from before the app had that screen.
       */}
       <Text variant="caption" tone="muted" style={styles.gap}>
         {value === 'ask'
-          ? 'In the app, "Ask me" opens the business dashboard with a switcher to your bookings. The website asks you outright.'
+          ? 'We ask each time you sign in, in the app and on the website. You can still switch between the two at any time.'
           : 'You can still switch between the two at any time.'}
       </Text>
     </Card>

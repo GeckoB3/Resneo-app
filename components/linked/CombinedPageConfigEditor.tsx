@@ -395,7 +395,7 @@ export function CombinedPageConfigEditor({
       <SectionHeader title="Booking page address" />
       <Card style={styles.card}>
         <Text variant="caption" tone="muted">
-          Your combined page works like a single business: one services menu and one team across all
+          Your shared booking page works like a single business: one services menu and one team across all
           members. Choose where customers reach it.
         </Text>
         <RadioRow
@@ -426,7 +426,7 @@ export function CombinedPageConfigEditor({
               />
             ))}
             <Text variant="caption" color={colors.warning}>
-              That business’s own page will show the combined page. It can keep a separate page only
+              That business’s own page will show the shared booking page. It can keep a separate page only
               under a new address.
             </Text>
             {adoptedSlug ? (

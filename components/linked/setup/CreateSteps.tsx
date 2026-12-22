@@ -2,6 +2,7 @@ import { useCallback, useState, type Ref } from 'react';
 import { StyleSheet, View, type TextInput } from 'react-native';
 
 import { ChoiceRow } from '@/components/linked/setup/ChoiceRow';
+import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Text } from '@/components/ui/Text';
 import { getWebUrl } from '@/lib/env';
@@ -16,7 +17,7 @@ import { useTheme } from '@/theme/useTheme';
  * address, and what changes.
  */
 
-export type CollectiveAddressState = 'idle' | 'checking' | 'free' | 'taken' | 'format';
+export type CollectiveAddressState = 'idle' | 'checking' | 'free' | 'taken' | 'format' | 'failed';
 
 const slugify = (value: string) =>
   value
@@ -37,6 +38,8 @@ export function useCollectiveAddress(name: string, enabled = true) {
   const query = useSlugAvailable(enabled ? slug : '');
   const state: CollectiveAddressState = !slug
     ? 'idle'
+    : query.isError && !query.data && !query.isFetching
+      ? 'failed'
     : query.isFetching || !query.data
       ? 'checking'
       : query.data.available
@@ -54,7 +57,11 @@ export function useCollectiveAddress(name: string, enabled = true) {
     setTyped('');
   }, []);
 
-  return { slug, state, change, reset };
+  const refetch = query.refetch;
+  /** Ask again, after a check that did not get through. */
+  const recheck = useCallback(() => void refetch(), [refetch]);
+
+  return { slug, state, change, reset, recheck };
 }
 
 /** Why the name step cannot go on yet, or null when it can. */
@@ -70,6 +77,7 @@ export function CollectiveNameStep({
   slug,
   addressState,
   onChangeAddress,
+  onRecheckAddress,
   disabledReason,
   showWhat = false,
   autoFocus = false,
@@ -81,6 +89,8 @@ export function CollectiveNameStep({
   slug: string;
   addressState: CollectiveAddressState;
   onChangeAddress: (value: string) => void;
+  /** The check did not get through: ask again. */
+  onRecheckAddress: () => void;
   disabledReason: string | null;
   /** Create says what a collective is here; the wizard said it a step earlier. */
   showWhat?: boolean;
@@ -133,8 +143,11 @@ export function CollectiveNameStep({
                 : undefined
             : undefined
         }
-        error={addressState === 'taken' ? setupCopy('create.address.taken') : addressState === 'format' ? setupCopy('create.address.format') : undefined}
+        error={addressState === 'taken' ? setupCopy('create.address.taken') : addressState === 'format' ? setupCopy('create.address.format') : addressState === 'failed' ? setupCopy('together.start.addressFailed') : undefined}
       />
+      {addressState === 'failed' ? (
+        <Button label={setupCopy('businessInvite.list.retry')} variant="secondary" size="sm" style={styles.start} onPress={onRecheckAddress} />
+      ) : null}
       {slug ? (
         <Text variant="caption" tone="muted">
           {setupCopy('create.address.preview', { origin: getWebUrl(), slug })}
@@ -208,6 +221,7 @@ export function CollectiveChangesStep({
 }
 
 const styles = StyleSheet.create({
+  start: { alignSelf: 'flex-start' },
   section: {
     gap: spacing.sm,
   },

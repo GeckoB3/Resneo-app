@@ -6,6 +6,7 @@ import { GuestMessageComposerHint } from '@/components/messaging/GuestMessageCom
 import { BULK_SMS_CHANNEL_NOTE, BulkSmsConfirmView, BulkSmsTotalLine } from '@/components/messaging/BulkSmsCost';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { apiFetch } from '@/lib/api/client';
@@ -31,6 +32,15 @@ export function BulkBookingMessageSheet({ bookings, onClose }: { bookings: Booki
   const [confirming, setConfirming] = useState<BulkSmsQuoteFigures | 'unknown' | null>(null);
   const target = { booking_ids: bookings.map((b) => b.id) };
   const { quote, accessToken } = useBulkSmsQuote(target, message, channel);
+
+  const { sheetProps, requestClose } = useDiscardGuard({
+    dirty: message.trim() !== '',
+    onClose,
+    busy: sending,
+    title: 'Discard this message?',
+    message: 'It has not been sent.',
+    discardLabel: 'Discard message',
+  });
 
   async function send(sendChannel: GuestMessageChannel) {
     const text = message.trim();
@@ -79,7 +89,7 @@ export function BulkBookingMessageSheet({ bookings, onClose }: { bookings: Booki
   }
 
   return (
-    <Sheet visible={bookings.length > 0} onClose={onClose}>
+    <Sheet visible={bookings.length > 0} {...sheetProps}>
       {confirming ? (
         <BulkSmsConfirmView
           quote={confirming}
@@ -119,7 +129,7 @@ export function BulkBookingMessageSheet({ bookings, onClose }: { bookings: Booki
             disabled={!message.trim() || sending || checking}
             onPress={() => void handleSend()}
           />
-          <Button label="Cancel" variant="ghost" fullWidth onPress={onClose} />
+          <Button label="Cancel" variant="ghost" fullWidth onPress={requestClose} />
         </View>
       )}
     </Sheet>

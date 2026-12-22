@@ -52,6 +52,10 @@ export interface SetupStatus {
    * and clients book on the shared page, which the host designs (web 13 Dec 2026; older web omits it).
    */
   collective_page?: { name: string; host_name: string } | null;
+  /** Linked with another business, or in a collective. False offers the Work together row (CO-6). */
+  work_together?: boolean;
+  /** The checklist was finished or put away before the newer rows existed: they count as done. */
+  later_rows_settled?: boolean;
 }
 
 export function useSetupStatus(enabled = true) {

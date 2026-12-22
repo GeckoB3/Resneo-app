@@ -25,23 +25,13 @@ import {
   describeHoursPeriods,
   type AmendedHoursEntry,
 } from '@/lib/availability/calendar-amended-hours';
+import { leaveReasonLabel, reasonFromLeave } from '@/lib/calendar/leave-reasons';
 import { useAmendedHours } from '@/lib/queries/useCalendarAmendedHours';
 import { useTeamLeaveMonth } from '@/lib/queries/useTeamLeave';
 import { fonts, minTouchTarget, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
-import type { LeavePeriod, LeaveType } from '@/types/availability-manage';
+import type { LeavePeriod } from '@/types/availability-manage';
 import { CONFIRM_ARM_MS } from '@/lib/ui/confirm-arm';
-
-// ---- Leave type display (consistent annual/sick/other keying, web parity) ---
-const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
-  annual: 'Closed',
-  sick: 'Unavailable',
-  other: 'Other',
-};
-
-function normalizeLeaveType(t: string): LeaveType {
-  return t === 'annual' || t === 'sick' || t === 'other' ? t : 'other';
-}
 
 function isPartialDay(p: LeavePeriod): boolean {
   return Boolean(p.unavailable_start_time && p.unavailable_end_time);
@@ -75,7 +65,7 @@ function useMarkStyles(): Record<DayMark, MarkStyle> {
       surface: colors.warningSurface,
       ink: colors.warning,
       badge: 'Hrs',
-      legend: 'Amended hours',
+      legend: 'Different hours',
     },
   };
 }
@@ -235,6 +225,9 @@ export function TeamLeaveCalendar({
     return null;
   }
 
+  // No answer yet and no signal is not "none".
+  const amendedUnread = amendedQuery.isError || (!amendedQuery.data && amendedQuery.isPaused);
+
   // ---- Month grid cells ------------------------------------------------------
   const monthDate = parseISO(`${monthAnchor}T12:00:00.000Z`);
   const gridStart = startOfWeek(startOfMonth(monthDate), { weekStartsOn: 1 });
@@ -242,7 +235,7 @@ export function TeamLeaveCalendar({
 
   return (
     <Card>
-      <Text variant="label">Calendar closures and amended hours</Text>
+      <Text variant="label">Time off and different hours</Text>
       <View style={styles.viewToggle}>
         <Segmented
           options={[
@@ -283,13 +276,13 @@ export function TeamLeaveCalendar({
 
       {leaveQuery.isLoading ? (
         <LoadingState message="Loading calendar…" />
-      ) : leaveQuery.isError ? (
+      ) : leaveQuery.isError || (!leaveQuery.data && leaveQuery.isPaused) ? (
         <ErrorState
-          title="Could not load calendar unavailability"
+          title="Could not load time off"
           message={
             leaveQuery.error instanceof ApiError
               ? leaveQuery.error.message
-              : 'An error occurred loading closures for this month.'
+              : 'Check your connection and try again.'
           }
           onRetry={() => void leaveQuery.refetch()}
         />
@@ -325,7 +318,7 @@ export function TeamLeaveCalendar({
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected || isRange }}
                     accessibilityLabel={`${format(cell, 'd MMMM')}, ${awayCount} ${awayCount === 1 ? 'leave period' : 'leave periods'}${
-                      mark === 'hours' ? ', amended hours' : mark === 'off' ? ', closed' : mark === 'block' ? ', unavailable for part of the day' : ''
+                      mark === 'hours' ? ', different hours' : mark === 'off' ? ', off all day' : mark === 'block' ? ', unavailable for part of the day' : ''
                     }`}
                     style={({ pressed }) => [
                       styles.dayCell,
@@ -372,10 +365,10 @@ export function TeamLeaveCalendar({
             ))}
           </View>
 
-          {amendedQuery.isError ? (
+          {amendedUnread ? (
             <View style={styles.inlineError}>
               <Text variant="caption" tone="danger" style={styles.flex1}>
-                Could not load amended hours.
+                Could not load different hours.
               </Text>
               <Button
                 label="Retry"
@@ -391,7 +384,7 @@ export function TeamLeaveCalendar({
             <View style={[styles.rangeBar, { borderTopColor: colors.border }]}>
               <View style={styles.rangeActions}>
                 <Button
-                  label={`New entry · ${formatRangeLabel(rangeStart, rangeEnd)}`}
+                  label={`Add time off or different hours · ${formatRangeLabel(rangeStart, rangeEnd)}`}
                   size="sm"
                   style={styles.rangeAddBtn}
                   onPress={() => {
@@ -416,7 +409,7 @@ export function TeamLeaveCalendar({
               <Text variant="bodyMedium">{formatDayHeading(selectedDate)}</Text>
               {selectedDayPeriods.length === 0 && selectedDayAmended.length === 0 ? (
                 <Text variant="caption" tone="muted">
-                  No closures or amended hours on this day.
+                  {amendedUnread ? 'No time off on this day.' : 'No time off or different hours on this day.'}
                 </Text>
               ) : (
                 <>
@@ -438,7 +431,7 @@ export function TeamLeaveCalendar({
                         <View style={styles.periodTitleRow}>
                           <View style={[styles.typePill, { backgroundColor: marks.hours.surface }]}>
                             <Text variant="caption" color={marks.hours.ink}>
-                              Amended hours
+                              Different hours
                             </Text>
                           </View>
                           <Text variant="bodyMedium" numberOfLines={1} style={styles.periodName}>
@@ -465,21 +458,21 @@ export function TeamLeaveCalendar({
                 </>
               )}
             </View>
-          ) : periods.length === 0 && amended.length === 0 ? (
+          ) : amendedUnread ? null : periods.length === 0 && amended.length === 0 ? (
             <Text variant="caption" tone="muted" style={styles.noLeaveHint}>
               Nothing this month. Tap dates on the calendar to select a range, then set the
               details.
             </Text>
           ) : (
             <Text variant="caption" tone="muted" style={styles.noLeaveHint}>
-              Tap a day to see who is away, or tap dates to select a range for a new entry.
+              Tap a day to see who is away, or tap dates to select a range.
             </Text>
           )}
         </>
       ) : sortedPeriods.length === 0 ? (
         <EmptyState
-          title="No closures this month"
-          message="Closures overlapping this month will appear here."
+          title="No time off this month"
+          message="Time off in this month appears here."
         />
       ) : (
         <View style={styles.listWrap}>
@@ -503,7 +496,7 @@ export function TeamLeaveCalendar({
         style={styles.webNote}
         hitSlop={4}>
         <Text variant="caption" tone="muted">
-          Whole-business closures and amended opening hours for every booking type are in{' '}
+          Closures and special days for the whole business are in{' '}
           <Text variant="caption" color={colors.brand}>
             More, Business hours
           </Text>
@@ -529,7 +522,7 @@ function LeavePeriodRow({
   deleting: boolean;
 }) {
   const { colors } = useTheme();
-  const type = normalizeLeaveType(period.leave_type);
+  const { notes } = reasonFromLeave(period);
   const partial = isPartialDay(period);
   const mark = marks[partial ? 'block' : 'off'];
 
@@ -560,7 +553,7 @@ function LeavePeriodRow({
       <View style={styles.periodBody}>
         <View style={styles.periodTitleRow}>
           {/* All day / Part day is the fact the web leads with; the label the
-              team chose (Closed / Unavailable / Other) follows it. */}
+              team chose (Holiday, Sick, Training, Other) follows it. */}
           <View style={[styles.typePill, { backgroundColor: mark.surface }]}>
             <Text variant="caption" color={mark.ink}>
               {mark.legend}
@@ -576,8 +569,8 @@ function LeavePeriodRow({
           {partial
             ? ` · ${period.unavailable_start_time?.slice(0, 5)}–${period.unavailable_end_time?.slice(0, 5)} each day`
             : ''}
-          {` · ${LEAVE_TYPE_LABELS[type]}`}
-          {period.notes ? ` · ${period.notes}` : ''}
+          {` · ${leaveReasonLabel(period)}`}
+          {notes ? ` · ${notes}` : ''}
         </Text>
       </View>
       <View style={styles.periodActions}>

@@ -5,7 +5,7 @@
  * which keeps the state, the save and the lookups and hands them in; the one-line summaries of the
  * collapsed sections and the percentage fee's example, read only here, moved with it.
  */
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react';
+import { useState, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import type { AddonGroupEditorTarget } from '@/components/manage/AddonGroupEditorSheet';
@@ -18,6 +18,7 @@ import { BillingLockSaveNote } from '@/components/billing/BillingLockNotice';
 import { ComplianceRequirementsEditor } from '@/components/compliance/ComplianceRequirementsEditor';
 import { ChoiceRow } from '@/components/linked/setup/ChoiceRow';
 import { CalendarValuesStep } from '@/components/services/collective/CalendarValuesStep';
+import { MemberAddServiceBox, type MemberAskHost } from '@/components/services/collective/MemberAskHost';
 import { CollectiveCalendarsSection } from '@/components/services/collective/CollectiveCalendarsSection';
 import { ServiceBookingRulesSection } from '@/components/services/manage/ServiceBookingRulesSection';
 import { ServicePaymentSection } from '@/components/services/manage/ServicePaymentSection';
@@ -28,6 +29,7 @@ import { ServiceLocationSection } from '@/components/services/ServiceLocationSec
 import { ServiceRemovalBookingsPanel } from '@/components/services/ServiceRemovalBookingsPanel';
 import { Button } from '@/components/ui/Button';
 import { CollapsibleCard } from '@/components/ui/CollapsibleCard';
+import { useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
@@ -55,7 +57,11 @@ import {
   type CalendarValuesMode,
   type CalendarValuesTarget,
 } from '@/lib/services/calendar-values';
-import type { CollectiveCalendarRef, CollectiveCalendarsDiff } from '@/lib/services/collective-calendars';
+import {
+  isCalendarsDiffEmpty,
+  type CollectiveCalendarRef,
+  type CollectiveCalendarsDiff,
+} from '@/lib/services/collective-calendars';
 import type { venueCollectiveOf } from '@/lib/services/collective-service';
 import type { ServiceFormState } from '@/lib/services/service-form';
 import {
@@ -81,7 +87,7 @@ import type {
 
 export interface ServiceEditSheetProps {
   /** The form's values and setters. */
-  form: ServiceFormState;
+  form: ServiceFormState & { isChanged: boolean };
   /** The duration box: re-fits the processing periods to a new length. */
   handleDurationChange: (text: string) => void;
   sheetOpen: boolean;
@@ -124,6 +130,8 @@ export interface ServiceEditSheetProps {
   // The collective page.
   serviceCollective: ReturnType<typeof venueCollectiveOf>;
   memberVenueWords: string;
+  /** A member adding a service: when clients can book it, and asking the host now; null otherwise. */
+  memberAsk: MemberAskHost | null;
   canAddToPage: boolean;
   addingToPage: boolean;
   addToPage: boolean;
@@ -200,6 +208,7 @@ export function ServiceEditSheet({
   setFlagClearAsk,
   serviceCollective,
   memberVenueWords,
+  memberAsk,
   canAddToPage,
   addingToPage,
   addToPage,
@@ -236,6 +245,23 @@ export function ServiceEditSheet({
   holdFeeIsPercent,
 }: ServiceEditSheetProps) {
   const { colors } = useTheme();
+  const [valuesTyped, setValuesTyped] = useState(false);
+  // The form is long and is filled in between clients: every way out asks before losing it (AS-3).
+  const guard = useDiscardGuard({
+    dirty:
+      form.isChanged ||
+      valuesTyped ||
+      !isCalendarsDiffEmpty(collectiveCalendarsDiff) ||
+      (addingToPage && newPageCalendars.length > 0) ||
+      (editingPageMaster && memberValuesAllowed !== (editingCollectiveBlock?.member_values_locked !== true)),
+    onClose: closeSheet,
+    busy: saving,
+    title: editTarget ? 'Discard your changes?' : 'Discard this service?',
+    message: editTarget
+      ? "You have changed this service and the changes aren't saved."
+      : "This service isn't saved yet, so everything you have entered will be lost.",
+    discardLabel: editTarget ? undefined : 'Discard service',
+  });
   const {
     name,
     setName,
@@ -366,7 +392,7 @@ export function ServiceEditSheet({
 
 
   return (
-    <Sheet visible={sheetOpen} onClose={closeSheet} maxHeight="92%" fill>
+    <Sheet visible={sheetOpen} {...guard.sheetProps} maxHeight="92%" fill>
       {/* The bookings-left-behind question is a STEP of this sheet, never a
           second Sheet over it ([[ios-no-stacked-modals]]). The form's state is
           untouched behind it, so Cancel returns to the edit as it stood. */}
@@ -400,6 +426,7 @@ export function ServiceEditSheet({
           hasOptions={(editingService.variants ?? []).some((v) => (v as { is_active?: boolean }).is_active !== false)}
           onSaved={handleValuesSaved}
           onBack={() => setValuesStep(null)}
+          onTyped={setValuesTyped}
         />
       ) : null}
       {/* Switching off a page service asks first, as a step of this sheet too (CQ-13). */}
@@ -492,6 +519,7 @@ export function ServiceEditSheet({
               onPress={() => setAddToPage((on) => !on)}
             />
           ) : null}
+          {memberAsk ? <MemberAddServiceBox member={memberAsk} disabled={saving} /> : null}
           <Input label="Name" value={name} onChangeText={setName} maxLength={200} />
           <Input
             label="Description (optional)"
@@ -610,7 +638,7 @@ export function ServiceEditSheet({
                   groups={followOnGroupsQuery.data?.groups ?? null}
                   services={followOnServices}
                   isLoading={followOnGroupsQuery.isLoading}
-                  error={followOnGroupsQuery.isError ? 'Failed to load follow-on groups' : null}
+                  error={followOnGroupsQuery.isError ? 'We could not load follow-on services. Check your connection, then close this and open it again.' : null}
                   onCreateGroup={() => {
                     setFollowOnEditorContext('form');
                     setFollowOnEditorTarget({
@@ -1009,7 +1037,7 @@ export function ServiceEditSheet({
 
         <BillingLockSaveNote />
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={closeSheet} />
+          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={guard.requestClose} />
           <Button
             label={editTarget ? 'Save changes' : 'Create service'}
             style={styles.flex1}

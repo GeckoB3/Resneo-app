@@ -96,7 +96,7 @@ describe('FollowOnGroupEditorSheet', () => {
     });
     expect(
       within(triggers).getByText(
-        "Services offered above cannot be picked here. Nor can services on your collective page: they ask the host's questions only.",
+        "Services offered above cannot be picked here. Nor can services on your shared booking page: they ask the host's questions only.",
       ),
     ).toBeTruthy();
   });

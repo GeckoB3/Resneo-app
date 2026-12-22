@@ -14,6 +14,8 @@ function input(status: BookingStatus, overrides: Partial<NextActionInput> = {}):
     posCheckout: false,
     canTakePayment: false,
     moneyOwed: false,
+    day: 'today',
+    moveKind: 'reschedule',
     ...overrides,
   };
 }
@@ -22,6 +24,22 @@ describe('resolveNextAction (DD-16)', () => {
   it('offers Arrived first on a booked or confirmed visit', () => {
     expect(resolveNextAction(input('Booked'))).toEqual({ kind: 'arrived', label: 'Arrived' });
     expect(resolveNextAction(input('Confirmed'))).toEqual({ kind: 'arrived', label: 'Arrived' });
+  });
+
+  it('offers Reschedule before the day, never Arrived or Start (AD-9, VI-2)', () => {
+    for (const status of ['Booked', 'Confirmed'] as const) {
+      for (const arrived of [false, true]) {
+        expect(resolveNextAction(input(status, { day: 'before', arrived }))).toEqual({ kind: 'reschedule', label: 'Reschedule' });
+      }
+    }
+    // A class goes to another session; an event is not moved at all.
+    expect(resolveNextAction(input('Booked', { day: 'before', moveKind: 'class' }))).toMatchObject({ kind: 'reschedule', label: 'Move' });
+    expect(resolveNextAction(input('Booked', { day: 'before', moveKind: null }))).toBeNull();
+    expect(resolveNextAction(input('Booked', { day: 'before', canChange: false }))).toBeNull();
+  });
+
+  it('keeps Start for a visit nobody marked on the day, so it can still be completed', () => {
+    expect(resolveNextAction(input('Booked', { day: 'after', arrivedOffered: false }))).toMatchObject({ target: 'Seated' });
   });
 
   it('offers Start once the client has arrived', () => {

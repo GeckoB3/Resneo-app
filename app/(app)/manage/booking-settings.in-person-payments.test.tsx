@@ -15,9 +15,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockPush }),
 }));
 jest.mock('react-native-safe-area-context', () => {
   const React = require('react');
@@ -57,6 +58,9 @@ jest.mock('@/components/bookings/ReaderSettingsSheet', () => ({
 
 let mockEnabled = false;
 let mockStripeAccount: string | null = 'acct_123';
+let mockCardBlock: string | null = null;
+let mockStripe: Record<string, unknown> | null = null;
+jest.mock('@/lib/queries/useBillingStatus', () => ({ useStripeConnect: () => ({ data: mockStripe }) }));
 let mockTier = 'appointments';
 let mockPosOn = false;
 jest.mock('@/providers/VenueProvider', () => ({
@@ -72,6 +76,7 @@ jest.mock('@/providers/VenueProvider', () => ({
       feature_flags: { resolved: mockPosOn ? { pos_enabled: true } : {}, raw: {} },
       in_person_payments_enabled: mockEnabled,
       stripe_connected_account_id: mockStripeAccount,
+      card_present_block: mockCardBlock,
     },
     isLoading: false,
     refetch: jest.fn(),
@@ -99,6 +104,8 @@ const PHONES =
 beforeEach(() => {
   mockEnabled = false;
   mockStripeAccount = 'acct_123';
+  mockCardBlock = null;
+  mockStripe = null;
   mockTier = 'appointments';
   mockPosOn = false;
   mockTapToPayApplies = false;
@@ -174,7 +181,7 @@ describe('Booking settings: Payments at your business', () => {
     await render(<BookingSettingsScreen />);
     expect(
       screen.getByText(
-        "Connect Stripe first, in More, then Plan & payments. Card payments go into your own Stripe account, so cards can't be taken until that is set up. Recording cash or other payments doesn't need Stripe.",
+        "Connect Stripe first, in More, then Getting paid by clients. Card payments go into your own Stripe account, so cards can't be taken until that is set up. Recording cash or other payments doesn't need Stripe.",
       ),
     ).toBeTruthy();
   });
@@ -183,6 +190,37 @@ describe('Booking settings: Payments at your business', () => {
     mockEnabled = true;
     await render(<BookingSettingsScreen />);
     expect(screen.queryByText(/Connect Stripe first/)).toBeNull();
+  });
+
+  describe('when Stripe set-up was started and not finished (UX audit MO-6)', () => {
+    beforeEach(() => {
+      mockEnabled = true;
+      mockCardBlock = 'stripe_not_ready';
+    });
+
+    it('says so, with a way to finish', async () => {
+      await render(<BookingSettingsScreen />);
+      expect(
+        screen.getByText("Stripe needs a few more details before you can take cards. Recording cash or other payments doesn't need Stripe."),
+      ).toBeTruthy();
+      await act(async () => {
+        fireEvent.press(screen.getByText('Finish Stripe set-up'));
+      });
+      expect(mockPush).toHaveBeenCalledWith('/manage/payments');
+    });
+
+    it('asks for nothing while Stripe is only checking', async () => {
+      mockStripe = { charges_enabled: false, details_submitted: true, state: 'checking' };
+      await render(<BookingSettingsScreen />);
+      expect(screen.getByText('Stripe is checking your details')).toBeTruthy();
+      expect(screen.queryByText('Finish Stripe set-up')).toBeNull();
+    });
+
+    it('goes away once Stripe says cards work', async () => {
+      mockStripe = { charges_enabled: true, details_submitted: true, state: 'ready' };
+      await render(<BookingSettingsScreen />);
+      expect(screen.queryByText(/Stripe needs a few more details/)).toBeNull();
+    });
   });
 
   it('reassures that collecting is never compulsory, on or off, while Checkout is off', async () => {

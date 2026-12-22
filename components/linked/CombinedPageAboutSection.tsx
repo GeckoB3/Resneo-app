@@ -57,9 +57,9 @@ export function CombinedPageAboutSection({ collective }: { collective: Collectiv
   return (
     <View style={styles.root}>
       <Card style={styles.card}>
-        <Text variant="label">What the combined page shows</Text>
+        <Text variant="label">What the shared booking page shows</Text>
         <Text variant="bodySmall" tone="secondary">
-          {`What the combined page shows in its header and About tab. These are ${host}’s details: the combined page has none of its own.`}
+          {`What the page shows in its header and About tab. These are ${host}’s details: the shared booking page has none of its own.`}
         </Text>
         {row('Phone', contact?.phone ?? null, contact?.phone ? () => contactLinks.call(contact.phone) : undefined)}
         {row('Website', website, websiteHref ? () => void Linking.openURL(websiteHref) : undefined)}
@@ -77,7 +77,7 @@ export function CombinedPageAboutSection({ collective }: { collective: Collectiv
           )}
         </View>
         <Text variant="bodySmall" tone="secondary">
-          {`${host} sets the phone, website and address under Settings, Business profile, and the opening hours under Settings, Business hours. There is no separate copy for the combined page, so a change there shows on the page straight away.${collective.isHost ? '' : ` To change them, ask ${host}.`}`}
+          {`${host} sets the phone, website and address under Settings, Business profile, and the opening hours under Settings, Business hours. There is no separate copy for the shared booking page, so a change there shows on the page straight away.${collective.isHost ? '' : ` To change them, ask ${host}.`}`}
         </Text>
         {collective.isHost ? (
           <View style={styles.actions}>
@@ -100,10 +100,10 @@ export function CombinedPageAboutSection({ collective }: { collective: Collectiv
       <Card style={styles.card}>
         <Text variant="label">Hours shown are information only</Text>
         <Text variant="bodySmall" tone="secondary">
-          The opening hours on the combined page are information for customers. They do not decide
-          availability. Each linked account sets its own business hours, closures and calendar
-          hours for its own people, and the combined page offers a time on a calendar only when
-          that calendar’s own account says it is free. So a calendar at another business can be open
+          The opening hours on the shared booking page are information for customers. They do not decide
+          availability. Each business sets its own business hours, closures and calendar hours for
+          its own people, and the page offers a time on a calendar only when that calendar’s own
+          business says it is free. So a calendar at another business can be open
           outside the hours shown here, or closed inside them.
         </Text>
         <Text variant="bodySmall" tone="secondary">

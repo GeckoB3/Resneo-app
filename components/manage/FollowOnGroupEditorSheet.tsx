@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { FollowOnOrderList, FollowOnServicePicker } from '@/components/manage/FollowOnServicePicker';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -185,9 +186,15 @@ export function FollowOnGroupEditorSheet({
 
   const saving = createMutation.isPending || updateMutation.isPending;
   const seeded = target && seededKey === targetKey;
+  const changed = useChangedSinceOpen(seededKey, JSON.stringify(value));
+  const { sheetProps, requestClose } = useDiscardGuard({
+    dirty: changed,
+    onClose,
+    busy: saving || deleteMutation.isPending,
+  });
 
   return (
-    <Sheet visible={!!target} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={!!target} {...sheetProps} maxHeight="92%" fill>
       {seeded ? (
         <View style={styles.body}>
           <View style={styles.header}>
@@ -267,7 +274,7 @@ export function FollowOnGroupEditorSheet({
               help="When a client picks one of these, they are asked the question."
               foot={
                 pageSet.size > 0
-                  ? "Services offered above cannot be picked here. Nor can services on your collective page: they ask the host's questions only."
+                  ? "Services offered above cannot be picked here. Nor can services on your shared booking page: they ask the host's questions only."
                   : 'Services offered above cannot be picked here.'
               }
               services={services}
@@ -353,7 +360,7 @@ export function FollowOnGroupEditorSheet({
           ) : null}
 
           <View style={styles.actions}>
-            <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} disabled={saving} />
+            <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={requestClose} disabled={saving} />
             <Button
               label={target.mode === 'create' ? 'Create group' : 'Save changes'}
               style={styles.flex1}

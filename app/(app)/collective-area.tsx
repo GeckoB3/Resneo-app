@@ -22,7 +22,9 @@
  *   view=venues        open the host's Services tab on every venue's services
  *   venue=<id>         on that venue
  *   filter=suggested   on the suggestions waiting
- *   tab=venues         open the host's Venues tab (Manage combined page's pointer, CQ-10.4)
+ *   tab=venues         open the host's Venues tab (CQ-10.4)
+ *   tab=page           open Booking page: the shared booking page's look, names, address, website
+ *                      code and QR code, for host and member (UX audit CO-15)
  *   tab=clients        open Clients: shared client lists (web 2026-11-15, the bell's link)
  *   tab=clients&offer=1  the host's Set it up: Clients with the one-step offer open (web
  *                      discoverability plan §2.2)
@@ -41,7 +43,8 @@
  */
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   HostingRequestBanner,
@@ -53,7 +56,9 @@ import {
   VenueHealthCards,
 } from '@/components/collective-area/AreaPieces';
 import { HistoryPanel, VenuesPanel, type VenueRow } from '@/components/collective-area/AreaTabs';
+import { BookingPagePanel } from '@/components/collective-area/BookingPagePanel';
 import { ClientsPanel } from '@/components/collective-area/ClientsPanel';
+import { FinishSetupCard } from '@/components/collective-area/FinishSetupCard';
 import { LinkTodosCard } from '@/components/collective-area/LinkTodosCard';
 import { ListingsPanel } from '@/components/collective-area/ListingsPanel';
 import { SectionPicker } from '@/components/collective-area/SectionPicker';
@@ -67,7 +72,6 @@ import {
   VenueServicesList,
 } from '@/components/collective-area/VenueServicesPanel';
 import { AdoptionRequestsCard } from '@/components/linked/setup/AdoptionSheets';
-import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Screen } from '@/components/ui/Screen';
@@ -103,7 +107,7 @@ import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { CollectiveView } from '@/types/collectives';
 
-type AreaTab = 'services' | 'listings' | 'venues' | 'clients' | 'history' | 'settings';
+type AreaTab = 'services' | 'page' | 'listings' | 'venues' | 'clients' | 'history' | 'settings';
 /** The host's two views of its services: what is on the page, and every venue's own (2026-10-27). */
 type ServicesView = 'page' | 'venues';
 
@@ -222,6 +226,7 @@ function AreaBody({
   const router = useRouter();
   const toast = useToast();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { venue } = useVenueContext();
   const params = useLocalSearchParams<{
     view?: string;
@@ -238,6 +243,8 @@ function AreaBody({
       ? 'clients'
       : oneParam(params.tab) === 'settings'
         ? 'settings'
+        : oneParam(params.tab) === 'page'
+        ? 'page'
         : collective.isHost &&
           (oneParam(params.tab) === 'venues' || (collective.noServices && (collective.activeMemberCount ?? 0) < 2))
         ? 'venues'
@@ -376,7 +383,9 @@ function AreaBody({
 
   const tabs: { value: AreaTab; label: string }[] = [
     { value: 'services', label: areaCopy('ov.tab.overview') },
-    // Classes, events and resources listed on the combined page (web 2026-09-21, plan §4.3).
+    // Everything about the page itself: no longer a button out to another screen (CO-15).
+    { value: 'page', label: areaCopy('page.tab') },
+    // Classes, events and resources listed on the shared booking page (web 2026-09-21, plan §4.3).
     // 'Classes, events & resources' on the web; shorter so the tab stays readable on a phone.
     { value: 'listings', label: 'Classes & more' },
     ...(collective.isHost ? [{ value: 'venues' as const, label: areaCopy('ov.tab.venues') }] : []),
@@ -389,241 +398,252 @@ function AreaBody({
   const pendingHost = entry?.pendingHost ?? null;
   const showVenueServices = collective.isHost && servicesView === 'venues' && !panel.unsupported;
 
+  // The actions for what is ticked on the Services section, under the scroll.
+  const bar =
+    tab !== 'services' ? null : collective.isHost ? (
+      showVenueServices ? (
+        <VenueServicesBar panel={panel} />
+      ) : (
+        <ServicesGridBar grid={grid} />
+      )
+    ) : ownCalendars.data ? (
+      <ServicesGridBar grid={grid} />
+    ) : null;
+
   return (
-    <Screen scroll={false} padded={false}>
+    <Screen
+      scroll
+      // Booking page has fields to type in, which the keyboard must not cover.
+      keyboardAvoiding
+      padded={false}
+      bottomInset={bar === null}
+      contentContainerStyle={styles.content}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />}
+      footer={bar ? <View style={{ paddingBottom: insets.bottom }}>{bar}</View> : null}
+    >
       {header}
-      <View style={styles.flex1}>
-        <ScrollView
-          style={styles.flex1}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.brand} />}
-        >
-          <View style={styles.intro}>
-            <Text variant="heading">{collective.name}</Text>
-            <Text variant="bodySmall" tone="secondary">
-              {areaCopy('ov.subtitle')}
-            </Text>
-            {/* The combined page's look, address, embed code and QR code live on the Booking
-                page screen, which opens on the combined page while the collective is live
-                (web 4a05756e). */}
-            <Button
-              label={areaCopy('ov.bookingPageSettings')}
-              variant="secondary"
-              size="sm"
-              style={styles.bookingPageLink}
-              onPress={() => router.push('/manage/booking-page' as Href)}
-            />
-          </View>
-
-          {pendingHost && entry && pendingHost.venueId === entry.myVenueId && !pendingHost.transferAt ? (
-            <HostingRequestBanner
-              collectiveId={collective.id}
-              collectiveName={collective.name}
-              hostName={collective.hostVenueName}
-            />
-          ) : null}
-          {entry?.pausedAt ? (
-            <PausedHostingBanner
-              collectiveId={collective.id}
-              collectiveName={collective.name}
-              formerHostName={collective.hostVenueName}
-            />
-          ) : null}
-          {/* A paused page has its own banner; otherwise say whose calendars a lapsed plan took off it. */}
-          {entry && !entry.pausedAt ? (
-            <LapsedVenuesNotice collectiveName={collective.name} myVenueId={entry.myVenueId} members={entry.members} />
-          ) : null}
-          {/* Two businesses here share a name: ask for names staff will recognise (web 2026-11-05). */}
-          {entry ? (
-            <CollectiveNameNotice
-              collectiveId={collective.id}
-              collectiveName={collective.name}
-              isHost={collective.isHost}
-              myVenueId={entry.myVenueId}
-              members={entry.members}
-              onOpenVenues={() => {
-                setHistoryVenueId(null);
-                setTab('venues');
-              }}
-            />
-          ) : null}
-          {/* The host asked whether to use this venue's same-named service (web plan L13). */}
-          {!collective.isHost ? <AdoptionRequestsCard collectiveId={collective.id} /> : null}
-          {/* A venue invited to the collective held up by a link this one set to less than full
-              access (web CollectiveLinkTodos, 2026-10-28). Nothing shows otherwise. */}
-          <LinkTodosCard clientSharing={sharingTodos} />
-
-          <SectionPicker<AreaTab>
-            options={tabs}
-            value={tab}
-            onChange={(next) => {
-              if (next !== 'history') setHistoryVenueId(null);
-              setTab(next);
-            }}
-          />
-
-          {tab === 'services' ? (
-            <>
-              <VenueHealthCards
-                groups={groups}
-                onRetry={onRetry}
-                retryingVenueId={retry.isPending ? (retry.variables ?? null) : null}
-                canRetry={collective.isHost}
-                // Members whose plan has lapsed: their cards say their calendars are hidden, as the notice does.
-                lapsedVenueIds={
-                  new Set((entry?.members ?? []).filter((m) => m.status === 'active' && m.lapsed).map((m) => m.venueId))
-                }
-                myVenueId={entry?.myVenueId ?? null}
-              />
-              {/* What needs you opens what it is about on the page's grid, never behind Every venue's
-                  services, and a venue's row goes straight to its calendars (CQ-10.7). */}
-              <TodoStrip
-                todos={todos}
-                onRetry={onRetry}
-                onOpenService={(id) => {
-                  // A member's grid is its only view; the host's may be showing every venue's services.
-                  if (collective.isHost) setServicesView('page');
-                  grid.setOpenServiceId(id);
-                }}
-                onOpenVenue={(id) => {
-                  setServicesView('page');
-                  grid.focusVenue(id);
-                }}
-                onSwitchOn={collective.isHost ? (id) => void grid.switchOn(id) : undefined}
-              />
-              {collective.isHost && panel.supported ? (
-                <SuggestionsReviewCard
-                  collectiveId={collective.id}
-                  collectiveName={collective.name}
-                  currencySymbol={currencySymbol}
-                  onReview={() => {
-                    panel.reviewSuggestions();
-                    setServicesView('venues');
-                  }}
-                />
-              ) : null}
-              {/* Hidden only once the server is known not to have every venue's services. */}
-              {collective.isHost && !panel.unsupported ? (
-                <Segmented<ServicesView>
-                  options={[
-                    { value: 'page', label: areaCopy('vs.view.page') },
-                    { value: 'venues', label: areaCopy('vs.view.venues') },
-                  ]}
-                  value={servicesView}
-                  onChange={setServicesView}
-                />
-              ) : null}
-              {!collective.isHost ? (
-                <>
-                  <MemberSuggestPanel
-                    collectiveId={collective.id}
-                    collectiveName={collective.name}
-                    hostName={collective.hostVenueName}
-                    currencySymbol={currencySymbol}
-                  />
-                  {/* One section: the host's grid, with this venue's own calendars (web 2026-11-05). */}
-                  <View style={styles.memberGrid}>
-                    <Text variant="label">
-                      {areaCopy('svc.member.section.fromHostTitle', {
-                        host: collective.hostVenueName,
-                        collective: collective.name,
-                      })}{' '}
-                      <Text variant="bodySmall" tone="muted">{`(${gridServices.length})`}</Text>
-                    </Text>
-                    <Text variant="caption" tone="secondary">
-                      {areaCopy('svc.member.chooseHere')}
-                    </Text>
-                    {ownCalendars.isError ? (
-                      <Text variant="bodySmall" tone="danger">
-                        Could not load your calendars. Pull down to try again.
-                      </Text>
-                    ) : ownCalendars.data ? (
-                      <ServicesGridList grid={grid} currencySymbol={currencySymbol} />
-                    ) : (
-                      <Text variant="bodySmall" tone="muted">
-                        Loading your calendars…
-                      </Text>
-                    )}
-                  </View>
-                  <LeaveCollectiveCard
-                    collectiveId={collective.id}
-                    collectiveName={collective.name}
-                    hostName={collective.hostVenueName}
-                    // The sheet says "You left {collective}."; Venue collectives shows the review.
-                    onLeft={() => router.replace('/collectives' as Href)}
-                  />
-                </>
-              ) : showVenueServices ? (
-                <VenueServicesList panel={panel} currencySymbol={currencySymbol} />
-              ) : (
-                <ServicesGridList grid={grid} currencySymbol={currencySymbol} />
-              )}
-            </>
-          ) : null}
-
-          {tab === 'venues' && collective.isHost ? (
-            <VenuesPanel
-              collectiveId={collective.id}
-              collectiveName={collective.name}
-              venues={venueRows}
-              groups={groups}
-              serviceModel={entry?.serviceModel}
-              pendingHost={pendingHost}
-              onShowHistory={(venueId) => {
-                setHistoryVenueId(venueId);
-                setTab('history');
-              }}
-              onEnded={() => router.replace('/collectives' as Href)}
-            />
-          ) : null}
-
-          {tab === 'clients' ? (
-            <ClientsPanel
-              collectiveId={collective.id}
-              isHost={collective.isHost}
-              openBringTogether={openBringTogether}
-              onBringTogetherOpened={clearBringTogether}
-              openOffer={openOffer}
-              onOfferOpened={clearOffer}
-            />
-          ) : null}
-
-          {tab === 'listings' ? (
-            <ListingsPanel collectiveId={collective.id} collectiveName={collective.name} />
-          ) : null}
-
-          {tab === 'settings' ? (
-            <SettingsPanel
-              collectiveId={collective.id}
-              onOpenClients={() => {
-                setHistoryVenueId(null);
-                setTab('clients');
-              }}
-            />
-          ) : null}
-
-          {tab === 'history' ? (
-            <HistoryPanel
-              key={historyVenueId ?? 'all'}
-              collectiveId={collective.id}
-              collectiveName={collective.name}
-              venues={collective.isHost ? venueRows.map((v) => ({ venue_id: v.venue_id, venue_name: v.venue_name })) : []}
-              initialVenueId={historyVenueId}
-            />
-          ) : null}
-        </ScrollView>
-        {tab === 'services' && collective.isHost ? (
-          showVenueServices ? <VenueServicesBar panel={panel} /> : <ServicesGridBar grid={grid} />
-        ) : null}
-        {tab === 'services' && !collective.isHost && ownCalendars.data ? <ServicesGridBar grid={grid} /> : null}
+      <View style={styles.intro}>
+        <Text variant="heading">{collective.name}</Text>
+        <Text variant="bodySmall" tone="secondary">
+          {areaCopy('ov.subtitle')}
+        </Text>
       </View>
+
+      {pendingHost && entry && pendingHost.venueId === entry.myVenueId && !pendingHost.transferAt ? (
+        <HostingRequestBanner
+          collectiveId={collective.id}
+          collectiveName={collective.name}
+          hostName={collective.hostVenueName}
+        />
+      ) : null}
+      {entry?.pausedAt ? (
+        <PausedHostingBanner
+          collectiveId={collective.id}
+          collectiveName={collective.name}
+          formerHostName={collective.hostVenueName}
+        />
+      ) : null}
+      {/* A paused page has its own banner; otherwise say whose calendars a lapsed plan took off it. */}
+      {entry && !entry.pausedAt ? (
+        <LapsedVenuesNotice collectiveName={collective.name} myVenueId={entry.myVenueId} members={entry.members} />
+      ) : null}
+      {/* Two businesses here share a name: ask for names staff will recognise (web 2026-11-05). */}
+      {entry ? (
+        <CollectiveNameNotice
+          collectiveId={collective.id}
+          collectiveName={collective.name}
+          isHost={collective.isHost}
+          myVenueId={entry.myVenueId}
+          members={entry.members}
+          onOpenVenues={() => {
+            setHistoryVenueId(null);
+            setTab('venues');
+          }}
+        />
+      ) : null}
+      {/* The host asked whether to use this venue's same-named service (web plan L13). */}
+      {!collective.isHost ? <AdoptionRequestsCard collectiveId={collective.id} /> : null}
+      {/* A venue invited to the collective held up by a link this one set to less than full
+          access (web CollectiveLinkTodos, 2026-10-28). Nothing shows otherwise. */}
+      <LinkTodosCard clientSharing={sharingTodos} />
+      {collective.isHost ? (
+        <FinishSetupCard collectiveId={collective.id} venueName={collective.hostVenueName} onChanged={onRefresh} />
+      ) : null}
+
+      <SectionPicker<AreaTab>
+        options={tabs}
+        value={tab}
+        onChange={(next) => {
+          if (next !== 'history') setHistoryVenueId(null);
+          setTab(next);
+        }}
+      />
+
+      {tab === 'services' ? (
+        <>
+          <VenueHealthCards
+            groups={groups}
+            onRetry={onRetry}
+            retryingVenueId={retry.isPending ? (retry.variables ?? null) : null}
+            canRetry={collective.isHost}
+            // Members whose plan has lapsed: their cards say their calendars are hidden, as the notice does.
+            lapsedVenueIds={
+              new Set((entry?.members ?? []).filter((m) => m.status === 'active' && m.lapsed).map((m) => m.venueId))
+            }
+            myVenueId={entry?.myVenueId ?? null}
+          />
+          {/* What needs you opens what it is about on the page's grid, never behind Every venue's
+              services, and a venue's row goes straight to its calendars (CQ-10.7). */}
+          <TodoStrip
+            todos={todos}
+            onRetry={onRetry}
+            onOpenService={(id) => {
+              // A member's grid is its only view; the host's may be showing every venue's services.
+              if (collective.isHost) setServicesView('page');
+              grid.setOpenServiceId(id);
+            }}
+            onOpenVenue={(id) => {
+              setServicesView('page');
+              grid.focusVenue(id);
+            }}
+            onSwitchOn={collective.isHost ? (id) => void grid.switchOn(id) : undefined}
+          />
+          {collective.isHost && panel.supported ? (
+            <SuggestionsReviewCard
+              collectiveId={collective.id}
+              collectiveName={collective.name}
+              currencySymbol={currencySymbol}
+              onReview={() => {
+                panel.reviewSuggestions();
+                setServicesView('venues');
+              }}
+            />
+          ) : null}
+          {/* Hidden only once the server is known not to have every venue's services. */}
+          {collective.isHost && !panel.unsupported ? (
+            <Segmented<ServicesView>
+              options={[
+                { value: 'page', label: areaCopy('vs.view.page') },
+                { value: 'venues', label: areaCopy('vs.view.venues') },
+              ]}
+              value={servicesView}
+              onChange={setServicesView}
+            />
+          ) : null}
+          {!collective.isHost ? (
+            <>
+              <MemberSuggestPanel
+                collectiveId={collective.id}
+                collectiveName={collective.name}
+                hostName={collective.hostVenueName}
+                currencySymbol={currencySymbol}
+              />
+              {/* One section: the host's grid, with this venue's own calendars (web 2026-11-05). */}
+              <View style={styles.memberGrid}>
+                <Text variant="label">
+                  {areaCopy('svc.member.section.fromHostTitle', {
+                    host: collective.hostVenueName,
+                    collective: collective.name,
+                  })}{' '}
+                  <Text variant="bodySmall" tone="muted">{`(${gridServices.length})`}</Text>
+                </Text>
+                <Text variant="caption" tone="secondary">
+                  {areaCopy('svc.member.chooseHere')}
+                </Text>
+                {ownCalendars.isError ? (
+                  <Text variant="bodySmall" tone="danger">
+                    Could not load your calendars. Pull down to try again.
+                  </Text>
+                ) : ownCalendars.data ? (
+                  <ServicesGridList grid={grid} currencySymbol={currencySymbol} />
+                ) : (
+                  <Text variant="bodySmall" tone="muted">
+                    Loading your calendars…
+                  </Text>
+                )}
+              </View>
+              <LeaveCollectiveCard
+                collectiveId={collective.id}
+                collectiveName={collective.name}
+                hostName={collective.hostVenueName}
+                // The sheet says "You left {collective}."; Venue collectives shows the review.
+                onLeft={() => router.replace('/collectives' as Href)}
+              />
+            </>
+          ) : showVenueServices ? (
+            <VenueServicesList panel={panel} currencySymbol={currencySymbol} />
+          ) : (
+            <ServicesGridList grid={grid} currencySymbol={currencySymbol} />
+          )}
+        </>
+      ) : null}
+
+      {tab === 'page' ? (
+        <BookingPagePanel
+          collectiveId={collective.id}
+          isHost={collective.isHost}
+          hostName={collective.hostVenueName}
+          onOpenServices={() => setTab('services')}
+          onEnded={() => router.replace('/collectives' as Href)}
+        />
+      ) : null}
+
+      {tab === 'venues' && collective.isHost ? (
+        <VenuesPanel
+          collectiveId={collective.id}
+          collectiveName={collective.name}
+          venues={venueRows}
+          groups={groups}
+          serviceModel={entry?.serviceModel}
+          pendingHost={pendingHost}
+          onShowHistory={(venueId) => {
+            setHistoryVenueId(venueId);
+            setTab('history');
+          }}
+          onEnded={() => router.replace('/collectives' as Href)}
+        />
+      ) : null}
+
+      {tab === 'clients' ? (
+        <ClientsPanel
+          collectiveId={collective.id}
+          isHost={collective.isHost}
+          openBringTogether={openBringTogether}
+          onBringTogetherOpened={clearBringTogether}
+          openOffer={openOffer}
+          onOfferOpened={clearOffer}
+        />
+      ) : null}
+
+      {tab === 'listings' ? (
+        <ListingsPanel collectiveId={collective.id} collectiveName={collective.name} />
+      ) : null}
+
+      {tab === 'settings' ? (
+        <SettingsPanel
+          collectiveId={collective.id}
+          onOpenClients={() => {
+            setHistoryVenueId(null);
+            setTab('clients');
+          }}
+          onOpenBookingPage={() => setTab('page')}
+        />
+      ) : null}
+
+      {tab === 'history' ? (
+        <HistoryPanel
+          key={historyVenueId ?? 'all'}
+          collectiveId={collective.id}
+          collectiveName={collective.name}
+          venues={collective.isHost ? venueRows.map((v) => ({ venue_id: v.venue_id, venue_name: v.venue_name })) : []}
+          initialVenueId={historyVenueId}
+        />
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex1: { flex: 1 },
   content: {
     paddingHorizontal: spacing.base,
     paddingTop: spacing.base,
@@ -632,5 +652,4 @@ const styles = StyleSheet.create({
   },
   intro: { gap: spacing.xxs },
   memberGrid: { gap: spacing.sm },
-  bookingPageLink: { alignSelf: 'flex-start', marginTop: spacing.sm },
 });

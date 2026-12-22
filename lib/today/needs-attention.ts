@@ -46,6 +46,15 @@ export function attentionBadgeLabel(count: number): string | undefined {
   return count > 99 ? '99+' : String(count);
 }
 
+/**
+ * The More tab's badge, capped at "9+" (UX audit VI-18): two digits covered the icon, and past a
+ * handful the exact number says nothing more. The tab's spoken name still gives the whole count.
+ */
+export function tabBadgeLabel(count: number): string | undefined {
+  if (count <= 0) return undefined;
+  return count > 9 ? '9+' : String(count);
+}
+
 /** "1 thing needs your attention" / "3 things need your attention". */
 export function attentionLine(count: number): string {
   return `${count} ${count === 1 ? 'thing needs' : 'things need'} your attention`;

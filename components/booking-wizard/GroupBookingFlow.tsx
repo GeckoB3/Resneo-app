@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AddonsStep } from '@/components/booking-wizard/AddonsStep';
 import { BookingWizardHeader } from '@/components/booking-wizard/BookingWizardHeader';
+import { useReportBookingForm, useReportCreating } from '@/components/booking-wizard/booking-form-shell';
 import type { GuestDetails } from '@/components/booking-wizard/GuestDetailsStep';
 import { GuestDetailsStep } from '@/components/booking-wizard/GuestDetailsStep';
 import { MonthDatePicker } from '@/components/booking-wizard/MonthDatePicker';
@@ -171,6 +172,7 @@ export function GroupBookingFlow({
   const { colors } = useTheme();
   const toast = useToast();
   const createGroup = useCreateGroupBooking();
+  useReportCreating(createGroup.isPending);
   const today = calendarDateInTimeZone(new Date(), timeZone);
 
   const [step, setStep] = useState<GroupStep>('review');
@@ -687,6 +689,11 @@ export function GroupBookingFlow({
     }
   };
   const chrome = <BookingWizardHeader canGoBack={canGoBack} onBack={goBack} />;
+  useReportBookingForm({
+    started: people.length > 0 || draftService !== null,
+    // Android Back from an empty group is "Switch to single booking"; with people in it, the screen asks.
+    back: canGoBack ? goBack : people.length === 0 ? onExitGroup : null,
+  });
 
   // ----- review (group home) -----
   if (step === 'review') {
@@ -937,6 +944,8 @@ export function GroupBookingFlow({
           }}
           availableDates={availableDates}
           isLoading={monthQuery.isLoading || monthQuery.isFetching}
+          isError={monthQuery.isError}
+          onRetry={() => void monthQuery.refetch()}
           canContinue={!!draftDate}
           onContinue={() => setStep('time')}
           weekShortcuts

@@ -8,7 +8,7 @@ const groups = [
     group: {
       id: 'g1',
       name: 'Finishing touches',
-      prompt_to_client: null,
+      prompt_to_client: 'Would you like a finishing touch?',
       description: null,
       selection_type: 'multi',
       min_select: 0,
@@ -40,6 +40,9 @@ describe('AddonsStep', () => {
     );
     expect(screen.getByText('Add-ons')).toBeTruthy();
     expect(screen.getByText('Cut and Finish')).toBeTruthy();
+    expect(screen.getByText('Finishing touches')).toBeTruthy();
+    // The question written for clients is not shown to staff.
+    expect(screen.queryByText('Would you like a finishing touch?')).toBeNull();
   });
 
   it('shows just the heading when no service name is given', async () => {

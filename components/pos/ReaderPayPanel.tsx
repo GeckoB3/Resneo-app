@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { ErrorLine, money, PickRow, posStyles, usePosT, writeError, type Send } from '@/components/pos/parts';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { apiErrorCode } from '@/lib/api/client';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
@@ -192,7 +193,8 @@ export function ReaderPayPanel({
       <View style={posStyles.stack}>
         <Text variant="label">{t('reader.choose')}</Text>
         {readersQ.isLoading && readers.length === 0 ? <ActivityIndicator color={colors.brand} /> : null}
-        {!readersQ.isLoading && readers.length === 0 ? <Text tone="muted">{t('reader.none')}</Text> : null}
+        {readersQ.isError && readers.length === 0 ? <InlineLoadError onRetry={() => void readersQ.refetch()} /> : null}
+        {!readersQ.isLoading && !readersQ.isError && readers.length === 0 ? <Text tone="muted">{t('reader.none')}</Text> : null}
         {readers.map((r) => (
           <View key={r.id} style={posStyles.row}>
             <View style={{ flex: 1 }}>

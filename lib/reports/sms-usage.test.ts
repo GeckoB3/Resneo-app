@@ -13,7 +13,7 @@ describe('SMS usage card', () => {
 
   it('prices the overage as the web does', () => {
     expect(smsUsageOverageLine({ overage_count: 12, overage_amount_pence: 60, billable_unit_gbp: 0.05 })).toBe(
-      '12 SMS segments beyond your included allowance, about £0.60 at £0.05 each. Overage is metered against the current Stripe subscription period.',
+      '12 texts beyond your included allowance, about £0.60 at £0.05 each. They are added to your bill for this period.',
     );
   });
 });

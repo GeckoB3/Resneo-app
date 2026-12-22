@@ -126,7 +126,11 @@ export function FollowOnLinksEditor({
 
       {linked.length === 0 ? (
         <Text variant="bodySmall" tone="muted">
-          {groups || !isLoading ? 'Clients are not asked about other services after this one.' : 'Loading…'}
+          {!groups && error
+            ? 'We cannot show which services are offered until this loads.'
+            : groups || !isLoading
+              ? 'Clients are not asked about other services after this one.'
+              : 'Loading…'}
         </Text>
       ) : (
         linked.map((g) => {

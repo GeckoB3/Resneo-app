@@ -3,13 +3,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { GrantBullets } from '@/components/linked/GrantBullets';
 import { GrantPairEditor } from '@/components/linked/GrantPairEditor';
+import { InviteAfterAccept } from '@/components/linked/invitations/InviteAfterAccept';
 import { ChoiceRow } from '@/components/linked/setup/ChoiceRow';
+import { bothConsented, JoinConsentTicks, JoinMeansStep, NO_CONSENTS } from '@/components/linked/setup/JoinMeansStep';
 import { JoinNextSteps } from '@/components/linked/setup/JoinNextSteps';
 import {
   JoinFormsStep,
   JoinFormsSwitch,
   JoinLinksChecklist,
-  JoinMeansStep,
   JoinServicesStep,
   JoinShareClientsBlock,
   joinNeedsShareAnswer,
@@ -32,6 +33,7 @@ import { useRespondLink } from '@/lib/queries/useLinkedVenues';
 import { useToast } from '@/providers/ToastProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
+import type { InviteOnAccept, InviteOutcome } from '@/types/business-invitations';
 import type { JoinPreview } from '@/types/collectives';
 import type { AccountLinkView, LinkGrant, ProposedCollectiveSummary } from '@/types/linked-venues';
 
@@ -41,13 +43,16 @@ import type { AccountLinkView, LinkGrant, ProposedCollectiveSummary } from '@/ty
  *
  * One sheet covers both consents. First what the other venue is asking, with the permissions
  * editor behind "Adjust". Then, when a collective is proposed and the link will grant full access
- * both ways, the join steps in their own words. The last step has one consent line and three ways
+ * both ways, the join steps in their own words. The last step has its two ticks and three ways
  * out: decline, accept the link only, accept and join. It ends on a receipt rather than closing.
  *
  * Accepting and joining a collective that already has other venues links this one with each of
  * them too, in the same request (web 2026-10-28): the sheet accepts no other request itself, and
  * the check step names the venues it links with. For a collective already running (`live`) the
  * title says "invited you to join".
+ *
+ * A plain request answered by a business that hosts a collective can invite them to it in the same
+ * step (UX audit CO-14); the receipt says what became of that.
  */
 
 export interface ReviewOutcome {
@@ -65,6 +70,8 @@ export function ReviewLinkRequestSheet({
   venueName,
   myCalendars = [],
   collective,
+  inviteOnAccept = null,
+  onChangeLink,
   onClose,
   onDone,
   onOpenLinked,
@@ -75,6 +82,10 @@ export function ReviewLinkRequestSheet({
   myCalendars?: { id: string; name: string }[];
   /** The invitation riding on this request, or null for a plain link request. */
   collective: ProposedCollectiveSummary | null;
+  /** The collective this business hosts, which it can invite them to as it accepts. Null on older servers. */
+  inviteOnAccept?: InviteOnAccept | null;
+  /** Open the link's permissions, from the receipt of a link too narrow for a collective. */
+  onChangeLink?: (linkId: string) => void;
   onClose: () => void;
   onDone?: (outcome: ReviewOutcome) => void;
   /** Linked venues, for another link that needs changing there; the caller closes this sheet first. */
@@ -88,7 +99,7 @@ export function ReviewLinkRequestSheet({
   const [mine, setMine] = useState<LinkGrant>({ calendar: 'none', pii: false, act: 'none' });
   const [theirs, setTheirs] = useState<LinkGrant>({ calendar: 'none', pii: false, act: 'none' });
   const [draft, setDraft] = useState<JoinDraft>(EMPTY_JOIN_DRAFT);
-  const [agreed, setAgreed] = useState(false);
+  const [consents, setConsents] = useState(NO_CONSENTS);
   const [error, setError] = useState<string | null>(null);
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [done, setDone] = useState<ReviewOutcome | null>(null);
@@ -100,6 +111,13 @@ export function ReviewLinkRequestSheet({
   const [pending, setPending] = useState<'accept' | 'decline' | null>(null);
   /** Shared client lists (web 2026-11-15, D10): asked when the collective offers it, nothing preselected. */
   const [shareClients, setShareClients] = useState<JoinShareAnswer>(null);
+  /**
+   * The collective this business hosts, kept as it was when the sheet opened: the list behind is read
+   * again once the link is accepted, and the receipt still needs it.
+   */
+  const [hosted, setHosted] = useState<InviteOnAccept | null>(null);
+  const [alsoInvite, setAlsoInvite] = useState(true);
+  const [invitedTo, setInvitedTo] = useState<InviteOutcome | null>(null);
 
   const proposesJoin = Boolean(collective && collective.serviceModel === 'replicas');
   const previewQuery = useJoinPreview(proposesJoin ? collective?.id : null, { enabled: visible && proposesJoin });
@@ -117,13 +135,19 @@ export function ReviewLinkRequestSheet({
     setEditing(false);
     setMine(link.theyCan);
     setTheirs(link.iCan);
-    setAgreed(false);
+    setConsents(NO_CONSENTS);
     setError(null);
     setDone(null);
     setJoinedWith(null);
     setPending(null);
     setShareClients(null);
-  }, [visible, link]);
+    setHosted(collective ? null : inviteOnAccept);
+    setAlsoInvite(true);
+    setInvitedTo(null);
+    // Only as it opens on a request. The list is read again once this one is answered, and starting
+    // over then would take the receipt away.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, link?.id]);
 
   useEffect(() => {
     if (preview) {
@@ -137,6 +161,7 @@ export function ReviewLinkRequestSheet({
   const grantsValid = !editing || isLinkConfigurationValid(normaliseGrant(mine), normaliseGrant(theirs));
   const fullAccessAfter = link ? isFullAccessBothWays(myFinal, normaliseGrant(link.iCan)) : false;
   const joinable = proposesJoin && Boolean(preview) && !preview?.blocked && fullAccessAfter;
+  const canInvite = Boolean(hosted && !hosted.blocked && fullAccessAfter);
   const steps: Step[] = joinable && preview ? ['request', ...joinStepsFor(preview)] : ['request', 'check'];
   const index = Math.max(0, steps.indexOf(step));
   const host = preview?.host_name ?? other;
@@ -164,11 +189,13 @@ export function ReviewLinkRequestSheet({
               collective: {
                 collective_id: collective.id,
                 consent_version: preview.consent_version,
+                consents,
                 ...joinChoicesFrom(preview, draft),
                 ...(preview.client_sharing_offered && shareClients ? { share_clients: shareClients } : {}),
               },
             }
           : {}),
+        ...(canInvite && alsoInvite && hosted ? { inviteTo: hosted.id } : {}),
       },
       {
         onSuccess: (data) => {
@@ -183,6 +210,7 @@ export function ReviewLinkRequestSheet({
               ? setupCopy('respond.done.joined', { venue: other, collective: outcome.collectiveName ?? collectiveName })
               : setupCopy('respond.done.linked', { venue: other }),
           );
+          setInvitedTo(data.invited_to ?? null);
           setDone(outcome);
           if (outcome.joined && preview) setJoinedWith({ preview, draft });
           setStep('done');
@@ -229,7 +257,7 @@ export function ReviewLinkRequestSheet({
         <Button
           label={busy && pending === 'accept' ? setupCopy('respond.cta.accepting') : joinable ? setupCopy('respond.cta.acceptJoin', { collective: collectiveName }) : setupCopy('respond.cta.accept')}
           disabled={
-            busy || !grantsValid || (joinable && (!agreed || (preview ? joinNeedsShareAnswer(preview, shareClients) : false)))
+            busy || !grantsValid || (joinable && (!bothConsented(consents) || (preview ? joinNeedsShareAnswer(preview, shareClients) : false)))
           }
           loading={pending === 'accept'}
           onPress={() => doRespond(joinable)}
@@ -367,22 +395,34 @@ export function ReviewLinkRequestSheet({
                 ) : null}
                 <JoinFormsSwitch preview={preview} draft={draft} onChange={setDraft} />
                 <JoinShareClientsBlock preview={preview} value={shareClients} onChange={setShareClients} />
-                <ChoiceRow
-                  kind="checkbox"
-                  selected={agreed}
-                  title={setupCopy('respond.consent', { venue: other, collective: collectiveName, me: venueName })}
-                  onPress={() => setAgreed((v) => !v)}
-                />
+                <JoinConsentTicks value={consents} onChange={setConsents} venue={venueName} host={host} collective={collectiveName} />
                 <Text variant="caption" tone="muted">
                   {setupCopy('respond.collective.linkOnly.note', { collective: collectiveName })}
                 </Text>
               </>
             ) : (
-              <View style={[styles.notice, { backgroundColor: colors.surface }]}>
-                <Text variant="caption" tone="muted">
-                  {setupCopy('respond.request.dpa')}
-                </Text>
-              </View>
+              <>
+                {canInvite && hosted ? (
+                  <ChoiceRow
+                    kind="checkbox"
+                    selected={alsoInvite}
+                    disabled={busy}
+                    title={setupCopy('respond.invite.label', { venue: other, collective: hosted.name })}
+                    summary={setupCopy('respond.invite.help')}
+                    onPress={() => setAlsoInvite((v) => !v)}
+                  />
+                ) : null}
+                {hosted?.blocked && fullAccessAfter ? (
+                  <Text variant="caption" tone="secondary">
+                    {setupCopy('respond.invite.blocked', { venue: other, collective: hosted.name, reason: hosted.blocked })}
+                  </Text>
+                ) : null}
+                <View style={[styles.notice, { backgroundColor: colors.surface }]}>
+                  <Text variant="caption" tone="muted">
+                    {setupCopy('respond.request.dpa')}
+                  </Text>
+                </View>
+              </>
             )}
           </View>
         ) : null}
@@ -419,6 +459,16 @@ export function ReviewLinkRequestSheet({
                 </Text>
               </View>
             ))}
+            {!done.joined && hosted ? (
+              <InviteAfterAccept
+                linkId={link.id}
+                venue={other}
+                collective={hosted}
+                outcome={invitedTo}
+                fullAccess={fullAccessAfter}
+                onChangeLink={onChangeLink}
+              />
+            ) : null}
             {/* Joined: Stripe or forms, when guests cannot book every page service here without them. */}
             {done.joined && joinedWith ? <JoinNextSteps preview={joinedWith.preview} draft={joinedWith.draft} /> : null}
             {/* Share now starts at once: say so, and where to follow it (web parity, 2026-11-21). */}

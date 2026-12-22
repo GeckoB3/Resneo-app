@@ -17,6 +17,13 @@ jest.mock('@/components/ui/Sheet', () => {
   };
 });
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('@/lib/queries/useBusinessInvitations', () => ({
+  useBusinessInvitations: () => ({ data: { available: false, missing: true, max: 0, collective: null, invitations: [] } }),
+  useCreateBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useResendBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useCancelBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+}));
+jest.mock('@/providers/ToastProvider', () => ({ useToast: () => ({ success: jest.fn(), error: jest.fn() }) }));
 jest.mock('@/lib/env', () => ({ ...jest.requireActual('@/lib/env'), isBackendConfigured: () => true }));
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token-A' }));
 

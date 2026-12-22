@@ -24,10 +24,6 @@ export const SM_COPY = {
   // Web fields.tsx FormCard footer.
   'common.discard': 'Discard changes',
   'common.useTheirs': 'Use their changes',
-  // The app's unsaved-changes guard (lib/pos/copy.ts `common.unsaved`, `x.leave`, `x.stay`).
-  'common.unsaved': "You have changes that aren't saved. Leave without saving?",
-  'common.leave': 'Leave without saving',
-  'common.stay': 'Keep editing',
   'common.loadError': "We couldn't load these settings. Check your connection and try again.",
   'common.copied': 'Link copied.',
   'common.copyLink': 'Copy link',

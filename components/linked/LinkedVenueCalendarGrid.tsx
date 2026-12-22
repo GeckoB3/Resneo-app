@@ -9,6 +9,7 @@ import {
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
+import type { BookingDay } from '@/lib/booking/booking-day';
 import { patternLookupFromLinkedServices } from '@/lib/calendar/processing-gaps';
 import {
   linkedActionLabel,
@@ -66,6 +67,7 @@ export function LinkedVenueCalendarGrid({
   onStatusChange,
   onArrivalToggle,
   pendingActionIds,
+  barsDay,
   onDragReschedule,
   onDragResize,
   onDragConflictReject,
@@ -123,6 +125,8 @@ export function LinkedVenueCalendarGrid({
   onStatusChange?: (bookingIds: string[], status: string) => void;
   onArrivalToggle?: (bookingIds: string[], arrived: boolean) => void;
   pendingActionIds?: Set<string>;
+  /** The day drawn against the venue's today: the bars offer Arrived and Start on the day itself only. */
+  barsDay?: BookingDay;
   onDragReschedule?: (bookingId: string, newTime: string) => void;
   onDragResize?: (bookingId: string, newDurationMinutes: number) => void;
   onDragConflictReject?: () => void;
@@ -331,6 +335,7 @@ export function LinkedVenueCalendarGrid({
             onStatusChange={editable ? onStatusChange : undefined}
             onArrivalToggle={editable ? onArrivalToggle : undefined}
             pendingActionIds={editable ? pendingActionIds : undefined}
+            barsDay={barsDay}
             onDragReschedule={editable ? onDragReschedule : undefined}
             onDragResize={editable ? onDragResize : undefined}
             onDragConflictReject={editable ? onDragConflictReject : undefined}

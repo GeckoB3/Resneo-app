@@ -93,6 +93,8 @@ export function useRespondLink() {
        * `LINK_HOLDS_COLLECTIVE` with the plan and changes nothing.
        */
       acknowledge?: CollectiveBreakAcknowledgement | null;
+      /** On accept: also ask them to join the collective this venue hosts (CO-14). Safe to repeat. */
+      inviteTo?: string;
     }): Promise<LinkResponse> => {
       if (!accessToken) throw new Error('Missing access token');
       return apiFetch<LinkResponse>(`/api/venue/account-links/${input.linkId}`, {
@@ -103,11 +105,13 @@ export function useRespondLink() {
           grants: input.grants,
           collective: input.collective,
           ...(input.acknowledge ? { acknowledge_collective: input.acknowledge } : {}),
+          ...(input.inviteTo ? { invite_to: input.inviteTo } : {}),
         }),
       });
     },
     onSettled: (_data, _err, input) => {
       if (input.acknowledge) invalidateCollectiveViews(queryClient);
+      if (input.inviteTo) void queryClient.invalidateQueries({ queryKey: queryKeys.collectives.all() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.linkedVenues.all() });
       // Link/grant changes alter which linked calendars are visible — refresh the
       // linked-calendar feed (Calendar-tab chips + Bookings venue filter; no realtime).

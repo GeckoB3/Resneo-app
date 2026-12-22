@@ -55,7 +55,13 @@ jest.mock('@/components/bookings/BookingPaymentHistory', () => ({ BookingPayment
 jest.mock('@/components/bookings/BookingPriceSummary', () => ({ BookingPriceSummary: () => null }));
 jest.mock('@/components/bookings/ComplianceCard', () => ({ ComplianceCard: () => null }));
 jest.mock('@/components/bookings/DepositSheet', () => ({ DepositSheet: () => null }));
-jest.mock('@/components/bookings/TakePaymentSheet', () => ({ TakePaymentSheet: () => null }));
+let mockPaymentTarget: { guestEmail?: string | null; guestId?: string | null } | null = null;
+jest.mock('@/components/bookings/TakePaymentSheet', () => ({
+  TakePaymentSheet: ({ target }: { target: typeof mockPaymentTarget }) => {
+    mockPaymentTarget = target;
+    return null;
+  },
+}));
 jest.mock('@/components/bookings/GroupVisitCards', () => ({ GroupVisitCards: () => null }));
 jest.mock('@/components/bookings/VisitSummary', () => ({ VisitSummary: () => null }));
 jest.mock('@/components/bookings/ModifyBookingSheet', () => ({ ModifyBookingSheet: () => null }));
@@ -178,6 +184,26 @@ describe('the booking detail for someone whose client contacts are hidden', () =
     expect(mockWriteRebook).toHaveBeenCalledWith(
       expect.objectContaining({ guest: expect.objectContaining({ guestId: 'g_1' }) }),
     );
+  });
+});
+
+/** Whether a receipt goes out depends on the client's email, so it is never guessed (UX audit MO-5). */
+describe('what the payment sheet is told about the email', () => {
+  const owing = { status: 'Seated' as const, booking_date: '2026-01-10', balance_due_pence: 4500 };
+  const noEmail = { id: 'g_1', first_name: 'Ada', last_name: 'Lovelace', email: null, phone: null };
+
+  it.each([
+    ['the address', FULL, {}, 'ada@example.com', 'g_1'],
+    ['none on file', FULL, { guest: noEmail }, null, 'g_1'],
+    ['nothing when it is hidden', HIDDEN, { contacts_hidden: true, guest: noEmail }, undefined, null],
+    ['nothing while the client is still loading', FULL, { guest: undefined }, undefined, 'g_1'],
+  ])('%s', async (_name, access, over, email, guestId) => {
+    await renderAs(access, makeBooking({ ...owing, ...over } as Partial<BookingDetail>));
+    await act(async () => {
+      fireEvent.press(screen.getAllByText('Take payment')[0]!);
+    });
+    expect(mockPaymentTarget).toMatchObject({ guestId });
+    expect(mockPaymentTarget!.guestEmail).toBe(email);
   });
 });
 

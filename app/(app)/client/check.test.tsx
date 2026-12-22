@@ -23,8 +23,12 @@ jest.mock('expo-router', () => ({
 jest.mock('@/lib/env', () => ({ ...jest.requireActual('@/lib/env'), isBackendConfigured: () => true }));
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token-A' }));
 let mockRole = 'admin';
+let mockStaffFailed = false;
+const mockStaffRefetch = jest.fn();
 jest.mock('@/lib/queries/useStaffMe', () => ({
-  useStaffMe: () => ({ data: { staff: { role: mockRole } }, isLoading: false }),
+  useStaffMe: () => ({
+    data: mockStaffFailed ? undefined : { staff: { role: mockRole } }, isLoading: false, refetch: mockStaffRefetch,
+  }),
 }));
 const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn(), show: jest.fn(), dismiss: jest.fn() };
 jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
@@ -474,4 +478,16 @@ describe('Clients to check (app)', () => {
       expect(screen.queryByText(/Link all likely matches/)).toBeNull();
     });
   });
+});
+
+it('does not call an admin a team member when it could not read who is signed in', async () => {
+  mockStaffFailed = true;
+  try {
+    await renderScreen();
+    expect(screen.queryByText(clientSharingCopy('cs.check.adminOnly'))).toBeNull();
+    await act(async () => fireEvent.press(screen.getByText(clientSharingCopy('cs.error.retry'))));
+    expect(mockStaffRefetch).toHaveBeenCalled();
+  } finally {
+    mockStaffFailed = false;
+  }
 });

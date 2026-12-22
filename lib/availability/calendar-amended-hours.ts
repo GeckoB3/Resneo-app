@@ -166,7 +166,7 @@ export function amendedHoursLeaveNote(args: {
     );
     return {
       blocking: true,
-      text: `${args.calendarName} is closed all day on ${formatDayHeading(first ?? full.start_date)}. Remove that closure first, or shorten the range.`,
+      text: `${args.calendarName} has the whole day off on ${formatDayHeading(first ?? full.start_date)}. Remove that time off first, or shorten the range.`,
     };
   }
   const partial = overlapping.find((l) => !isFullDayLeave(l));
@@ -177,7 +177,7 @@ export function amendedHoursLeaveNote(args: {
         : `${formatDayHeading(partial.start_date)} to ${formatDayHeading(partial.end_date)}`;
     return {
       blocking: false,
-      text: `${args.calendarName} is unavailable ${partial.unavailable_start_time!.slice(0, 5)} to ${partial.unavailable_end_time!.slice(0, 5)} on ${days}. That window stays blocked inside the amended hours.`,
+      text: `${args.calendarName} is unavailable ${partial.unavailable_start_time!.slice(0, 5)} to ${partial.unavailable_end_time!.slice(0, 5)} on ${days}. That time stays blocked.`,
     };
   }
   return null;

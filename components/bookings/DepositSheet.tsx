@@ -3,6 +3,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { ConfirmPanel } from '@/components/ui/ConfirmPanel';
+import { depositWaivedMessage, waiveDepositQuestion } from '@/lib/booking/waive-deposit-copy';
+import { useToast } from '@/providers/ToastProvider';
 import { Input } from '@/components/ui/Input';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
@@ -67,6 +69,8 @@ export type DepositTarget = {
   bookingStatus?: string | null;
   /** Part of a visit across businesses: that visit's own pay link and rules apply, so no Keep. */
   linkedVisitId?: string | null;
+  /** One service of a visit: its deposit covers the others too, so Waive says so. */
+  wholeVisit?: boolean;
   /** What the owed deposit waits for and until when (web deposit-handling plan DH2). */
   owedLine?: string | null;
   /** The server's "Keep without deposit" answer and words (P4.3); absent from an older server. */
@@ -131,6 +135,9 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
   // "Keep without deposit" (DH4) asks first, inline: a second sheet over this one would not show on iOS.
   const keepWithout = useKeepWithoutDeposit();
   const [keepAsked, setKeepAsked] = useState(false);
+  // Waive gives the money up for good, so it asks first (UX audit MO-8), then says what happened.
+  const [waiveAsked, setWaiveAsked] = useState(false);
+  const toast = useToast();
 
   useEffect(() => {
     if (!target) {
@@ -152,10 +159,12 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
     setNotice(null);
     setUndo(null);
     setKeepAsked(false);
+    setWaiveAsked(false);
     setAmountInput(target.cardHold?.feePence ? penceToPoundsInput(target.cardHold.feePence) : '');
   }, [target?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function run(action: DepositAction, amountPence?: number) {
+  /** True once the server has done it. */
+  async function run(action: DepositAction, amountPence?: number): Promise<boolean> {
     setError(null);
     setPending(action);
     try {
@@ -163,10 +172,12 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
       hapticSuccess();
       setPending(null);
       onClose();
+      return true;
     } catch (e) {
       hapticWarning();
       setPending(null);
       setError(e instanceof ApiError ? e.message : 'Could not complete this deposit action.');
+      return false;
     }
   }
 
@@ -178,6 +189,19 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
     }
     setRefundArmed(false);
     void run('refund');
+  }
+
+  const waiveWords = {
+    guestName: target?.guestName ?? '',
+    amount: formatPositivePence(target?.amountPence, target?.currency) ?? null,
+    isFullPayment: Boolean(target?.paidInFull),
+    wholeVisit: Boolean(target?.wholeVisit),
+  };
+  const waiveQuestion = waiveDepositQuestion(waiveWords);
+
+  async function confirmWaive() {
+    if (await run('waive')) toast.success(depositWaivedMessage(waiveWords));
+    else setWaiveAsked(false);
   }
 
   function confirmCash() {
@@ -597,6 +621,19 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
                 />
               ) : null}
 
+              {waiveAsked ? (
+                <ConfirmPanel
+                  title={waiveQuestion.title}
+                  message={waiveQuestion.message}
+                  confirmLabel={waiveQuestion.confirmLabel}
+                  cancelLabel={waiveQuestion.cancelLabel}
+                  destructive
+                  loading={pending === 'waive'}
+                  onConfirm={() => void confirmWaive()}
+                  onCancel={() => setWaiveAsked(false)}
+                />
+              ) : null}
+
               <View style={styles.buttons}>
                 {/*
                   Offered only while a deposit is actually outstanding. This used to read
@@ -635,6 +672,7 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
                         onPress={() => {
                           hapticWarning();
                           setError(null);
+                          setWaiveAsked(false);
                           setKeepAsked(true);
                         }}
                         loading={keepWithout.isPending}
@@ -645,9 +683,13 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
                     <Button
                       label={word === 'payment' ? 'Waive payment' : 'Waive deposit'}
                       variant="ghost"
-                      onPress={() => void run('waive')}
-                      loading={pending === 'waive'}
-                      disabled={pending !== null}
+                      onPress={() => {
+                        hapticWarning();
+                        setError(null);
+                        setKeepAsked(false);
+                        setWaiveAsked(true);
+                      }}
+                      disabled={pending !== null || waiveAsked}
                       fullWidth
                     />
                   </>

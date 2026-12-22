@@ -102,7 +102,7 @@ describe('getApiErrorMessage', () => {
     // Any other locked write keeps the app's own line.
     expect(
       getApiErrorMessage({ error: 'Your subscription has ended.', code: 'VENUE_SUBSCRIPTION_EXPIRED' }, 403),
-    ).toBe('Subscription ended. Resubscribe on the web dashboard to edit bookings.');
+    ).toBe('Your ResNeo plan has ended, so changes are paused. Resubscribe under More, then Plan & payments, or ask the owner to.');
   });
 
   it('still prefers the billing codes over any detail', () => {
@@ -111,7 +111,7 @@ describe('getApiErrorMessage', () => {
         { error: 'Invalid request', code: 'VENUE_PAST_DUE', details: { fieldErrors: { x: ['y'] } } },
         400,
       ),
-    ).toMatch(/Billing is past due/);
+    ).toMatch(/^Your ResNeo payment did not go through.*More, then Plan & payments/);
   });
 });
 

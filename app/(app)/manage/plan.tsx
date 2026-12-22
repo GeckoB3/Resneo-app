@@ -30,21 +30,18 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
-import { DetailSkeleton } from '@/components/ui/Skeletons';
+import { ScreenWaiting } from '@/components/ui/ScreenWaiting';
 import { Text } from '@/components/ui/Text';
 import { planStatusLabel } from '@/lib/billing/plan-status';
 import { resolveResumeSubscriptionOutcome } from '@/lib/billing/resume-subscription-outcome';
 import { mustManageSubscriptionOnWeb } from '@/lib/billing/store-billing-policy';
 import { hapticError, hapticSuccess, hapticWarning } from '@/lib/haptics';
-import { openStripeOnboarding, STRIPE_ONBOARDING_COPY } from '@/lib/payments/stripe-onboarding';
+import { useStripePayments } from '@/lib/payments/useStripePayments';
 import {
   isSuperuserFreeBillingAccess,
   useBillingPortalSession,
   useBillingStatus,
   useChangePlan,
-  useStripeConnect,
-  useStripeConnectLink,
-  useStripeDashboardLink,
   type BillingQuotePayload,
   type PlanStatus,
 } from '@/lib/queries/useBillingStatus';
@@ -176,7 +173,7 @@ function StatusBanner({ tone, title, message, buttonLabel, loading, onPress }: S
  * and Settings → Payments tabs (SettingsView PlanSection + StripeConnectSection).
  */
 export default function PlanScreen() {
-  const { venue, isLoading: venueLoading, refetch: refetchVenue } = useVenueContext();
+  const { venue, isLoading: venueLoading, isError: venueFailed, refetch: refetchVenue } = useVenueContext();
   const { colors } = useTheme();
 
   const isAdmin = venue?.current_user_role === 'admin';
@@ -199,28 +196,16 @@ export default function PlanScreen() {
     refetch: refetchBilling,
   } = useBillingStatus(canManageBilling);
 
-  // Any team member may read the Stripe status (web Payments tab, read only for staff).
-  const {
-    data: stripeConnect,
-    isLoading: stripeLoading,
-    error: stripeError,
-    refetch: refetchStripe,
-  } = useStripeConnect(!!venue?.stripe_connected_account_id);
-
   // Live SMS usage (admin-only route, Bearer-reachable). Degrades to the static
   // allowance copy below when it errors (401/403) or returns null (non-SMS venue).
   const { data: smsUsage, refetch: refetchSmsUsage } = useSmsUsage(isAdmin);
 
   const portalMutation = useBillingPortalSession();
   const changePlanMutation = useChangePlan();
-  const stripeConnectLinkMutation = useStripeConnectLink();
-  const stripeDashboardMutation = useStripeDashboardLink();
-  const [dashboardError, setDashboardError] = useState<string | null>(null);
 
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [portalUnavailable, setPortalUnavailable] = useState(false);
-  const [connectError, setConnectError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [showDeleteVenue, setShowDeleteVenue] = useState(false);
   // Stable "now" per mount — render-time Date.now() violates react-hooks/purity
@@ -234,13 +219,12 @@ export default function PlanScreen() {
     const sub = AppState.addEventListener('change', (nextState) => {
       if (appStateRef.current.match(/inactive|background/) && nextState === 'active') {
         void refetchBilling();
-        void refetchStripe();
         void refetchSmsUsage();
       }
       appStateRef.current = nextState;
     });
     return () => sub.remove();
-  }, [refetchBilling, refetchStripe, refetchSmsUsage]);
+  }, [refetchBilling, refetchSmsUsage]);
 
   // In-app browser tab (SFSafariViewController / Chrome Custom Tab), with a
   // system-browser fallback. Inline error if neither opens — no Alert.alert.
@@ -249,6 +233,10 @@ export default function PlanScreen() {
       Linking.openURL(url).catch(() => setActionError(`Could not open browser: ${url}`)),
     );
   }, []);
+
+  // Any team member may read the Stripe status (web Payments tab, read only for staff).
+  const stripe = useStripePayments(openExternal);
+  const refetchStripe = stripe.refetch;
 
   // The plan lives on the web: open it already signed in (AP-8, a one-tap
   // hand-off that falls back to the page as before). A dashboard path names
@@ -346,45 +334,13 @@ export default function PlanScreen() {
     });
   }
 
-  // Stripe's pages close themselves when Stripe hands back (`/stripe-return`), and on iOS that
-  // never sends the app to the background, so the status is read again here, not only by the
-  // AppState listener above.
-  function handleStripeConnect() {
-    setConnectError(null);
-    stripeConnectLinkMutation.mutate(undefined, {
-      onSuccess: ({ url }) => {
-        void openStripeOnboarding(url).then((outcome) => {
-          if (outcome === 'expired') setConnectError(STRIPE_ONBOARDING_COPY.expired);
-          if (outcome === 'failed') setConnectError(STRIPE_ONBOARDING_COPY.failed);
-          void refetchStripe();
-          void refetchVenue();
-        });
-      },
-      onError: (err: Error) => {
-        hapticError();
-        setConnectError(err.message);
-      },
-    });
-  }
-
-  function handleOpenStripeDashboard() {
-    setDashboardError(null);
-    stripeDashboardMutation.mutate(undefined, {
-      onSuccess: ({ url }) => openExternal(url),
-      onError: (err: Error) => {
-        hapticError();
-        setDashboardError(err.message || 'Could not open the Stripe dashboard.');
-      },
-    });
-  }
-
   const header = <Stack.Screen options={{ headerShown: true, title: 'Plan & payments' }} />;
 
   if (venueLoading || !venue) {
     return (
       <Screen padded={false}>
         {header}
-        <DetailSkeleton />
+        <ScreenWaiting failed={!venue && venueFailed} onRetry={() => void refetchVenue()} />
       </Screen>
     );
   }
@@ -432,10 +388,6 @@ export default function PlanScreen() {
         .map((m) => MODEL_LABELS[m as BookingModel] ?? m),
     ),
   );
-
-  const hasStripeAccount = !!venue.stripe_connected_account_id;
-  const chargesEnabled = stripeConnect?.charges_enabled ?? false;
-  const detailsSubmitted = stripeConnect?.details_submitted ?? false;
 
   // Complimentary (superuser-comped) access — web parity. The status route does
   // not surface `billing_access_source` today, so this stays false until the
@@ -614,17 +566,17 @@ export default function PlanScreen() {
                   color={colors.brand}
                 />
                 <Text variant="caption" tone="muted">
-                  {smsUsage.messages_sent} / {smsUsage.messages_included} segments included
+                  {smsUsage.messages_sent} / {smsUsage.messages_included} texts included
                   {' · '}
-                  {smsUsage.remaining} left. Overage is £{smsUsage.billable_unit_gbp.toFixed(2)} per
-                  SMS segment.
+                  {smsUsage.remaining} left. Each text beyond that is £
+                  {smsUsage.billable_unit_gbp.toFixed(2)}. A long text can count as two or three.
                 </Text>
                 {smsUsage.overage_count > 0 && (
                   <View style={[styles.overageBox, { backgroundColor: colors.warningSurface }]}>
                     <Text variant="caption" color={colors.warning} style={styles.overageText}>
-                      {smsUsage.overage_count} segment{smsUsage.overage_count !== 1 ? 's' : ''} beyond
+                      {smsUsage.overage_count} text{smsUsage.overage_count !== 1 ? 's' : ''} beyond
                       your allowance (about £{(smsUsage.overage_amount_pence / 100).toFixed(2)}),
-                      metered against the current billing period.
+                      added to your bill for this period.
                     </Text>
                   </View>
                 )}
@@ -636,12 +588,12 @@ export default function PlanScreen() {
                     SMS allowance
                   </Text>
                   <Text variant="bodySmall" tone="muted">
-                    {smsIncluded} segments/month included
+                    {smsIncluded} texts a month included
                   </Text>
                 </View>
                 <Text variant="caption" tone="muted">
-                  Overage is £{SMS_OVERAGE_GBP_PER_MESSAGE.toFixed(2)} per SMS segment. Live SMS
-                  usage isn’t available in the app yet. Check the web dashboard (Settings → Plan).
+                  Each text beyond that is £{SMS_OVERAGE_GBP_PER_MESSAGE.toFixed(2)}. A long text can
+                  count as two or three. Live SMS usage isn’t available in the app yet. Check the web dashboard (Settings → Plan).
                 </Text>
               </View>
             )}
@@ -724,27 +676,7 @@ export default function PlanScreen() {
         )}
 
         {/* Stripe Connect (web Settings → Payments tab). Payouts need the billing switch. */}
-        <StripeConnectCard
-          isAdmin={canManageBilling}
-          restrictedNote={isAdmin && !canManageBilling ? ROLES_COPY['billing.only'] : null}
-          hasAccountId={hasStripeAccount}
-          chargesEnabled={chargesEnabled}
-          detailsSubmitted={detailsSubmitted}
-          connecting={stripeConnectLinkMutation.isPending}
-          errorText={connectError}
-          onConnect={handleStripeConnect}
-          onOpenDashboard={handleOpenStripeDashboard}
-          openingDashboard={stripeDashboardMutation.isPending}
-          dashboardErrorText={dashboardError}
-          accountId={venue.stripe_connected_account_id ?? null}
-          loading={hasStripeAccount && stripeLoading}
-          statusError={
-            hasStripeAccount && stripeError && !stripeConnect
-              ? stripeError.message || 'Failed to check Stripe status'
-              : null
-          }
-          onRetry={() => void refetchStripe()}
-        />
+        <StripeConnectCard {...stripe.card} />
 
         {/* Danger zone — self-serve venue deletion (admin only, web parity). Every admin can see
             whether a closure is scheduled; only the owner, or an admin with the billing switch,

@@ -10,6 +10,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { AvailabilityOverrideWarnings } from '@/components/booking-wizard/AvailabilityOverrideControls';
 import { StaffCardConfirmation, staffCardConfirmationView } from '@/components/booking-wizard/StaffCardConfirmation';
 import { StaffPaymentLinkLines } from '@/components/booking-wizard/StaffPaymentLinkLines';
+import { useBookingMade, useCloseBookingForm } from '@/components/booking-wizard/booking-form-shell';
 import type { BookingConfirmation } from '@/components/booking-wizard/useConfirmCreate';
 import { ComplianceWarningNotice } from '@/components/compliance/ComplianceWarningNotice';
 import { Button } from '@/components/ui/Button';
@@ -51,6 +52,8 @@ export function BookingConfirmationView({
   onAddCardNow?: () => void;
 }) {
   const { colors } = useTheme();
+  useBookingMade(true);
+  const close = useCloseBookingForm();
   const cardOnFile = confirmation.card_on_file ?? null;
   // A deposit or card link went to the guest. A deposit keeps the booking Pending until it is paid
   // (web QA B-9). A card request no longer does (card-on-file-plan §4.9): `card_on_file` says what
@@ -210,7 +213,9 @@ export function BookingConfirmationView({
       ) : null}
 
       <View style={styles.confirmationActions}>
-        <Button label="View booking" fullWidth onPress={onViewBooking} />
+        {/* Done first: at the desk the booking is made and the next thing is the diary (AD-2). */}
+        {close ? <Button label="Done" fullWidth onPress={close} /> : null}
+        <Button label="View booking" variant={close ? 'secondary' : 'primary'} fullWidth onPress={onViewBooking} />
         {onBookAnother ? (
           <Button
             label="Book another"

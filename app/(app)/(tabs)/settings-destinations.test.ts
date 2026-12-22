@@ -238,7 +238,7 @@ describe('buildDestinations — the Collective area (web parity, 2026-09-17)', (
     );
     expect(dest).toMatchObject({
       label: 'Manage Collective',
-      hint: 'Services, businesses and history of Plus 1 Staging',
+      hint: 'Services, businesses and booking page of Plus 1 Staging',
       target: '/collective-area',
       group: 'network',
     });
@@ -249,16 +249,14 @@ describe('buildDestinations — the Collective area (web parity, 2026-09-17)', (
     expect(ids(ctx({ isAdmin: false, collectiveArea: { name: 'Plus 1 Staging' } }))).not.toContain('collective-area');
   });
 
-  it('shows one collective row once two businesses are in: Manage Collective, not Business collectives too (2026-10-28)', () => {
-    const live = ids(ctx({ isAdmin: true, collectiveArea: { name: 'Plus 1 Staging', joined: true } }));
-    expect(live).toContain('collective-area');
-    expect(live).not.toContain('collectives');
-    // A host still waiting for its first venue keeps Venue collectives, where Continue setup comes.
-    const waiting = ids(ctx({ isAdmin: true, collectiveArea: { name: 'Plus 1 Staging', joined: false } }));
-    expect(waiting).toEqual(expect.arrayContaining(['collective-area', 'collectives']));
-    const none = ids(ctx({ isAdmin: true }));
-    expect(none).toContain('collectives');
-    expect(none).not.toContain('collective-area');
+  it('shows one row for working together: Manage Collective in a collective, otherwise Work together', () => {
+    const inOne = ids(ctx({ isAdmin: true, collectiveArea: { name: 'Plus 1 Staging' } }));
+    expect(inOne).toEqual(expect.arrayContaining(['linked-venues', 'collective-area']));
+    expect(inOne).not.toContain('work-together');
+    const inNone = ids(ctx({ isAdmin: true }));
+    expect(inNone).toEqual(expect.arrayContaining(['linked-venues', 'work-together']));
+    expect(inNone).not.toContain('collective-area');
+    expect(ids(ctx({ isAdmin: false }))).not.toContain('work-together');
   });
 });
 

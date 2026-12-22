@@ -221,17 +221,6 @@ jest.mock('@/components/booking-wizard/TimeSlotStep', () => {
   };
 });
 
-jest.mock('@/components/booking-wizard/GuestDetailsStep', () => {
-  const { Pressable: P, Text: T } = require('react-native');
-  return {
-    GuestDetailsStep: ({ onContinue }: { onContinue: () => void }) => (
-      <P accessibilityRole="button" onPress={() => onContinue()}>
-        <T>__guest_continue__</T>
-      </P>
-    ),
-  };
-});
-
 /** What the confirm step would book. */
 const confirmProps: { segments: unknown; businessParts: unknown }[] = [];
 jest.mock('@/components/booking-wizard/ConfirmStep', () => {
@@ -335,7 +324,6 @@ describe('ServiceBookingFlow: a person for each service', () => {
     expect(screen.queryByText(/back-to-back/)).toBeNull();
 
     await press(() => screen.getByText('Continue to details'));
-    await press(() => screen.getByText('__guest_continue__'));
     await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
     const booked = confirmProps.at(-1)!.segments as { practitionerId: string; startTime: string }[];
     expect(booked.map((s) => [s.practitionerId, s.startTime])).toEqual([
@@ -401,7 +389,6 @@ describe('ServiceBookingFlow: a person for each service', () => {
     expect(screen.getByTestId('review-business-1')).toHaveTextContent('SV Nails');
 
     await press(() => screen.getByText('Continue to details'));
-    await press(() => screen.getByText('__guest_continue__'));
     await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
     expect(confirmProps.at(-1)!.businessParts).toEqual([
       { venueId: 'v-studio', name: 'SV Studio', segmentIndexes: [0], depositPence: 1000, chargeLabel: 'deposit', holdPence: 0 },

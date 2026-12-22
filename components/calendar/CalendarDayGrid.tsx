@@ -31,6 +31,7 @@ import {
 import { Badge } from '@/components/ui/Badge';
 import { FixedTextScale, Text } from '@/components/ui/Text';
 
+import type { BookingDay } from '@/lib/booking/booking-day';
 import { arrivalToggleTargets, statusChangeTargets } from '@/lib/calendar/bar-actions';
 import {
   siblingVisitKey,
@@ -243,6 +244,8 @@ type CalendarDayGridProps = {
   onArrivalToggle?: (bookingIds: string[], arrived: boolean) => void;
   /** Set of booking ids currently in flight for status/arrival changes. */
   pendingActionIds?: Set<string>;
+  /** The day drawn against the venue's today: the bars offer Arrived and Start on the day itself only. */
+  barsDay?: BookingDay;
   /** Per-booking compliance flags (bookingId → flag) for the corner dot. */
   complianceFlags?: Record<string, ComplianceBookingFlag>;
   onEmptyPress: (time: string) => void;
@@ -325,6 +328,7 @@ export function CalendarDayGrid({
   onStatusChange,
   onArrivalToggle,
   pendingActionIds,
+  barsDay,
   complianceFlags,
   onEmptyPress,
   onBlockTimeBlockPress,
@@ -1118,6 +1122,7 @@ export function CalendarDayGrid({
               // Busy while ANY segment's action is in flight, so the whole bar
               // shows one spinner rather than looking idle mid-fan-out.
               actionPending={item.cluster.ids.some((id) => pendingActionIds?.has(id) === true)}
+              day={barsDay}
               complianceFlag={item.cluster.ids
                 .map((id) => complianceFlags?.[id])
                 .find((flag) => flag != null)}

@@ -63,7 +63,7 @@ export default function TeamScreen() {
   const businessName = venue?.name?.trim() || 'your business';
 
   // Use staff/me for a reliable role check (avoids VenueProvider dual-source-of-truth bug).
-  const { data: staffMeData, isLoading: staffMeLoading } = useStaffMe();
+  const { data: staffMeData, isLoading: staffMeLoading, isError: staffMeFailed, refetch: refetchStaffMe } = useStaffMe();
   const staffMe = staffMeData?.staff ?? null;
   const isAdmin = staffMe?.role === 'admin';
   const viewer = teamViewerOf(staffMe);
@@ -139,6 +139,13 @@ export default function TeamScreen() {
   let body;
   if (loading) {
     body = <ListSkeleton />;
+  } else if (!staffMeData && staffMeFailed) {
+    // Who is asking is not known, so neither is what they may see.
+    body = (
+      <View style={styles.stateWrap}>
+        <ErrorState message={teamT('screen.loadError')} onRetry={() => void refetchStaffMe()} />
+      </View>
+    );
   } else if (isAdmin && query.isError) {
     body = (
       <View style={styles.stateWrap}>

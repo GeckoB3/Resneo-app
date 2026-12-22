@@ -38,6 +38,7 @@ import {
   PX_PER_MINUTE,
   timeToMinutes,
 } from '@/components/calendar/grid-layout';
+import type { BookingDay } from '@/lib/booking/booking-day';
 import { resizePaintPieces, shiftBufferBand, trimPaintRegions } from '@/lib/calendar/resize-paint';
 import { hapticError, hapticSelect, hapticSuccess } from '@/lib/haptics';
 import { radius, spacing } from '@/theme/index';
@@ -216,6 +217,8 @@ type DraggableAppointmentBlockProps = {
   onStatusChange?: (id: string, status: string) => void;
   onArrivalToggle?: (id: string, arrived: boolean) => void;
   actionPending?: boolean;
+  /** See `AppointmentBlock`: Arrived and Start are for the day itself. */
+  day?: BookingDay;
   complianceFlag?: ComplianceBookingFlag | null;
   /** The visit is settled — renders the "paid" glyph on the bar. */
   paid?: boolean;
@@ -354,6 +357,7 @@ export function DraggableAppointmentBlock({
   onStatusChange,
   onArrivalToggle,
   actionPending = false,
+  day,
   complianceFlag,
   paid = false,
   waitingForCard = false,
@@ -910,6 +914,7 @@ export function DraggableAppointmentBlock({
           onStatusChange={onStatusChange}
           onArrivalToggle={onArrivalToggle}
           actionPending={actionPending}
+          day={day}
           complianceFlag={complianceFlag}
           paid={paid}
           waitingForCard={waitingForCard}

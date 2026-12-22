@@ -11,8 +11,7 @@ import { Input } from '@/components/ui/Input';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { newPaymentAttemptId } from '@/lib/payments/attempt-id';
-import { ApiError } from '@/lib/api/client';
-import { posErrorMessage } from '@/lib/pos/api';
+import { keepsRequestId, posErrorMessage } from '@/lib/pos/api';
 import { reportsCopy } from '@/lib/pos/reports-copy';
 import { parseMoneyInput } from '@/lib/pos/sale-math';
 import { formatDay, todayInZone, voucherLastDay } from '@/lib/pos/voucher-math';
@@ -147,8 +146,8 @@ export function VoucherDetailSheet({
       setNotice(sentence ?? null);
       setStep('view');
     } catch (e) {
-      // A request that reached ResNeo gets a fresh id next time; a lost one keeps it, so a retry is recorded once.
-      if (e instanceof ApiError) setRequestId(newPaymentAttemptId());
+      // A refused request gets a fresh id next time; one whose answer was lost keeps it, so a retry is recorded once.
+      if (!keepsRequestId(e)) setRequestId(newPaymentAttemptId());
       setError(posErrorMessage(e, t('common.networkError')));
     }
   };

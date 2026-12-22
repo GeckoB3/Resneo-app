@@ -172,6 +172,21 @@ describe('CardCollectPanel with the client choosing the tip', () => {
     expect(onFacing).toHaveBeenLastCalledWith(false);
   });
 
+  it('starts no payment when the screen was closed while the reader was getting ready', async () => {
+    let ready: (v: { ok: boolean; error: null; acceptedTerms: boolean }) => void = () => undefined;
+    mockConnect.mockReturnValueOnce(new Promise((resolve) => (ready = resolve)) as never);
+    const pay = jest.fn(async () => paidResult);
+    const view = await render(
+      <CardCollectPanel saleId="sale-1" amountPence={4500} isAdmin={false} pay={pay} onDone={jest.fn()} onBack={jest.fn()} />,
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByText(/^Tap to Pay/));
+    });
+    await view.unmount();
+    await act(async () => ready({ ok: true, error: null, acceptedTerms: false }));
+    expect(pay).not.toHaveBeenCalled();
+  });
+
   it('keeps the tip when a declined card is tried again, without asking twice', async () => {
     const pay = jest
       .fn()

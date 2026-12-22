@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { InviteSomeoneNew } from '@/components/linked/invitations/InviteSomeoneNew';
 import { IconButton } from '@/components/ui/IconButton';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Text } from '@/components/ui/Text';
@@ -26,9 +27,11 @@ export interface PickedVenue {
 function ResultRow({
   result,
   isFirst,
+  showLinkable,
   onPress,
 }: {
   result: VenueSearchResult;
+  showLinkable: boolean;
   isFirst: boolean;
   onPress: () => void;
 }) {
@@ -57,6 +60,7 @@ function ResultRow({
           </Text>
         ) : null}
       </View>
+      {!showLinkable ? null : (
       <View style={styles.availability}>
         <Text variant="caption" color={result.eligible ? colors.success : colors.textMuted}>
           {result.eligible ? 'Available' : 'Unavailable'}
@@ -68,6 +72,7 @@ function ResultRow({
           </Text>
         ) : null}
       </View>
+      )}
     </Pressable>
   );
 }
@@ -86,9 +91,16 @@ function ResultRow({
 export function VenuePicker({
   onPick,
   onBack,
+  forSharedPage = false,
 }: {
   onPick: (venue: PickedVenue) => void;
   onBack: () => void;
+  /**
+   * Picking people for a shared booking page rather than for a link: whether a new link is possible
+   * is not the question (a business already linked can be asked), and the screen behind has its own
+   * way to add somebody who is not on ResNeo.
+   */
+  forSharedPage?: boolean;
 }) {
   const { colors } = useTheme();
   const [input, setInput] = useState('');
@@ -170,7 +182,7 @@ export function VenuePicker({
         {results.length > 0 ? (
           <View style={[styles.results, { borderColor: colors.border }]}>
             {results.map((r, i) => (
-              <ResultRow key={r.slug} result={r} isFirst={i === 0} onPress={() => onPick(r)} />
+              <ResultRow key={r.slug} result={r} isFirst={i === 0} showLinkable={!forSharedPage} onPress={() => onPick(r)} />
             ))}
             {truncated ? (
               <View style={[styles.truncated, { borderTopColor: colors.border }]}>
@@ -214,7 +226,7 @@ export function VenuePicker({
                 {`/book/${lookupVenue.slug}`}
               </Text>
               {/* The same "why not" as a search row (CQ-17.2). */}
-              {!lookupVenue.eligible && lookupVenue.reason ? (
+              {!forSharedPage && !lookupVenue.eligible && lookupVenue.reason ? (
                 <Text variant="caption" tone="muted">
                   {`Unavailable: ${lookupVenue.reason}`}
                 </Text>
@@ -227,6 +239,9 @@ export function VenuePicker({
             />
           </Pressable>
         ) : null}
+
+        {/* Always there, whatever was found: the person they mean may not be on ResNeo (CO-3). */}
+        {forSharedPage ? null : <InviteSomeoneNew />}
       </ScrollView>
     </View>
   );

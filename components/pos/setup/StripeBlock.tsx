@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 
 import { StatusLine } from '@/components/pos/setup/parts';
+import { StripeFeeLine } from '@/components/payments/StripeFeeLine';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { openStripeOnboarding, STRIPE_ONBOARDING_COPY } from '@/lib/payments/stripe-onboarding';
+import { canCarryOnWithStripe, CARRY_ON_WITH_STRIPE_LABEL, stripeCardStatus, stripeStateCopy } from '@/lib/payments/stripe-connect-copy';
 import { setupT } from '@/lib/pos/setup/copy';
 import { useStripeConnect, useStripeConnectLink } from '@/lib/queries/useBillingStatus';
 import { ROLES_COPY } from '@/lib/roles/roles';
@@ -18,7 +20,12 @@ export type StripeState = 'none' | 'pending' | 'done';
  * sent yet), checking (details sent, charges not on yet), or connected. Read again whenever the app
  * comes back to the front, which is how the owner comes back from Stripe's own pages.
  */
-export function useStripeState(): { state: StripeState; loading: boolean; refetch: () => void } {
+export function useStripeState(): {
+  state: StripeState;
+  status: ReturnType<typeof stripeCardStatus> | null;
+  loading: boolean;
+  refetch: () => void;
+} {
   const query = useStripeConnect(true);
   const { refetch: refetchVenue } = useVenueContext();
   const refetchStripe = query.refetch;
@@ -32,7 +39,7 @@ export function useStripeState(): { state: StripeState; loading: boolean; refetc
   }, [refetchStripe, refetchVenue]);
   const status = query.data ?? null;
   const state: StripeState = !status ? 'none' : status.charges_enabled ? 'done' : status.details_submitted ? 'pending' : 'none';
-  return { state, loading: query.isLoading, refetch: () => void refetchStripe() };
+  return { state, status: status ? stripeCardStatus(status) : null, loading: query.isLoading || (query.isPaused && query.data === undefined), refetch: () => void refetchStripe() };
 }
 
 /**
@@ -45,7 +52,7 @@ export function useStripeState(): { state: StripeState; loading: boolean; refetc
  * every admin can.
  */
 export function StripeBlock({ isAdmin, title = true }: { isAdmin: boolean; title?: boolean }) {
-  const { state, loading, refetch } = useStripeState();
+  const { state, status, loading, refetch } = useStripeState();
   const link = useStripeConnectLink();
   const { venue, refetch: refetchVenue } = useVenueContext();
   const canConnect = isAdmin && venue?.current_user_billing_payouts_admins !== false;
@@ -53,7 +60,6 @@ export function StripeBlock({ isAdmin, title = true }: { isAdmin: boolean; title
 
   if (loading) return null;
   if (state === 'done') return <StatusLine tone="done">{setupT('setup.cards.stripe.done')}</StatusLine>;
-  if (state === 'pending') return <StatusLine tone="info">{setupT('setup.cards.stripe.pending')}</StatusLine>;
 
   const connect = () => {
     setError(null);
@@ -69,6 +75,36 @@ export function StripeBlock({ isAdmin, title = true }: { isAdmin: boolean; title
       onError: () => setError(setupT('app.setup.cards.stripe.failed')),
     });
   };
+
+  const errorLine = error ? (
+    <Text variant="caption" tone="danger" accessibilityRole="alert">
+      {error}
+    </Text>
+  ) : null;
+
+  // Details sent, cards not on yet: Stripe is checking them, or wants something more. It used to say
+  // "checking" either way (UX audit MO-7).
+  if (state === 'pending' && status) {
+    const copy = stripeStateCopy(status);
+    return (
+      <View style={styles.stack}>
+        <StatusLine tone="info">{`${copy.title}. ${copy.body}`}</StatusLine>
+        {canConnect && canCarryOnWithStripe(status) ? (
+          <Button
+            label={CARRY_ON_WITH_STRIPE_LABEL}
+            variant="secondary"
+            onPress={connect}
+            loading={link.isPending}
+            fullWidth
+          />
+        ) : null}
+        {errorLine}
+        <Text variant="bodySmall" tone="secondary">
+          {setupT('setup.cards.stripe.carryOn')}
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.stack}>
@@ -87,11 +123,8 @@ export function StripeBlock({ isAdmin, title = true }: { isAdmin: boolean; title
           {isAdmin ? ROLES_COPY['billing.only'] : setupT('app.setup.cards.stripe.adminOnly')}
         </Text>
       )}
-      {error ? (
-        <Text variant="caption" tone="danger" accessibilityRole="alert">
-          {error}
-        </Text>
-      ) : null}
+      <StripeFeeLine />
+      {errorLine}
     </View>
   );
 }

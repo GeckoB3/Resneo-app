@@ -6,7 +6,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 
-import { JoinMeansStep, JoinServicesStep, JoinSummaryList } from '@/components/linked/setup/JoinSteps';
+import { JoinMeansStep } from '@/components/linked/setup/JoinMeansStep';
+import { JoinServicesStep, JoinSummaryList } from '@/components/linked/setup/JoinSteps';
 import { defaultJoinDraft, joinChoicesFrom, type JoinDraft } from '@/lib/linked/join-choices';
 import type { JoinPreview } from '@/types/collectives';
 
@@ -60,7 +61,7 @@ describe('JoinServicesStep, your other services', () => {
     await render(<Harness />);
     expect(
       screen.getByText(
-        'Ticked ones are suggested to Host Business, who can add them to the Northside page as they are, in one go. Until Host Business adds them, they are parked while you are part of Northside, and so is any you untick. Bookings already made for them are not changed.',
+        'Ticked ones are suggested to Host Business, who can add them to the Northside page as they are, in one go. They all take bookings as usual until clients can book your business on that page. From then, any that are not on it are parked while you are part of Northside. Bookings already made for them are not changed.',
       ),
     ).toBeTruthy();
     expect(checked('Suggest them all to Host Business')).toBe(true);
@@ -80,7 +81,7 @@ describe('JoinServicesStep, your other services', () => {
       { service_id: 'own-1', choice: 'ask' },
       { service_id: 'own-2', choice: 'park' },
     ]);
-    expect(screen.getByText('• 1 of your services will be parked until you leave Northside.')).toBeTruthy();
+    expect(screen.getByText('• 1 of your services will be parked from when clients can book your business on the Northside page, until you leave.')).toBeTruthy();
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Suggest them all to Host Business'));
@@ -109,6 +110,52 @@ describe('JoinServicesStep, your other services', () => {
  * full access both ways, and the links stay after it leaves. Before this step 1 said only "Your clients
  * and bookings stay yours", and the links were named only when something blocked the join.
  */
+const readMore = (block: string) => fireEvent.press(screen.getByLabelText(`Read more: ${block}`));
+
+/** Seven points, three warnings and the links were one long read on a phone (UX audit CO-12). */
+describe('JoinMeansStep, three blocks', () => {
+  it('shows a line for each, with the detail closed until it is asked for', async () => {
+    await render(<JoinMeansStep preview={preview} host="Host Business" collective="Northside" />);
+    for (const id of ['join-block-yours', 'join-block-changes', 'join-block-seen']) expect(screen.getByTestId(id)).toBeTruthy();
+    expect(screen.queryByText(/^•/)).toBeNull();
+    expect(screen.queryByTestId('join-links-disclosure')).toBeNull();
+
+    await readMore('Yours stays yours');
+    expect(screen.getByLabelText('Show less: Yours stays yours').props.accessibilityState.expanded).toBe(true);
+    expect(screen.getAllByText(/^•/).length).toBeGreaterThan(2);
+    await fireEvent.press(screen.getByLabelText('Show less: Yours stays yours'));
+    expect(screen.queryByText(/^•/)).toBeNull();
+  });
+
+  it('keeps what needs doing in the open', async () => {
+    await render(
+      <JoinMeansStep
+        preview={{ ...preview, warnings: { no_stripe_paid_services: 2, form_services: 1, forms_off: true } }}
+        host="Host Business"
+        collective="Northside"
+      />,
+    );
+    expect(screen.getByText(/Stripe/)).toBeTruthy();
+  });
+});
+
+describe('JoinMeansStep, who sets prices (CO-4)', () => {
+  it('says members set their own, and names the services the host has locked', async () => {
+    await render(
+      <JoinMeansStep preview={{ ...preview, locked_services: ['Balayage', 'Gel polish'] }} host="Host Business" collective="Northside" />,
+    );
+    await readMore('Yours stays yours');
+    expect(screen.getByText(/You can set your own prices and times for your calendars/)).toBeTruthy();
+    expect(screen.getByText(/Host Business has locked the prices and times for Balayage and Gel polish\./)).toBeTruthy();
+  });
+
+  it('names none when none is locked, or an older server does not say', async () => {
+    await render(<JoinMeansStep preview={preview} host="Host Business" collective="Northside" />);
+    await readMore('Yours stays yours');
+    expect(screen.queryByText(/has locked the prices and times for/)).toBeNull();
+  });
+});
+
 describe('JoinMeansStep, what joining gives', () => {
   const withLinks: JoinPreview = {
     ...preview,
@@ -120,6 +167,8 @@ describe('JoinMeansStep, what joining gives', () => {
 
   it('names every business, host first, what their teams can do, and that the links last', async () => {
     await render(<JoinMeansStep preview={withLinks} host="Host Business" collective="Northside" />);
+    await readMore('What they can see');
+    await readMore('Yours stays yours');
     expect(screen.getByText('Your links with the businesses in it')).toBeTruthy();
     const names = screen.getAllByText(/^(Host Business|Light 16)$/).map((n) => n.props.children);
     expect(names).toEqual(['Host Business', 'Light 16']);
@@ -134,6 +183,7 @@ describe('JoinMeansStep, what joining gives', () => {
 
   it('still says what joining gives when every link is already in place, and on an older server', async () => {
     await render(<JoinMeansStep preview={{ ...preview, links: undefined }} host="Host Business" collective="Northside" />);
+    await readMore('What they can see');
     expect(screen.getByText('Your links with the businesses in it')).toBeTruthy();
     expect(screen.getByText(/^These links stay if you leave Northside/)).toBeTruthy();
   });

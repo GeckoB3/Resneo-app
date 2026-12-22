@@ -5,17 +5,21 @@ import { useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CalendarHoursOffer } from '@/components/availability/CalendarHoursOffer';
 import { HoursMismatchAdvice } from '@/components/availability/HoursMismatchAdvice';
 import { AvailabilityBlocksSection } from '@/components/manage/AvailabilityBlocksSection';
 import { OpeningHoursEditor } from '@/components/manage/OpeningHoursEditor';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
+import { useJustSaved, useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { Screen } from '@/components/ui/Screen';
-import { DetailSkeleton } from '@/components/ui/Skeletons';
+import { ScreenWaiting } from '@/components/ui/ScreenWaiting';
 import { Text } from '@/components/ui/Text';
 import { ApiError, isRequiresConfirmationBody } from '@/lib/api/client';
 import { describeVenueWeeklyMismatch } from '@/lib/calendar/hours-mismatch';
+import { offerCalendars, weeklyCalendarOffers } from '@/lib/calendar/hours-offer-stored';
+import { calendarDateInTimeZone } from '@/lib/dates/venue-dates';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { usePractitioners } from '@/lib/queries/usePractitioners';
 import { useUpdateOpeningHours } from '@/lib/queries/useVenueSettings';
@@ -104,7 +108,7 @@ const CLOSED_EVERY_DAY_ADVICE =
 
 /** Business hours — weekly opening-hours editor (admin) / read-only view (staff). */
 export default function BusinessHoursScreen() {
-  const { venue, isLoading, refetch } = useVenueContext();
+  const { venue, isLoading, isError, refetch } = useVenueContext();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const update = useUpdateOpeningHours();
@@ -119,6 +123,11 @@ export default function BusinessHoursScreen() {
   const rosterQuery = usePractitioners({ enabled: isAdmin });
   /** After a save: which calendars the new hours leave outside (guests cannot book those hours). */
   const [advice, setAdvice] = useState<string | null>(null);
+  /**
+   * The week just saved, and the one before it: opened for longer, calendars that kept the old hours
+   * are offered the new ones (AS-4). `key` starts the offer afresh with each save.
+   */
+  const [change, setChange] = useState<{ key: number; before: OpeningHours | null; after: OpeningHours } | null>(null);
   /**
    * Sent here by the diary's clock button: scroll to the closures card, since
    * the web's dialog opens on its "Closures & amended hours" tab and landing on
@@ -158,9 +167,12 @@ export default function BusinessHoursScreen() {
   // Compare canonical-to-canonical so a legacy-shape venue isn't flagged dirty on load.
   const original = JSON.stringify(canonicalizeOpeningHours(venue?.opening_hours));
   const hasChanges = draft !== null && JSON.stringify(draft) !== original;
+  const [justSaved, markDraftSaved] = useJustSaved(JSON.stringify(draft));
+  const leaveGuard = useLeaveGuard({ dirty: isAdmin && hasChanges && !justSaved });
 
   function markSaved() {
     hapticSuccess();
+    markDraftSaved();
     setSaved(true);
     if (draft) {
       setAdvice(
@@ -168,6 +180,9 @@ export default function BusinessHoursScreen() {
           ? CLOSED_EVERY_DAY_ADVICE
           : describeVenueWeeklyMismatch(rosterQuery.data?.practitioners ?? [], draft),
       );
+      // `venue` here is the one this save started from, before it is fetched again.
+      const before = venue?.opening_hours ?? null;
+      setChange((prev) => ({ key: (prev?.key ?? 0) + 1, before, after: draft }));
     }
     // Auto-clear the success message after 2500 ms so it doesn't linger indefinitely.
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
@@ -223,12 +238,13 @@ export default function BusinessHoursScreen() {
   }
 
   const header = <Stack.Screen options={{ headerShown: true, title: 'Business hours' }} />;
+  const calendars = offerCalendars(rosterQuery.data?.practitioners ?? []);
 
   if (isLoading || draft === null) {
     return (
       <Screen padded={false}>
         {header}
-        <DetailSkeleton />
+        <ScreenWaiting failed={!venue && isError} onRetry={() => void refetch()} />
       </Screen>
     );
   }
@@ -304,6 +320,19 @@ export default function BusinessHoursScreen() {
           actionHref={{ pathname: '/availability', params: { tab: 'hours' } }}
           onDismiss={() => setAdvice(null)}
         />
+        {change && calendars.length > 0 ? (
+          <CalendarHoursOffer
+            key={change.key}
+            offers={weeklyCalendarOffers(
+              calendars,
+              change.before,
+              change.after,
+              calendarDateInTimeZone(new Date(), venue?.timezone ?? 'Europe/London'),
+            )}
+            total={calendars.length}
+            onDismiss={() => setChange(null)}
+          />
+        ) : null}
 
         {/* ---- Closures & amended hours card ---- */}
         <View onLayout={(e) => setClosuresY(e.nativeEvent.layout.y)}>
@@ -363,6 +392,7 @@ export default function BusinessHoursScreen() {
           if (!update.isPending) setAckConfirm(null);
         }}
       />
+      {leaveGuard.dialog}
     </Screen>
   );
 }

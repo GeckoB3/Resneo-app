@@ -2,6 +2,7 @@ import {
   collectiveBadge,
   collectiveServiceLines,
   collectiveStatusBadge,
+  isHeldBack,
   isManagedByHost,
   isParked,
   suggestActionFor,
@@ -115,6 +116,26 @@ describe('collective services', () => {
   });
 });
 
+describe('a service off the page before the page takes bookings (CO-1)', () => {
+  const open = { id: 'svc-3', collective: block({ role: 'parked', venue_role: 'member', held_back: false }) };
+
+  it('is not called parked, and says it still takes bookings', () => {
+    expect(isHeldBack(open)).toBe(false);
+    expect(collectiveBadge(open)).toEqual({ label: 'Not on the page', tone: 'neutral' });
+    expect(collectiveServiceLines(open)[0]).toMatch(/takes bookings as usual/);
+    expect(venueCollectiveOf([open])?.heldBack).toBe(false);
+  });
+
+  it('can still be suggested to the host', () => {
+    expect(suggestActionFor(open, { isAdmin: true, collective: venueCollectiveOf([open]), suggestedIds: new Set() })?.canSuggest).toBe(true);
+  });
+
+  it('is held back on a server that does not say', () => {
+    expect(isHeldBack({ collective: block({ role: 'parked' }) })).toBe(true);
+    expect(isHeldBack({ collective: block({ role: 'master' }) })).toBe(false);
+  });
+});
+
 describe('venueCollectiveOf', () => {
   it('is null outside a collective', () => {
     expect(venueCollectiveOf([{}, { collective: null }])).toBeNull();
@@ -123,7 +144,7 @@ describe('venueCollectiveOf', () => {
   it("reads the side from the block's own venue_role, never from the roles", () => {
     // A member whose services are all parked would read as the host if guessed from the roles.
     const member = venueCollectiveOf([{ collective: block({ role: 'parked', venue_role: 'member' }) }]);
-    expect(member).toEqual({ id: 'col-1', name: 'Northside', hostVenueName: 'Bright Cuts', isHost: false });
+    expect(member).toEqual({ id: 'col-1', name: 'Northside', hostVenueName: 'Bright Cuts', isHost: false, heldBack: true });
     expect(venueCollectiveOf([{ collective: block({ role: 'replica', venue_role: 'host' }) }])?.isHost).toBe(true);
   });
 
@@ -134,7 +155,7 @@ describe('venueCollectiveOf', () => {
 });
 
 describe('suggestActionFor (web "Suggest to {host}")', () => {
-  const member = { id: 'col-1', name: 'Northside', hostVenueName: 'Host Business', isHost: false };
+  const member = { id: 'col-1', name: 'Northside', hostVenueName: 'Host Business', isHost: false, heldBack: true };
   const parked = { id: 'svc-3', collective: block({ role: 'parked' }) };
   const none = new Set<string>();
 

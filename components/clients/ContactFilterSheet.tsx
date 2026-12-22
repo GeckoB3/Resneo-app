@@ -7,6 +7,7 @@ import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Input } from '@/components/ui/Input';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { hapticSelect } from '@/lib/haptics';
 import { usePractitioners } from '@/lib/queries/usePractitioners';
@@ -329,6 +330,8 @@ export function ContactFilterSheet({
                 <Text variant="caption" tone="muted">
                   Loading team…
                 </Text>
+              ) : practitionersQuery.isError && !practitionersQuery.data ? (
+                <InlineLoadError onRetry={() => void practitionersQuery.refetch()} />
               ) : practitioners.length === 0 ? (
                 <Text variant="caption" tone="muted">
                   No staff to filter by.
@@ -361,6 +364,8 @@ export function ContactFilterSheet({
                 <Text variant="caption" tone="muted">
                   Loading services…
                 </Text>
+              ) : servicesQuery.isError && !servicesQuery.data ? (
+                <InlineLoadError onRetry={() => void servicesQuery.refetch()} />
               ) : services.length === 0 ? (
                 <Text variant="caption" tone="muted">
                   No services to filter by.

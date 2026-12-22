@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { apiFetch } from '@/lib/api/client';
+import type { MembershipPrice } from '@/lib/customer/membership-price-label';
 import { isBackendConfigured } from '@/lib/env';
 import { queryKeys } from '@/lib/queries/keys';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
@@ -45,15 +46,15 @@ export interface MembershipProduct {
 /**
  * A membership on offer.
  *
- * NO price. The route selects `stripe_price_id` rather than an amount, because
- * a recurring price lives in Stripe and can carry intervals and trials this
- * table does not model. Printing a number the server did not give would be
- * inventing one, about money, on a subscription.
+ * `price` is read from Stripe by the server: null when it could not be, absent
+ * from an older server. Without one the membership is not for sale in the app,
+ * because printing a number the server did not give would be inventing one.
  */
 export interface MembershipCatalogProduct {
   id: string;
   name: string;
   venue_id: string;
+  price?: MembershipPrice | null;
 }
 
 interface MembershipsResponse {

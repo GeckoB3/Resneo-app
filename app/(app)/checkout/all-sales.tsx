@@ -12,9 +12,8 @@ import { SearchBar } from '@/components/ui/SearchBar';
 import { ListSkeleton } from '@/components/ui/Skeletons';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
-import { posFinishingOpen } from '@/lib/pos/pos-enabled';
 import { usePosEnabled, usePosSaleList } from '@/lib/queries/usePos';
-import { useStaffMe } from '@/lib/queries/useStaffMe';
+import { useSalesHistory } from '@/lib/queries/useSalesHistory';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { spacing } from '@/theme/index';
 
@@ -25,22 +24,29 @@ import { spacing } from '@/theme/index';
  *
  * Sales history (POS Part 5, design section 7.2; the web's `hist.*`): with Checkout off at a venue
  * that has had it, admins keep this list, read only, from More; each sale opens read only with
- * refunds, as on the web. The list's route stays open with Checkout off.
+ * refunds, as on the web. The list's route stays open with Checkout off. A business that has never
+ * had Checkout opens it from Reports once "Take an amount" has been used (UX audit MO-2).
  */
 export default function AllSalesScreen() {
   const t = usePosT();
   const router = useRouter();
   const posEnabled = usePosEnabled();
   const { venue } = useVenueContext();
-  const staff = useStaffMe();
-  const isAdmin = (staff.data?.staff?.role ?? venue?.current_user_role) === 'admin';
-  const history = !posEnabled && isAdmin && posFinishingOpen(venue);
+  const { history, hadCheckout, loading: accessLoading } = useSalesHistory();
   const [search, setSearch] = useState('');
-  const sales = usePosSaleList({ q: search.trim().length >= 1 ? search : null }, { finishing: history });
+  const sales = usePosSaleList({ q: search.trim().length >= 1 ? search : null }, { reports: history });
   const rows = sales.data?.sales ?? [];
 
   const header = <Stack.Screen options={{ headerShown: true, title: history ? t('hist.link') : t('till.tab.all') }} />;
 
+  if (accessLoading) {
+    return (
+      <Screen padded={false}>
+        {header}
+        <ListSkeleton />
+      </Screen>
+    );
+  }
   if (!posEnabled && !history) {
     return (
       <Screen>
@@ -57,11 +63,12 @@ export default function AllSalesScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={sales.isRefetching} onRefresh={() => void sales.refetch()} />}
         keyboardShouldPersistTaps="handled">
-        {history ? <Notice tone="warning">{t('hist.banner', { venue: venue?.name?.trim() || 'your business' })}</Notice> : null}
+        {history && hadCheckout ? <Notice tone="warning">{t('hist.banner', { venue: venue?.name?.trim() || 'your business' })}</Notice> : null}
         <SearchBar value={search} onChangeText={setSearch} placeholder={t('sales.search')} onClear={() => setSearch('')} />
         {sales.isLoading ? (
           <ListSkeleton />
-        ) : sales.isError ? (
+        ) : sales.isError || (!sales.data && sales.isPaused) ? (
+          // With no connection the read waits: that is not "no sales".
           <ErrorState
             message={sales.error instanceof ApiError ? sales.error.message : t('common.networkError')}
             onRetry={() => void sales.refetch()}

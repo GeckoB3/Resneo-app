@@ -14,9 +14,10 @@
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockPush }),
   useFocusEffect: () => undefined,
 }));
 
@@ -101,10 +102,6 @@ let mockCollectives: Record<string, unknown>[] = [];
 let mockOwnPage: Record<string, unknown> | null = null;
 jest.mock('@/lib/queries/useCollectives', () => ({
   useCollectives: () => ({ data: { collectives: mockCollectives, own_page: mockOwnPage }, isLoading: false, refetch: jest.fn() }),
-}));
-// The combined scope's manager is exercised in its own tests.
-jest.mock('@/components/linked/CombinedPageScopeContent', () => ({
-  CombinedPageScopeContent: () => null,
 }));
 
 let mockVenue: Record<string, unknown> | null;
@@ -212,51 +209,17 @@ function liveCollective(over: Record<string, unknown> = {}) {
   };
 }
 
-describe('Booking page: the combined page’s embed and QR code (web 4a05756e)', () => {
-  it('opens on the combined page with its own embed code and QR code, and no choice', async () => {
+describe('Booking page: a business in a collective (CO-15)', () => {
+  it('points at Manage Collective for the shared booking page, and edits none of it here', async () => {
     mockCollectives = [liveCollective()];
     await act(async () => {
       render(<BookingPageScreen />);
     });
-
-    expect(screen.getByText(/show the Glow Collective combined booking page/)).toBeTruthy();
-    expect(screen.getByText(/<iframe src="https:\/\/app\.example\.com\/embed\/c\/glow"/)).toBeTruthy();
-    expect(screen.queryByText('What to embed')).toBeNull();
-    expect(screen.getByText(/Leave it empty to use the combined page’s own colour/)).toBeTruthy();
-    expect(screen.getByTestId('qr-card').props.children).toBe('https://app.example.com/book/c/glow');
-
-    await press(() => screen.getByText('Copy code'));
-    expect(mockSetStringAsync.mock.calls[0][0]).toContain('/embed/c/glow');
-  });
-
-  it('gives a member business the same embed and QR code as the host', async () => {
-    mockCollectives = [liveCollective({ isHost: false, hostVenueId: 'v2' })];
-    await act(async () => {
-      render(<BookingPageScreen />);
-    });
-
-    expect(screen.getByText(/show the Glow Collective combined booking page/)).toBeTruthy();
-    expect(screen.getByTestId('qr-card').props.children).toBe('https://app.example.com/book/c/glow');
-  });
-
-  it('points the QR code at an adopted member address, while the embed stays the collective’s', async () => {
-    mockCollectives = [liveCollective({ slugStrategy: 'adopt_member', adoptedVenueId: 'v2' })];
-    await act(async () => {
-      render(<BookingPageScreen />);
-    });
-
-    expect(screen.getByText(/embed\/c\/glow/)).toBeTruthy();
-    expect(screen.getByTestId('qr-card').props.children).toBe('https://app.example.com/book/second-studio');
-  });
-
-  it('carries the business’s accent colour, one setting shared with its own widget', async () => {
-    mockCollectives = [liveCollective()];
-    mockVenue = { ...(mockVenue as Record<string, unknown>), embed_accent_colour: '4F46E5' };
-    await act(async () => {
-      render(<BookingPageScreen />);
-    });
-
-    expect(screen.getByText(/embed\/c\/glow\?accent=4f46e5/)).toBeTruthy();
+    expect(screen.getByTestId('shared-page-link')).toBeTruthy();
+    expect(screen.queryByTestId('qr-card')).toBeNull();
+    expect(screen.queryByText('Embed on your website')).toBeNull();
+    await press(() => screen.getByText('Open the shared booking page settings'));
+    expect(mockPush).toHaveBeenCalledWith('/collective-area?tab=page');
   });
 
   it('offers the own page’s "What to embed" choice, and the QR code follows it', async () => {
@@ -271,36 +234,13 @@ describe('Booking page: the combined page’s embed and QR code (web 4a05756e)',
     expect(screen.getByText(/<iframe src="https:\/\/app\.example\.com\/embed\/plus-1"/)).toBeTruthy();
     expect(screen.getByTestId('qr-card').props.children).toBe('https://app.example.com/book/plus-1');
 
-    await press(() => screen.getByLabelText('Business collective: Glow Collective'));
-    expect(screen.getByText('This embeds the combined collective booking page.')).toBeTruthy();
+    await press(() => screen.getByLabelText('Shared booking page: Glow Collective'));
+    expect(screen.getByText('This embeds the shared booking page.')).toBeTruthy();
     expect(screen.getByText(/<iframe src="https:\/\/app\.example\.com\/embed\/c\/glow"/)).toBeTruthy();
     expect(screen.getByTestId('qr-card').props.children).toBe('https://app.example.com/book/c/glow');
 
     await press(() => screen.getByLabelText('My business only (Plus One Salon)'));
     expect(screen.getByText(/embed\/plus-1"/)).toBeTruthy();
-  });
-
-  it('saves the accent, and the confirmation fades after 2.5 s as on the web', async () => {
-    jest.useFakeTimers();
-    try {
-      mockCollectives = [liveCollective()];
-      await act(async () => {
-        render(<BookingPageScreen />);
-      });
-      // The combined scope has one colour field: the accent.
-      await changeText(screen.getByPlaceholderText('#003b6f'), '#d0c0b0');
-      await act(async () => {
-        jest.advanceTimersByTime(700);
-      });
-      expect(mockUpdateVenueAsync).toHaveBeenCalledWith({ embed_accent_colour: 'd0c0b0' });
-      expect(screen.getByText('Accent colour saved.')).toBeTruthy();
-      await act(async () => {
-        jest.advanceTimersByTime(2500);
-      });
-      expect(screen.queryByText('Accent colour saved.')).toBeNull();
-    } finally {
-      jest.useRealTimers();
-    }
   });
 
   it('shows no embed for a combined page that is not live yet', async () => {

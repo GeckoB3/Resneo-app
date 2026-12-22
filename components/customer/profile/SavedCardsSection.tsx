@@ -7,6 +7,7 @@ import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { useRemoveSavedCardFlow } from '@/components/customer/profile/RemoveSavedCardFlow';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import {
   useAccountCards,
@@ -40,7 +41,7 @@ export function LegacySavedCardsSection() {
   const activeVenueId = venueId ?? venues[0]?.venue_id ?? null;
   const activeVenue = venues.find((v) => v.venue_id === activeVenueId);
 
-  const { data, isLoading } = useSavedCards(activeVenueId);
+  const { data, isLoading, isError, refetch } = useSavedCards(activeVenueId);
   const remove = useRemoveCard(activeVenueId);
   const purchase = useCustomerPurchase();
 
@@ -70,6 +71,8 @@ export function LegacySavedCardsSection() {
         <Text variant="bodySmall" tone="secondary" style={styles.gap}>
           Loading…
         </Text>
+      ) : isError && !data ? (
+        <InlineLoadError onRetry={() => void refetch()} />
       ) : cards.length === 0 ? (
         <Text variant="bodySmall" tone="secondary" style={styles.gap}>
           No card saved with {activeVenue?.venue_name ?? 'this business'}.

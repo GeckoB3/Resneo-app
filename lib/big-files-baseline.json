@@ -8,6 +8,5 @@
   "lib/pos/copy.ts": 1770,
   "app/(app)/availability.tsx": 1710,
   "components/calendar/AllCalendarsDayGrid.tsx": 1683,
-  "app/(app)/reports.tsx": 1530,
   "components/bookings/TakePaymentSheet.tsx": 1570
 }

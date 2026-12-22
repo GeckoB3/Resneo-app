@@ -119,7 +119,7 @@ export default function ClientsToCheckScreen() {
     setIndex(0);
   }, [pageEmptied]);
 
-  if (!staffQuery.isLoading && !isAdmin) {
+  if (staffQuery.data && !isAdmin) {
     return (
       <Screen>
         {header}
@@ -148,13 +148,13 @@ export default function ClientsToCheckScreen() {
       </Screen>
     );
   }
-  if (query.isError) {
+  if (query.isError || !staffQuery.data) {
     return (
       <Screen>
         {header}
         <ErrorState
           message={query.error instanceof ApiError ? query.error.message : clientSharingCopy('cs.error.generic')}
-          onRetry={() => void query.refetch()}
+          onRetry={() => void (staffQuery.data ? query : staffQuery).refetch()}
           retryLabel={clientSharingCopy('cs.error.retry')}
         />
       </Screen>

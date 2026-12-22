@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
-import { addMinutesToTime, timeToMinutes } from '@/lib/booking/booking-format';
+import { addMinutesToTime, formatBookingTime, timeToMinutes } from '@/lib/booking/booking-format';
 import { formatDayHeading } from '@/lib/dates/venue-dates';
 import type { MultiServiceSegment } from '@/lib/booking/multi-service-chain';
 import { chainTotalPence } from '@/lib/booking/multi-service-chain';
@@ -17,14 +17,6 @@ import type { AppointmentCatalogPractitioner } from '@/types/appointment-catalog
 
 /** Max consecutive services in one visit — matches the server (`services.min(1).max(4)`). */
 export const MAX_MULTI_SERVICE_SEGMENTS = 4;
-
-function fmtTime(time: string): string {
-  const [h, m] = time.slice(0, 5).split(':');
-  const hour = Number(h);
-  const suffix = hour >= 12 ? 'pm' : 'am';
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hour12}:${m}${suffix}`;
-}
 
 type MultiServiceReviewStepProps = {
   segments: MultiServiceSegment[];
@@ -137,7 +129,7 @@ export function MultiServiceReviewStep({
                       do, so it adds up to the total; the add-ons are named below.
                       It read "55 min · £35.00" against a £45.00 total. */}
                   <Text variant="caption" tone="muted">
-                    {fmtTime(seg.startTime)}–{fmtTime(endTime)} · {seg.durationMinutes} min
+                    {formatBookingTime(seg.startTime)}–{formatBookingTime(endTime)} · {seg.durationMinutes} min
                     {seg.pricePence != null
                       ? ` · ${formatPence(seg.pricePence + (seg.addonTotalPence ?? 0))}`
                       : ''}

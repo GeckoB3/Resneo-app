@@ -101,11 +101,6 @@ export function AddonsStep({ groups, value, onChange, onContinue, serviceName }:
                   ) : null}
                 </View>
               ) : null}
-              {group.group.prompt_to_client ? (
-                <Text variant="bodySmall" tone="secondary">
-                  {group.group.prompt_to_client}
-                </Text>
-              ) : null}
               {group.addons.map((addon) => {
                 const isSelected = selected.has(addon.id);
                 const extra = extraLabel(addon.additional_price_pence, addon.additional_duration_minutes);

@@ -198,14 +198,14 @@ describe('ClassBookingFlow: Full (E-9)', () => {
     await press(() => screen.getByText('Continue'));
 
     expect(screen.getByText('Choose a session')).toBeTruthy();
-    const pm = screen.getByLabelText('6:00pm, full');
+    const pm = screen.getByLabelText('18:00, full');
     expect(pm.props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText('1h · Full')).toBeTruthy();
     // Nothing chosen yet: the open session is not auto-picked when a full one shares the date.
-    expect(screen.getByLabelText('9:00am').props.accessibilityState).toMatchObject({ selected: false });
+    expect(screen.getByLabelText('09:00').props.accessibilityState).toMatchObject({ selected: false });
 
-    await press(() => screen.getByLabelText('9:00am'));
-    expect(screen.getByLabelText('9:00am').props.accessibilityState).toMatchObject({ selected: true });
+    await press(() => screen.getByLabelText('09:00'));
+    expect(screen.getByLabelText('09:00').props.accessibilityState).toMatchObject({ selected: true });
   });
 });
 

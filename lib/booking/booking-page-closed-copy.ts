@@ -3,8 +3,8 @@
 // here, which booking-page-closed-copy.sync.test.ts checks.
 // ---- copied from the web below this line ----
 /**
- * The words for "Booking page closed" (`venues.booking_page_closed`): Settings, Booking settings,
- * the closed page guests see, and the refusals. The app's Booking settings screen reads the same
+ * The words for "Booking page closed" (`venues.booking_page_closed`): the switch at the top of
+ * Settings, Booking Page, the closed page guests see, and the refusals. The app's Booking settings screen reads the same
  * sentences: its `lib/booking/booking-page-closed-copy.ts` is generated from this file by
  * `npm run copy:shared` (scripts/copy-shared.mjs), so it imports nothing. Edit here, then run it.
  */
@@ -21,7 +21,7 @@ export const BOOKING_PAGE_CLOSED_SELF_RESCHEDULE_OFF =
   'Client self-reschedule is off, so clients can cancel from their link but not change the time. Switch it on under Optional booking features to let them move their appointment.';
 
 export const BOOKING_PAGE_CLOSED_IN_COLLECTIVE_MESSAGE =
-  'Your booking page cannot be closed while your business is part of a collective, because clients book through the collective’s shared page.';
+  'Your booking page cannot be closed while your business is part of a collective, because clients book through the collective’s shared booking page.';
 
 /** The question before closing. */
 export const BOOKING_PAGE_CLOSED_CONFIRM_TITLE = 'Close your booking page?';
@@ -31,16 +31,16 @@ export const BOOKING_PAGE_CLOSED_CONFIRM_LABEL = 'Close booking page';
 
 /** Joining or starting a collective while the booking page is closed (review 14 Dec 2026). */
 export const BOOKING_PAGE_CLOSED_JOIN_MESSAGE =
-  'Your booking page is closed. Open it again in Settings, Booking settings, before joining a collective, because clients book through the collective’s shared page.';
+  'Your booking page is closed. Open it again in Settings, under Close your booking page, before joining a collective, because clients book through the collective’s shared booking page.';
 export const BOOKING_PAGE_CLOSED_CREATE_MESSAGE =
-  'Your booking page is closed. Open it again in Settings, Booking settings, before starting a collective, because clients book through the collective’s shared page.';
+  'Your booking page is closed. Open it again in Settings, under Close your booking page, before starting a collective, because clients book through the collective’s shared booking page.';
 
 export const BOOKING_PAGE_CLOSED_SAVED_ON = 'Booking page closed. Clients now see your contact details instead.';
 export const BOOKING_PAGE_CLOSED_SAVED_OFF = 'Booking page open. Clients can book online again.';
 
-/** The Booking Page tab, while closed. */
+/** Under the switch while the page is closed. */
 export const BOOKING_PAGE_CLOSED_NOTICE =
-  'Your booking page is closed. Clients see your contact details instead of times to book. You can still design it here, ready for when you open it again in Booking settings.';
+  'Your booking page is closed. Clients see your contact details instead of times to book. You can still design it, ready for when you open it again.';
 
 /** The closed page guests see. */
 export function bookingPageClosedTitle(venueName: string | null | undefined): string {

@@ -25,6 +25,8 @@ type UseAppointmentAvailabilityParams = {
   durationMinutes?: number | null;
   /** Modify flows: free the booking's own slot so it stays selectable. */
   excludeBookingId?: string | null;
+  /** The other services of a visit moved as one: none of them is in the visit's own way. */
+  excludeBookingIds?: string[];
   /**
    * A new staff booking's source. `phone` holds the list to the guest's date rules, as the save is
    * (web QA 2026-11-08 SCH-F15: the list showed times the save then refused). Moves send none.
@@ -45,6 +47,7 @@ function availabilityPath(params: {
   addonIds?: string[];
   durationMinutes?: number | null;
   excludeBookingId?: string | null;
+  excludeBookingIds?: string[];
   source?: StaffBookingSource | null;
 }): string {
   const search = new URLSearchParams({
@@ -56,6 +59,9 @@ function availabilityPath(params: {
   if (params.variantId) search.set('variant_id', params.variantId);
   if (params.durationMinutes != null) search.set('duration_minutes', String(params.durationMinutes));
   if (params.excludeBookingId) search.set('exclude_booking_id', params.excludeBookingId);
+  if (params.excludeBookingIds && params.excludeBookingIds.length > 0) {
+    search.set('exclude_booking_ids', params.excludeBookingIds.join(','));
+  }
   if (params.source) search.set('source', params.source);
   for (const id of params.addonIds ?? []) {
     search.append('addon_ids', id);
@@ -78,6 +84,7 @@ export function useAppointmentAvailability({
   addonIds,
   durationMinutes,
   excludeBookingId,
+  excludeBookingIds,
   source = null,
   enabled = true,
 }: UseAppointmentAvailabilityParams) {
@@ -100,7 +107,9 @@ export function useAppointmentAvailability({
       variantId,
       addonsKey,
       durationMinutes,
-      excludeBookingId,
+      excludeBookingIds && excludeBookingIds.length > 0
+        ? [excludeBookingId ?? '', ...excludeBookingIds].join(',')
+        : excludeBookingId,
       source,
     ),
     enabled: queryEnabled,
@@ -118,6 +127,7 @@ export function useAppointmentAvailability({
           addonIds,
           durationMinutes,
           excludeBookingId,
+          excludeBookingIds,
           source,
         }),
         { accessToken },
@@ -242,6 +252,8 @@ export function useAnyPractitionerAvailability({
     slots,
     isLoading,
     isFetching,
+    /** With no connection a read waits: somebody has not been asked about yet. */
+    isPaused: results.some((r) => r.isPaused && r.data === undefined),
     isError,
     error,
     /** Practitioners whose availability could not be read; 0 when all loaded. */

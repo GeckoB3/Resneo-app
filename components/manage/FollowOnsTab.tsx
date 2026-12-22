@@ -122,7 +122,7 @@ export function FollowOnsTab({
         <View style={[styles.banner, { borderColor: colors.brand, backgroundColor: colors.brandSubtle }]}>
           <Text variant="bodySmall">
             <Text variant="bodySmall" style={styles.bold}>
-              Set by {firstSetter.host_name} for the collective page.
+              Set by {firstSetter.host_name} for the shared booking page.
             </Text>{' '}
             Your clients on the {firstSetter.collective_name} page are asked these questions. Only {firstSetter.host_name} can
             change them.

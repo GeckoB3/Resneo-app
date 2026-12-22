@@ -27,7 +27,8 @@ import {
   ReportCalendarProvider,
   useReportCalendarFilter,
 } from '@/components/reports/ReportCalendarFilter';
-import { StaffPosReportsPanel } from '@/components/reports/pos/StaffPosReportsPanel';
+import { SimpleTakingsSection } from '@/components/reports/pos/SimpleTakingsSection';
+import { StaffReports } from '@/components/reports/StaffReports';
 import { DataExportCard } from '@/components/reports/DataExportCard';
 import { EventTicketTiersCard } from '@/components/reports/EventTicketTiersCard';
 import { HistorySection } from '@/components/reports/HistorySection';
@@ -181,6 +182,10 @@ export default function ReportsScreen() {
   // The renamed figures and the POS export kinds follow `visible` (web `posReportsVisible`).
   const posReportsVisible = posAccess.data?.visible === true;
   const showPosTabs = posReportsVisible && posAccess.data?.can_view === true;
+  // Takings without Checkout (UX audit MO-1): the short tab, on the server's word. An older server
+  // sends none of these fields, so nothing changes there.
+  const simpleTakings = !posReportsVisible && posAccess.data?.can_view_takings === true;
+  const showTakings = showPosTabs || simpleTakings;
   const canExportPos = posAccess.data?.can_export === true;
   // Vouchers (UX spec §20.11): admins, while gift vouchers are switched on, which needs Checkout on.
   // Commission splits (2026-10-14): every admin, whether or not Checkout is on, since its routes no
@@ -192,7 +197,8 @@ export default function ReportsScreen() {
   // A link to a POS tab this venue or login does not have falls back to the Overview (once the
   // access answer is in; until then the tab waits on a skeleton, as on the web).
   const shownTab: MainTab =
-    ((mainTab === 'takings' || mainTab === 'sales') && !showPosTabs && !posAccessPending) ||
+    (mainTab === 'takings' && !showTakings && !posAccessPending) ||
+    (mainTab === 'sales' && !showPosTabs && !posAccessPending) ||
     (mainTab === 'vouchers' && !vouchersVisible && !posAccessPending) ||
     (mainTab === 'commission' && !commissionVisible) ||
     (mainTab === 'sms' && !smsVisible)
@@ -412,41 +418,8 @@ export default function ReportsScreen() {
   }
 
   if (!isAdmin) {
-    // A team member given `view_reports` sees Takings and Sales only (web `StaffPosReportsPanel`);
-    // everything else in Reports stays admin only, and the routes check again on every request.
-    if (posAccessPending) {
-      return (
-        <Screen>
-          {header}
-          <Text variant="bodySmall" tone="muted">
-            {reportsCopy('staff.loading')}
-          </Text>
-        </Screen>
-      );
-    }
-    if (showPosTabs) {
-      return (
-        <Screen scroll={false} padded={false}>
-          {header}
-          <StaffPosReportsPanel
-            canExport={canExportPos}
-            today={today}
-            initialTab={tabParam === 'sales' ? 'sales' : 'takings'}
-          />
-        </Screen>
-      );
-    }
     return (
-      <Screen>
-        {header}
-        {posReportsVisible ? (
-          <Text variant="bodySmall" tone="secondary">
-            {reportsCopy('staff.ask')}
-          </Text>
-        ) : (
-          <ErrorState message="Reports are only available to business admins." />
-        )}
-      </Screen>
+      <StaffReports access={posAccess} header={header} today={today} initialTab={tabParam === 'sales' ? 'sales' : 'takings'} />
     );
   }
 
@@ -578,10 +551,10 @@ export default function ReportsScreen() {
 
         {/* Overview / Revenue / Clients sub-tabs (web #191 added Revenue). The control is a
             scrollable chip row (`app.reports.chips`) in the web's order: Takings and Sales where
-            they exist (POS venues, P7-4), with Revenue reading "Booked value" as on the web
-            (§4.18), Vouchers for admins where the web shows it, and Commission splits for every
-            admin (2026-10-14). The five-option control stays for anyone without those. */}
-        {showPosTabs || commissionVisible || smsVisible ? (
+            they exist (POS venues, P7-4; Takings on its own without Checkout, MO-1), with Revenue
+            reading "Booked value" beside Takings, as on the web (§4.18), Vouchers for admins where
+            the web shows it, and Commission splits for every admin (2026-10-14). The five-option control stays for anyone without those. */}
+        {showTakings || commissionVisible || smsVisible ? (
           <ScrollView
             ref={tabStripRef}
             horizontal
@@ -594,14 +567,10 @@ export default function ReportsScreen() {
               [
                 { value: 'overview', label: 'Overview' },
                 { value: 'new-bookings', label: 'New bookings' },
-                { value: 'revenue', label: showPosTabs ? 'Booked value' : 'Revenue' },
+                { value: 'revenue', label: showTakings ? 'Booked value' : 'Revenue' },
                 { value: 'team', label: measuresCopy('team.tab') },
-                ...(showPosTabs
-                  ? [
-                      { value: 'takings', label: reportsCopy('tab.takings') },
-                      { value: 'sales', label: reportsCopy('tab.sales') },
-                    ]
-                  : []),
+                ...(showTakings ? [{ value: 'takings', label: reportsCopy('tab.takings') }] : []),
+                ...(showPosTabs ? [{ value: 'sales', label: reportsCopy('tab.sales') }] : []),
                 ...(vouchersVisible ? [{ value: 'vouchers', label: reportsCopy('tab.vouchers') }] : []),
                 ...(commissionVisible ? [{ value: 'commission', label: splitsT('rep.tab') }] : []),
                 { value: 'clients', label: `${clientWord}s` },
@@ -651,6 +620,11 @@ export default function ReportsScreen() {
       {/* ── Content ──────────────────────────────────────────────── */}
       {posTab && posAccessPending ? (
         <DetailSkeleton />
+      ) : shownTab === 'takings' && simpleTakings ? (
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <SimpleTakingsSection access={posAccess.data!} today={today} />
+          <View style={styles.spacer} />
+        </ScrollView>
       ) : posTab && showPosTabs ? (
         // Each POS tab picks its own dates and grain, as Revenue and New bookings do.
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -1136,32 +1110,28 @@ export default function ReportsScreen() {
                       posReportsVisible
                         ? reportsCopy('ov.depositsByBookingDate')
                         : isAppointmentVenue
-                          ? 'Payments & deposits'
+                          ? 'Deposits'
                           : 'Deposit summary'
                     }
                     basis={reportScopeCopy('basis.made')}
                     onExport={exportReport4}
                     exportDisabled={!deposit}
-                    exportBlockedMessage={
-                      isAppointmentVenue && !posReportsVisible
-                        ? 'There is no payment summary to export for this period.'
-                        : 'There is no deposit summary to export for this period.'
-                    }
+                    exportBlockedMessage="There is no deposit summary to export for this period."
                   />
                   <View style={styles.stats}>
                     <StatRow
-                      label="Total collected"
+                      label="Deposits collected"
                       value={money(deposit.total_collected_pence)}
                       accent="emerald"
                       badge={pill('deposits_collected_pence', 'money')}
                     />
                     <StatRow
-                      label="Total refunded"
+                      label="Deposits refunded"
                       value={money(deposit.total_refunded_pence)}
                       accent="amber"
                     />
                     <StatRow
-                      label="Total forfeited"
+                      label="Deposits forfeited"
                       value={money(deposit.total_forfeited_pence)}
                       accent="red"
                     />

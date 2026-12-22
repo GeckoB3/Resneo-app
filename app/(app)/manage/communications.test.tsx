@@ -322,7 +322,9 @@ describe('Communications — Google review request', () => {
       screen.getByDisplayValue(mockVenue.google_review_url as string),
       `  ${PLACE_ID}  `,
     );
-    await press(() => screen.getByText('Save changes'));
+    // Nothing to save, so the bar is put away (and hidden from screen readers).
+    expect(screen.queryByText('Save changes')).toBeNull();
+    await press(() => screen.getByText('Save changes', { includeHiddenElements: true }));
     expect(mockUpdateVenueAsync).not.toHaveBeenCalled();
   });
 });

@@ -17,7 +17,7 @@ import {
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { postCancellationNotify } from '@/lib/queries/cancellation-notify';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
-import { invalidateBookingCaches, useUpdateBookingStatus } from '@/lib/queries/useBookingMutations';
+import { invalidateBookingCaches, useSetBookingAttendance, useUpdateBookingStatus } from '@/lib/queries/useBookingMutations';
 import { useToast } from '@/providers/ToastProvider';
 import type { BookingStatus } from '@/types/booking-detail';
 
@@ -38,6 +38,7 @@ export function useBookingStatusFlow(bookingId: string | null, options?: { error
   const accessToken = useAccessToken();
   const tokenRef = useRef(accessToken);
   const updateStatus = useUpdateBookingStatus(bookingId ?? '');
+  const attendance = useSetBookingAttendance(bookingId ?? '');
   const acceptUnpaidGuard = useAcceptUnpaidGuard();
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
   const toastRef = useRef(toast);
@@ -78,6 +79,8 @@ export function useBookingStatusFlow(bookingId: string | null, options?: { error
   const handleStatusChange = useCallback(
     (status: BookingStatus, opts?: StatusChangeOptions) => {
       if (!bookingId) return;
+      // The visit has moved on, so taking Arrived back is no longer what Undo would mean.
+      if (getController().current()?.kind === 'arrived') getController().flush();
       const run = (acceptUnpaid: boolean) => {
         // Cancel just this service of a visit when asked (split-visit plan G17), who cancelled when
         // the cancel asked (web R1125-F4), and hold the client's message while Undo is offered.
@@ -120,24 +123,31 @@ export function useBookingStatusFlow(bookingId: string | null, options?: { error
     [bookingId, updateStatus, acceptUnpaidGuard, getController, toast, options?.errorHaptic],
   );
 
+  /** The booking was just marked arrived: offer Undo, as after the other one-tap changes (AD-9). */
+  const handleArrived = useCallback(() => {
+    if (bookingId && currentIdRef.current === bookingId) getController().start({ kind: 'arrived', bookingId });
+  }, [bookingId, getController]);
+
   const undo = useCallback(() => {
     const controller = getController();
     const item = controller.takeUndo();
     if (!item) return;
     track(ANALYTICS_EVENTS.bookingStatusUndone, { kind: item.kind });
-    updateStatus.mutate(UNDO_TARGET[item.kind], {
+    const outcome = {
       onSuccess: () => {
         hapticSuccess();
         toast.success(UNDO_COPY.undone[item.kind]);
       },
-      onError: (error) => {
+      onError: (error: unknown) => {
         hapticWarning();
         // The server's own sentence, e.g. the time has been booked since.
         toast.error(error instanceof ApiError ? error.message : UNDO_COPY.undoFailed);
         controller.undoRefused(item);
       },
-    });
-  }, [getController, updateStatus, toast]);
+    };
+    if (item.kind === 'arrived') attendance.mutate({ client_arrived: false }, outcome);
+    else updateStatus.mutate(UNDO_TARGET[item.kind], outcome);
+  }, [getController, updateStatus, attendance, toast]);
 
   const sendNow = useCallback(() => {
     void getController()
@@ -149,6 +159,7 @@ export function useBookingStatusFlow(bookingId: string | null, options?: { error
 
   return {
     handleStatusChange,
+    handleArrived,
     actionLoading: updateStatus.isPending,
     guardSheet: acceptUnpaidGuard.sheet,
     pendingUndo,

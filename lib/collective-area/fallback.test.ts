@@ -69,8 +69,16 @@ describe('areaCollectiveWithFallback', () => {
     });
   });
 
-  it('finds none for a member, an ended collective or an older one', () => {
-    expect(areaCollectiveWithFallback([], [view({ isHost: false })])).toBeNull();
+  it('falls back for a member with nothing offered or paused, so it can still see its page and leave', () => {
+    expect(areaCollectiveWithFallback([], [view({ isHost: false, myVenueId: 'v-16', activeMemberCount: 2 })])).toMatchObject({
+      id: 'col-1',
+      hostVenueName: 'Aura Hair Studio',
+      isHost: false,
+    });
+  });
+
+  it('finds none for an invited business, an ended collective or an older one', () => {
+    expect(areaCollectiveWithFallback([], [view({ isHost: false, myMembershipStatus: 'invited' })])).toBeNull();
     expect(areaCollectiveWithFallback([], [view({ status: 'dissolved' })])).toBeNull();
     expect(areaCollectiveWithFallback([], [view({ serviceModel: 'legacy_copies' })])).toBeNull();
     expect(areaCollectiveWithFallback([], undefined)).toBeNull();

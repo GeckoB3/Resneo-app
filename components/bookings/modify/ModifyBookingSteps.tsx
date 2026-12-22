@@ -15,6 +15,7 @@ import { timeToMinutes } from '@/components/calendar/grid-layout';
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { formatDuration, type Mode } from '@/lib/booking/modify-booking-form';
 import { formatDayHeading } from '@/lib/dates/venue-dates';
@@ -225,6 +226,9 @@ export function ModifyVisitAddonsStep({ serviceName, groups, value, onDone, onCa
   );
 }
 
+/** What these steps read off a query: with no answer, "none" would be a guess. */
+type Waited = { isLoading: boolean; isError: boolean; refetch: () => unknown };
+
 export interface ModifyDateStepProps {
   monthAnchor: string;
   target: ModifyBookingTarget;
@@ -234,7 +238,7 @@ export interface ModifyDateStepProps {
   setDate: Dispatch<SetStateAction<string>>;
   isVisit: boolean;
   availableDates: Set<string> | null;
-  monthQuery: { isLoading: boolean };
+  monthQuery: Waited;
   timeZone: string;
   setMode: Dispatch<SetStateAction<Mode>>;
   onClose: () => void;
@@ -273,6 +277,8 @@ export function ModifyDateStep({
           // visit's own check decides, which is the only thing that can.
           availableDates={isVisit ? null : availableDates}
           isLoading={isVisit ? false : monthQuery.isLoading}
+          isError={!isVisit && monthQuery.isError}
+          onRetry={() => void monthQuery.refetch()}
           timeZone={timeZone}
           weekShortcuts
           availabilityHint={
@@ -291,7 +297,7 @@ export function ModifyDateStep({
 export interface ModifyTimeStepProps {
   date: string;
   effectiveDuration: number | null;
-  availability: { isLoading: boolean };
+  availability: Waited;
   slotPeriods: SlotPeriod[];
   target: ModifyBookingTarget;
   originalTime: string;
@@ -328,6 +334,11 @@ export function ModifyTimeStep({
             <Text variant="bodySmall" tone="muted">
               Loading free slots…
             </Text>
+          ) : availability.isError ? (
+            <InlineLoadError
+              message="We could not check which times are free. Check your connection and try again."
+              onRetry={() => void availability.refetch()}
+            />
           ) : slotPeriods.length === 0 ? (
             <Text variant="bodySmall" tone="muted">
               No free slots on this day. Pick another date, or set the time by hand on the

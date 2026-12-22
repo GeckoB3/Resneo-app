@@ -274,6 +274,8 @@ export interface CollectiveMemberActionPayload extends Partial<JoinChoices> {
   venueId?: string;
   /** `accept` on shared services: the join preview's version, with the choices below (web contract 6). */
   consent_version?: string;
+  /** `accept`: the two ticks (CO-12). An older server ignores them. */
+  consents?: JoinConsents;
   visiblePractitionerIds?: string[];
   visibleServiceIds?: string[];
   allowAnyPractitionerSubstitution?: boolean;
@@ -378,6 +380,12 @@ export interface JoinSameName {
   host_options: JoinOption[];
 }
 
+/** The two things a business agrees to as it joins, one tick each (web `JoinConsents`, CO-12). */
+export interface JoinConsents {
+  shared_booking_page: boolean;
+  client_details: boolean;
+}
+
 /** GET /api/venue/collectives/[id]/join: what an invited venue decides before it joins. */
 export interface JoinPreview {
   consent_version: string;
@@ -390,6 +398,8 @@ export interface JoinPreview {
   own_services: JoinOption[];
   forms: { host_type_id: string; name: string; my_type_id: string }[];
   warnings: { no_stripe_paid_services: number; form_services: number; forms_off: boolean };
+  /** The page services whose prices and times the host has locked (web 2026-12-21). Absent on older servers. */
+  locked_services?: string[];
   /** The venue's classes, events or rooms in words, which stay on its own page, or null. */
   other_models: string | null;
   /** A pending full-access link from the host stands in for the mesh (web plan L4). */

@@ -1,15 +1,17 @@
 /**
  * The rows the linked-venue banner shows, from the incoming feed (web `LinkedAccountBanner.tsx`,
- * `bannerItemsFromFeed`; plan §4). Six kinds, each with its own destination in the app:
+ * `bannerItemsFromFeed`; plan §4). Seven kinds, each with its own destination in the app:
  * a request to review, a request of ours still waiting, a permission change to answer, a
  * collective the host still has to set up, a collective whose host is setting it up, and an
  * invitation from a host this venue is already linked with (2026-10-28), which no request carries
- * and which opens that collective's join sheet.
+ * and which opens that collective's join sheet; and, first, the invitation this login signed up
+ * with (CO-2), not taken up yet.
  */
 import { formatVenueList, setupCopy } from '@/lib/linked/setup-copy';
+import { collectiveInvitedTo } from '@/lib/linked/invitation-copy';
 import type { IncomingLinksResponse } from '@/types/linked-venues';
 
-export type BannerItemKind = 'request' | 'waiting' | 'change' | 'setup' | 'member-waiting' | 'invitation';
+export type BannerItemKind = 'saved-invitation' | 'request' | 'waiting' | 'change' | 'setup' | 'member-waiting' | 'invitation';
 
 export interface BannerItem {
   /** Stable across polls, so a dismissal holds: `${kind}:${id}`. */
@@ -23,7 +25,21 @@ export interface BannerItem {
 
 export function bannerItemsFromFeed(feed: Partial<IncomingLinksResponse> | null | undefined): BannerItem[] {
   if (!feed) return [];
+  const saved = feed.savedInvitation ?? null;
   return [
+    ...(saved
+      ? [
+          {
+            id: `saved-invitation:${saved.token}`,
+            kind: 'saved-invitation' as const,
+            text: saved.collective_name
+              ? setupCopy('banner.savedInvitation.collective', { host: saved.host_name, collective: collectiveInvitedTo(saved.host_name, saved.collective_name) })
+              : setupCopy('banner.savedInvitation.link', { host: saved.host_name }),
+            cta: setupCopy('banner.savedInvitation.cta'),
+            href: `/linked-venues?invitation=${encodeURIComponent(saved.token)}`,
+          },
+        ]
+      : []),
     ...(feed.incomingRequests ?? []).map((r) => ({
       id: `request:${r.id}`,
       kind: 'request' as const,

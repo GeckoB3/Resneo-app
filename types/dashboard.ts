@@ -114,6 +114,10 @@ export interface DashboardHomePayload {
    * waiting for a card. `null` when it could not be counted; absent on an older server.
    */
   waiting_for_card_count?: number | null;
+  /** "Takings today", for people the takings report answers (UX audit MO-1); absent on an older server. */
+  show_takings_today?: boolean;
+  /** "Take an amount" (MO-2), for people who may take payments; absent on an older server. */
+  can_take_amount?: boolean;
   /** The venue's today the count starts from, so "Send card requests" acts on the same set. */
   waiting_for_card_from_date?: string;
 }

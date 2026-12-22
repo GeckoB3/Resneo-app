@@ -10,7 +10,7 @@ export interface WhatNextStep {
   /** Web path for the link. */
   webHref: string | null;
   /** Which app screen the link opens, where the app has one. */
-  appTarget: 'diary' | 'services' | 'booking_page' | null;
+  appTarget: 'diary' | 'services' | 'booking_page' | 'collective' | null;
 }
 
 export const WHAT_NEXT_STEPS: readonly WhatNextStep[] = [
@@ -44,10 +44,23 @@ export const WHAT_NEXT_STEPS: readonly WhatNextStep[] = [
 /**
  * The steps for this business. A member of a live collective has no booking page of its own to set
  * up: its clients book on the shared page, which the host designs (setup status `collective_page`).
+ * The services it just imported are not on that page either, until the host adds them (CO-5).
  */
-export function whatNextSteps(collectivePage: { name: string } | null | undefined): readonly WhatNextStep[] {
+export function whatNextSteps(
+  collectivePage: { name: string; host_name?: string } | null | undefined,
+): readonly WhatNextStep[] {
   if (!collectivePage) return WHAT_NEXT_STEPS;
-  return WHAT_NEXT_STEPS.map((step) =>
+  const suggest: WhatNextStep[] = collectivePage.host_name
+    ? [
+        {
+          link: `Suggest your new services to ${collectivePage.host_name}`,
+          rest: `, so clients can book them on the ${collectivePage.name} page.`,
+          webHref: '/dashboard/collective',
+          appTarget: 'collective',
+        },
+      ]
+    : [];
+  return WHAT_NEXT_STEPS.flatMap((step) => (step.appTarget === 'services' ? [step, ...suggest] : [step])).map((step) =>
     step.appTarget === 'booking_page'
       ? {
           ...step,

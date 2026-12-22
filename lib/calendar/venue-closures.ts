@@ -191,7 +191,7 @@ function winningAmendedPeriods(dayBlocks: VenueWideBlock[]): MinuteRange[] {
 }
 
 /** Closure windows for the date. A closure with no times covers the whole day. */
-function closureWindowsForDate(dayBlocks: VenueWideBlock[]): MinuteRange[] {
+function closureWindows(dayBlocks: VenueWideBlock[]): MinuteRange[] {
   const out: MinuteRange[] = [];
   for (const b of dayBlocks) {
     if (b.block_type !== 'closed' && b.block_type !== 'special_event') continue;
@@ -206,6 +206,11 @@ function closureWindowsForDate(dayBlocks: VenueWideBlock[]): MinuteRange[] {
     if (end > start) out.push({ start, end });
   }
   return mergeAdjacentRanges(out);
+}
+
+/** When the whole business is closed by a closure on this date, all day or part of it. */
+export function closureWindowsForDate(blocks: readonly VenueWideBlock[], date: string): MinuteRange[] {
+  return closureWindows(venueWideBlocksForDate([...blocks], date));
 }
 
 /** Remove `cuts` from `ranges`. A cut through the middle splits a range in two. */
@@ -267,7 +272,7 @@ export function resolveVenueDay(
   const dayBlocks = Array.isArray(blocks) ? venueWideBlocksForDate(blocks, date) : [];
   if (dayBlocks.length === 0) return { hours: weekly, amendedRanges: [] };
 
-  const closures = closureWindowsForDate(dayBlocks);
+  const closures = closureWindows(dayBlocks);
   const amended = winningAmendedPeriods(dayBlocks);
 
   // An Hours override replaces the baseline outright, whatever the baseline said.

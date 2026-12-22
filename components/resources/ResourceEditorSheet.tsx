@@ -18,6 +18,7 @@ import { timeToMinutes } from '@/components/calendar/grid-layout';
 import { Button } from '@/components/ui/Button';
 import { HelpTooltip } from '@/components/ui/HelpTooltip';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -327,6 +328,11 @@ export function ResourceEditorSheet({
   }, [target]);
 
   const saving = create.isPending || update.isPending;
+  const changed = useChangedSinceOpen(
+    target,
+    JSON.stringify([name, resourceType, hostId, slot, minMinutes, maxMinutes, price, paymentReq, deposit, isActive, advanceDays, noticeHours, cancelHours, sameDay, week, exceptions, newCalendarName]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving });
 
   // Changing the start-time step keeps the synced shortest-booking in lock-step
   // while "Advanced" is off (web behaviour); a free value is preserved when on.
@@ -526,7 +532,7 @@ export function ResourceEditorSheet({
   const showConflictHint = error !== null && isCalendarConflictError(error);
 
   return (
-    <Sheet visible={target !== null} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={target !== null} {...sheetProps} maxHeight="92%" fill>
       <View style={styles.bodyWrap}>
         <Text variant="overline" tone="muted">
           {editing ? 'Edit resource' : 'New resource'}
@@ -573,9 +579,9 @@ export function ResourceEditorSheet({
           {/* Host calendar — required single-select */}
           <Text variant="overline" tone="muted">Show on calendar</Text>
           <Text variant="caption" tone="muted">
-            Each resource appears on a team calendar column. Give it its own column to avoid
-            clashing with staff bookings. Two resources can share a column only when their
-            weekly hours don&apos;t overlap.
+            Each resource appears on a team calendar. Give it its own calendar to avoid clashing
+            with staff bookings. Two resources can share a calendar only when their weekly hours
+            don&apos;t overlap.
           </Text>
           {hostOptions.length === 0 && !isAdmin ? (
             <Text variant="bodySmall" tone="danger">
@@ -628,7 +634,7 @@ export function ResourceEditorSheet({
                     error={calendarError ?? undefined}
                   />
                   <Text variant="caption" tone="muted">
-                    Creates a team calendar column and selects it for this resource. Refine its
+                    Creates a team calendar and selects it for this resource. Refine its
                     weekly hours later in Calendar availability.
                   </Text>
                   <View style={styles.addCalendarActions}>
@@ -866,8 +872,8 @@ export function ResourceEditorSheet({
               {showConflictHint ? (
                 <Text variant="caption" tone="muted">
                   {isAdmin
-                    ? 'Tip: give this resource its own calendar column (use “New calendar for this resource” above) so its hours don’t clash with staff bookings, classes, or events.'
-                    : 'Ask an admin to put this resource on its own calendar column, or narrow its weekly hours so they don’t clash with what’s already booked.'}
+                    ? 'Tip: give this resource its own calendar (use “New calendar for this resource” above) so its hours don’t clash with staff bookings, classes, or events.'
+                    : 'Ask an admin to put this resource on its own calendar, or narrow its weekly hours so they don’t clash with what’s already booked.'}
                 </Text>
               ) : null}
             </View>
@@ -876,7 +882,7 @@ export function ResourceEditorSheet({
 
         <BillingLockSaveNote />
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
+          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={requestClose} />
           <Button
             label="Save"
             style={styles.flex1}

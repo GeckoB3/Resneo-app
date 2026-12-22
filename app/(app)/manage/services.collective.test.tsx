@@ -928,3 +928,75 @@ describe('a long services menu', () => {
     expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull();
   });
 });
+
+describe("a member's new service (CO-5)", () => {
+  function atMember(over: Record<string, unknown> = {}) {
+    const response = servicesResponse();
+    mockServicesResponse = {
+      ...response,
+      services: response.services.map((s) => ({
+        ...s,
+        collective: { ...s.collective, role: 'replica', venue_role: 'member', ...over },
+      })),
+      collective_calendars: undefined,
+    };
+    mockWrite = (call) => (call.path === '/api/venue/appointment-services' ? { id: 'new-1' } : undefined);
+  }
+  const suggestions = () => writes('/suggestions').map((c) => c.body);
+  async function addService() {
+    await renderTheScreen();
+    await screen.findByText('Balayage');
+    await pressName('New service');
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Name'), 'Brow tint');
+    });
+  }
+  const save = () => pressName('Create service');
+
+  it('says when clients can book it, asks the host as it saves, and says so', async () => {
+    atMember();
+    await addService();
+    expect(screen.getByText('Clients can book this once Bright Cuts adds it to the Northside page.')).toBeTruthy();
+    expect(screen.getByLabelText('Ask Bright Cuts to add it').props.accessibilityState?.checked).toBe(true);
+    await save();
+    expect(suggestions()).toEqual([{ service_id: 'new-1' }]);
+    expect(await screen.findByText('Saved. We have asked Bright Cuts to add it.')).toBeTruthy();
+  });
+
+  it('does not say it is waiting for the host while nothing is held back', async () => {
+    atMember({ held_back: false });
+    await addService();
+    expect(screen.queryByText('Clients can book this once Bright Cuts adds it to the Northside page.')).toBeNull();
+    expect(screen.getByText(/You can take bookings for this straight away/)).toBeTruthy();
+  });
+
+  it('asks nobody when the box is unticked', async () => {
+    atMember();
+    await addService();
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Ask Bright Cuts to add it'));
+    });
+    await save();
+    expect(writes('/api/venue/appointment-services')).toHaveLength(1);
+    expect(suggestions()).toEqual([]);
+  });
+
+  it('keeps the service and says how to ask again when the ask fails', async () => {
+    atMember();
+    const base = mockWrite;
+    mockWrite = (call) => {
+      if (call.path.endsWith('/suggestions')) throw new ApiError('No', 500);
+      return base(call);
+    };
+    await addService();
+    await save();
+    expect(await screen.findByText(/Saved, but we could not ask Bright Cuts to add it/)).toBeTruthy();
+  });
+
+  it('has no such box at the host', async () => {
+    await renderTheScreen();
+    await screen.findByText('Balayage');
+    await pressName('New service');
+    expect(screen.queryByLabelText('Ask Bright Cuts to add it')).toBeNull();
+  });
+});

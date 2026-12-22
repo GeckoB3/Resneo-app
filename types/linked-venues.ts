@@ -9,6 +9,8 @@
 import type { CalendarScheduleRow } from '@/lib/calendar/calendar-hours';
 import type { LeavePeriodInput } from '@/lib/calendar/schedule-closures';
 import type { VenueWideBlock } from '@/lib/calendar/venue-closures';
+import type { InviteOnAccept, InviteOutcome } from './business-invitations';
+import type { JoinConsents } from './collectives';
 import type { ScheduleBlockDTO } from './schedule-blocks';
 import type { OpeningHours } from './venue';
 
@@ -144,6 +146,8 @@ export type RespondLinkAction =
 export interface AcceptCollectiveWithLink {
   collective_id: string;
   consent_version: string;
+  /** The two ticks (CO-12). An older server ignores them. */
+  consents?: JoinConsents;
   same_name_choices?: {
     item_id: string;
     choice: 'use_mine' | 'add_new';
@@ -217,6 +221,8 @@ export interface AccountLinksListResponse {
   proposedCollectives?: Record<string, ProposedCollectiveSummary>;
   /** Each active link that holds this venue's collective together, by link id (CQ-01). Absent on older servers. */
   collectiveHolds?: Record<string, LinkCollectiveHold>;
+  /** The collective this venue hosts, by the id of each request it could be answered with (CO-14). Absent on older servers. */
+  inviteOnAccept?: Record<string, InviteOnAccept>;
 }
 
 // ---------------------------------------------------------------------------
@@ -305,6 +311,8 @@ export interface IncomingLinksResponse {
    * Absent on older servers.
    */
   incomingInvitations?: { collectiveId: string; name: string; hostName: string }[];
+  /** The invitation this login signed up with, not taken up yet (CO-2). Absent on older servers. */
+  savedInvitation?: { token: string; host_name: string; collective_name: string | null } | null;
 }
 
 export interface VenueSearchResult {
@@ -354,6 +362,8 @@ export type VenueLookupResponse =
       link?: VenueLookupLink | null;
       requester_collective?: RequesterCollective | null;
       same_collective?: boolean;
+      /** The collective that venue hosts, when this one is in none and could join it (CO-2). Absent on older servers. */
+      ask_to_join?: { name: string } | null;
     };
 
 export interface InviteCreateResponse {
@@ -382,6 +392,8 @@ export interface LinkResponse {
   link: AccountLinkView | null;
   /** After an accept that also joined (or tried to join) the proposed collective (web plan L5). */
   collective?: { id: string; name: string; joined: boolean; error?: string } | null;
+  /** After an accept that also asked the other venue to join the collective this one hosts (CO-14). */
+  invited_to?: InviteOutcome | null;
 }
 
 // ---------------------------------------------------------------------------

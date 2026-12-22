@@ -248,7 +248,7 @@ describe('BookableCalendarsManager', () => {
     await render(<BookableCalendarsManager />);
 
     // Sam (2nd card) has no slug — type one, Save.
-    const segInputs = screen.getAllByPlaceholderText('segment');
+    const segInputs = screen.getAllByLabelText('Page address (optional)');
     await act(async () => {
       fireEvent.changeText(segInputs[1], 'sam-c');
     });
@@ -256,7 +256,7 @@ describe('BookableCalendarsManager', () => {
     expect(mockPatchMutateAsync).toHaveBeenCalledWith({ id: 'c2', slug: 'sam-c' });
 
     // Alex already has slug "alex" → Copy writes the public booking URL.
-    await press(() => screen.getAllByText('Copy URL')[0]);
+    await press(() => screen.getAllByText('Copy link')[0]);
     await waitFor(() =>
       expect(mockClipboard).toHaveBeenCalledWith('https://app.resneo.com/book/glow-bar/alex'),
     );

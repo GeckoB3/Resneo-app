@@ -20,6 +20,9 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+// The venue's today is the booking's own day unless a test says otherwise: Arrived and Start are for it.
+let mockToday = '2030-01-10';
+jest.mock('@/lib/dates/use-venue-today', () => ({ useVenueToday: () => mockToday }));
 jest.mock('@/lib/analytics', () => ({ ANALYTICS_EVENTS: {}, track: jest.fn() }));
 jest.mock('@/lib/rebook-bootstrap', () => ({ writeRebookBootstrap: jest.fn(() => Promise.resolve()) }));
 

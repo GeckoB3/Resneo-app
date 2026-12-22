@@ -204,3 +204,36 @@ jest.mock('react-native-reanimated', () => {
 jest.mock('@react-native-community/netinfo', () =>
   require('@react-native-community/netinfo/jest/netinfo-mock.js'),
 );
+
+// `usePreventRemove` needs a navigator around the screen, which a component suite does not have. The
+// stand-in stops leaving through whatever `useNavigation` the suite mocks (a `beforeRemove`
+// listener), or does nothing. components/ui/DiscardGuard.test.tsx covers the real one.
+// eslint-disable-next-line no-undef
+jest.mock('@/lib/navigation/usePreventLeave', () => ({
+  usePreventLeave: (prevent, onBlocked) => {
+    // eslint-disable-next-line no-undef
+    const React = require('react');
+    // eslint-disable-next-line no-undef
+    const router = require('expo-router');
+    let navigation = null;
+    try {
+      navigation = typeof router.useNavigation === 'function' ? router.useNavigation() : null;
+    } catch {
+      navigation = null;
+    }
+    const latest = React.useRef({ prevent, onBlocked });
+    React.useEffect(() => {
+      latest.current = { prevent, onBlocked };
+    });
+    const nav = React.useRef(navigation);
+    React.useEffect(
+      () =>
+        nav.current?.addListener?.('beforeRemove', (event) => {
+          if (!latest.current.prevent) return;
+          event.preventDefault();
+          latest.current.onBlocked(() => nav.current?.dispatch?.(event.data.action));
+        }),
+      [],
+    );
+  },
+}));

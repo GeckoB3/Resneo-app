@@ -301,7 +301,7 @@ export function bookedRevenueCsvRows(
   if (showBookedRevenueVenues(data, calendar)) {
     const collective = data.collective ?? null;
     rows.push([]);
-    rows.push(['Business', 'Booked revenue', collective ? `Through ${collective.name}` : 'Through a collective page']);
+    rows.push(['Business', 'Booked revenue', collective ? `Through ${collective.name}` : 'Through a shared booking page']);
     for (const v of data.venues ?? []) {
       const cell = data.totals.by_venue?.[v.venue_id];
       rows.push([

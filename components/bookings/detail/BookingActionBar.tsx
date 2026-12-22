@@ -22,6 +22,8 @@ export interface MoreAction {
 function nextColors(next: NextAction) {
   if (next.kind === 'arrived') return ACTION_COLORS.arrived;
   if (next.kind === 'status') return primaryActionColors(next.target);
+  // An ordinary button in the brand colour: moving a booking is not a step of the visit.
+  if (next.kind === 'reschedule') return undefined;
   return ACTION_COLORS.payment;
 }
 
@@ -41,7 +43,7 @@ export function BookingActionBar({
   bookingId: string;
   next: NextAction | null;
   loading: boolean;
-  /** Arrived, Start, Complete or Take payment. Check out opens the sale itself. */
+  /** Arrived, Start, Complete, Reschedule or Take payment. Check out opens the sale itself. */
   onNext: (next: NextAction) => void;
   onOpenedSale?: () => void;
   more: MoreAction[];

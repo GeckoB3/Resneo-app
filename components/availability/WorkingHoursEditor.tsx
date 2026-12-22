@@ -68,6 +68,8 @@ type Props = {
    * Without the prop the editor keeps its own inline card, or toasts in a Sheet.
    */
   onAdvice?: (message: string | null) => void;
+  /** The hours as saved, for a host that offers what to do about them itself, in place of the advice. */
+  onSaved?: (hours: WorkingHoursMap) => void;
   /** Called after a successful save; the Sheet host closes on it. */
   onClose?: () => void;
 };
@@ -81,6 +83,7 @@ export function WorkingHoursEditor({
   readOnly = false,
   readOnlyHint,
   onAdvice,
+  onSaved,
   onClose,
 }: Props) {
   const { colors } = useTheme();
@@ -104,6 +107,7 @@ export function WorkingHoursEditor({
   const [advice, setAdvice] = useState<string | null>(null);
 
   function adviseOn(saved: WorkingHoursMap) {
+    if (onSaved) return onSaved(saved);
     const text = describeCalendarWeeklyMismatch(
       practitionerName,
       weeklyCalendarHoursOutsideVenue(saved, venueOpeningHours),

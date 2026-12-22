@@ -183,14 +183,13 @@ describe('where signing in takes you', () => {
     expect(mockUpdate.mock.calls[0][0]).toEqual({ default_login_destination: 'account' });
   });
 
-  it('explains that "Ask me" behaves differently here than on the website', async () => {
-    // The web renders a chooser page; the app opens the dashboard with a
-    // switcher. Offering the option without saying so promises a screen that
-    // does not exist.
+  it('says "Ask me" asks each time, in the app as on the website', async () => {
+    // Both show a chooser (`choose-account` here). The old words said the app opened the business
+    // side instead, from before it had that screen.
     mockRole = 'staff';
     mockProfile = { default_login_destination: 'ask' };
     const { getByText } = await render(<LoginDestinationSection />);
-    expect(getByText(/switcher to your bookings/i)).toBeTruthy();
+    expect(getByText(/We ask each time you sign in, in the app and on the website/)).toBeTruthy();
   });
 });
 

@@ -1,6 +1,5 @@
 import {
   dedupeSlotsByStartTime,
-  formatSlotTime,
   groupSlotsByPeriod,
 } from '@/components/booking-wizard/TimeSlotStep';
 import type { AppointmentSlot } from '@/types/appointment-availability';
@@ -30,39 +29,6 @@ function slot(overrides: Partial<AppointmentSlot> & { start_time: string }): App
     ...overrides,
   };
 }
-
-describe('formatSlotTime', () => {
-  it('formats afternoon/evening times with a pm suffix', () => {
-    expect(formatSlotTime('13:30')).toBe('1:30pm');
-    expect(formatSlotTime('17:05')).toBe('5:05pm');
-    expect(formatSlotTime('23:45')).toBe('11:45pm');
-  });
-
-  it('formats morning times with an am suffix', () => {
-    expect(formatSlotTime('09:15')).toBe('9:15am');
-    expect(formatSlotTime('11:59')).toBe('11:59am');
-  });
-
-  it('renders midnight (00:xx) as 12:xxam', () => {
-    expect(formatSlotTime('00:00')).toBe('12:00am');
-    expect(formatSlotTime('00:30')).toBe('12:30am');
-  });
-
-  it('renders noon (12:xx) as 12:xxpm', () => {
-    expect(formatSlotTime('12:00')).toBe('12:00pm');
-    expect(formatSlotTime('12:45')).toBe('12:45pm');
-  });
-
-  it('drops a single-digit leading zero on the hour but keeps minute padding', () => {
-    expect(formatSlotTime('08:00')).toBe('8:00am');
-    expect(formatSlotTime('01:09')).toBe('1:09am');
-  });
-
-  it('strips seconds (HH:mm:ss) and uses only HH:mm', () => {
-    expect(formatSlotTime('14:30:00')).toBe('2:30pm');
-    expect(formatSlotTime('09:05:59')).toBe('9:05am');
-  });
-});
 
 describe('dedupeSlotsByStartTime', () => {
   it('collapses duplicate HH:mm start times, keeping the first occurrence', () => {

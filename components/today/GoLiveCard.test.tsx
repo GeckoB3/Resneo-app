@@ -2,11 +2,23 @@
  * The Go live card (AP-1, owner decision 5): what is missing, then the currency and Go live.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 
 import type { SetupStatus } from '@/lib/queries/useSetupStatus';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush }) }));
+const mockCopy = jest.fn().mockResolvedValue(true);
+jest.mock('expo-clipboard', () => ({ setStringAsync: (t: string) => mockCopy(t) }));
+jest.mock('@/lib/env', () => ({
+  ...jest.requireActual('@/lib/env'),
+  getWebUrl: () => 'https://web.example.com',
+}));
+jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token' }));
+const mockReport = jest.fn();
+jest.mock('@/lib/metrics/reportActivationEvent', () => ({
+  reportActivationEvent: (...args: unknown[]) => mockReport(...args),
+}));
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 
 const mockStaff = { data: { staff: { role: 'admin' } } };
@@ -51,6 +63,8 @@ beforeEach(() => {
     onboarding_completed: false,
     profile_complete: true,
     availability_set: true,
+    guest_booking_ready: true,
+    venue_slug: 'glow-studio',
   };
 });
 
@@ -81,7 +95,36 @@ it('when ready: says so, shows the currency and that it locks, and goes live', a
   await press('Go live');
   expect(mockMutate).toHaveBeenCalledWith({ onboarding_completed: true }, expect.anything());
   expect(mockRefetch).toHaveBeenCalled();
-  expect(mockToast.success).toHaveBeenCalled();
+  expect(screen.getByText("You're live")).toBeTruthy();
+  expect(screen.getByText(/^Clients can now book with you\./)).toBeTruthy();
+});
+
+it('once live, stays with the link to copy and the page to open, until Done', async () => {
+  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as never);
+  await render(<GoLiveCard />);
+  await press('Go live');
+  // The status read back says set-up is finished; the card is still there.
+  mockSetup.data = { ...mockSetup.data, onboarding_completed: true };
+  await press('Copy link');
+  expect(mockCopy).toHaveBeenCalledWith('https://web.example.com/book/glow-studio');
+  expect(mockReport).toHaveBeenCalledWith('token', 'booking_link_copied');
+  await press('Open my page');
+  expect(openURL).toHaveBeenCalledWith('https://web.example.com/book/glow-studio');
+  await press('Done');
+  expect(screen.toJSON()).toBeNull();
+});
+
+it('with no service: asks for one first, keeps the button, and never says clients can book (AS-1)', async () => {
+  mockSetup.data = { ...mockSetup.data, guest_booking_ready: false };
+  await render(<GoLiveCard />);
+  expect(screen.queryByText("You're ready to take bookings")).toBeNull();
+  expect(screen.getByText('Add a service first, so there is something to book.')).toBeTruthy();
+  await press('Add your first service');
+  expect(mockPush).toHaveBeenCalledWith('/manage/services?setup=ai');
+  await press('Go live');
+  expect(mockMutate).toHaveBeenCalledWith({ onboarding_completed: true }, expect.anything());
+  expect(screen.queryByText(/Clients can now book/)).toBeNull();
+  expect(screen.getByText(/it is empty\. Add a service so there is something to book/)).toBeTruthy();
 });
 
 it('changes the currency before going live', async () => {

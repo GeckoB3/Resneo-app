@@ -36,7 +36,7 @@ async function renderStep(visitCount: number, onToggle = jest.fn(), onContinue =
       ]}
       picks={{}}
       onToggle={onToggle}
-      serviceCard={(id) => ({ name: id === 'a' ? 'Toner' : 'Gloss', durationMinutes: 15, priceLabel: '£10.00', description: null })}
+      serviceCard={(id) => ({ name: id === 't' ? 'Full Head Foils' : id === 'a' ? 'Toner' : 'Gloss', durationMinutes: 15, priceLabel: '£10.00', description: null })}
       optionState={() => ({})}
       visitLabel={() => 'Full Head Foils'}
       visitCount={visitCount}
@@ -50,14 +50,16 @@ describe('FollowOnStep', () => {
   it('asks one question at a time, and explains the second', async () => {
     const onContinue = jest.fn();
     await renderStep(1, jest.fn(), onContinue);
-    expect(screen.getByText('Would you like a cut after your colour?')).toBeTruthy();
+    expect(screen.getByText('Add a service that goes with Full Head Foils')).toBeTruthy();
+    // The client's own question is for clients, not staff.
+    expect(screen.queryByText('Would you like a cut after your colour?')).toBeNull();
     expect(screen.getByText('Question 1 of 2')).toBeTruthy();
     expect(screen.queryByTestId('follow-on-question-g2')).toBeNull();
     expect(screen.getAllByText('15 min')).toHaveLength(2);
 
     await fireEvent.press(screen.getByTestId('follow-on-continue'));
     const second = screen.getByTestId('follow-on-question-g2');
-    expect(within(second).getByText('Would you like to add one of these?')).toBeTruthy();
+    expect(within(second).getByText('Add a service that goes with Full Head Foils')).toBeTruthy();
     expect(within(second).getByText('Asked because you added a Haircut.')).toBeTruthy();
     expect(within(second).getByText('Pick as many as you like. Each is booked as its own appointment.')).toBeTruthy();
     expect(onContinue).not.toHaveBeenCalled();

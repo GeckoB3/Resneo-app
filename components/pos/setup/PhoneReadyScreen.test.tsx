@@ -43,7 +43,7 @@ jest.mock('@/lib/payments/tap-to-pay-build-support', () => ({ buildSupportsTapTo
 let mockBuildSupports = true;
 let mockStripe: unknown = { connected: true, charges_enabled: true, details_submitted: true };
 jest.mock('@/lib/queries/useBillingStatus', () => ({
-  useStripeConnect: () => ({ data: mockStripe, isLoading: false, refetch: jest.fn() }),
+  useStripeConnect: () => ({ data: mockStripe, isLoading: false, isPaused: mockStripe === undefined, refetch: jest.fn() }),
   useStripeConnectLink: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 const mockUpdateVenue = jest.fn();
@@ -127,6 +127,13 @@ describe('Get this phone ready', () => {
     onPlatform('android', 31);
     await render(<PhoneReadyScreen />);
     expect(await screen.findByText("This phone can't take cards. It needs Android 13 or newer, with contactless (NFC).")).toBeTruthy();
+  });
+
+  it('does not tell a connected business to connect Stripe when there is no connection to ask', async () => {
+    mockStripe = undefined;
+    await render(<PhoneReadyScreen />);
+    expect(await screen.findByText('Notifications are on')).toBeTruthy();
+    expect(screen.queryByText(/connect Stripe/i)).toBeNull();
   });
 
   it('turns notifications on when they are not yet asked for', async () => {

@@ -737,6 +737,17 @@ export interface PosReportAccess {
   has_sales: boolean;
   can_view: boolean;
   can_export: boolean;
+  /**
+   * Takings without Checkout (UX audit MO-1, 21 Dec 2026). All absent from an older server, which
+   * then shows what it always has.
+   */
+  can_view_takings?: boolean;
+  can_export_takings?: boolean;
+  /** Show the short Takings tab (`view=simple`), not the full one. */
+  simple_takings?: boolean;
+  /** Admins without Checkout: "Take an amount" has been used, so there are sales to look at or refund. */
+  has_amount_sales?: boolean;
+  can_take_amount?: boolean;
   currency?: string;
   currency_symbol?: string;
 }
@@ -755,6 +766,8 @@ export interface TakingsAmounts {
 export interface TakingsReport {
   from: string;
   to: string;
+  /** The business's currency, as an ISO code. */
+  currency?: string;
   totals: TakingsAmounts & { net_with_tips_pence: number; row_count: number };
   by_method: (TakingsAmounts & { method: string; external_type_name: string | null; row_count: number })[];
   by_source: (TakingsAmounts & { source: string; row_count: number })[];

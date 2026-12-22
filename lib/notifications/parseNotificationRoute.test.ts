@@ -120,6 +120,22 @@ describe('parseNotificationRoute', () => {
     expect(parseNotificationRoute('/dashboard/reports')).toBeNull();
   });
 
+  it('opens the shared booking page settings, Work together and a saved invitation', () => {
+    expect(parseNotificationRoute('/dashboard/collective?tab=page')).toEqual({
+      type: 'collective-area',
+      view: null,
+      venue: null,
+      filter: null,
+      tab: 'page',
+    });
+    expect(parseNotificationRoute('/dashboard/work-together')).toEqual({ type: 'work-together' });
+    expect(parseNotificationRoute('/dashboard/linked-accounts?invitation=tok%201')).toEqual({
+      type: 'linked-venues',
+      invitation: 'tok 1',
+    });
+    expect(parseNotificationRoute('/dashboard/linked-accounts')).toEqual({ type: 'linked-venues' });
+  });
+
   it('opens Manage Collective on Clients for a shared client lists notice (web 2026-11-15)', () => {
     const clients = { type: 'collective-area', view: null, venue: null, filter: null, tab: 'clients' };
     expect(parseNotificationRoute('/dashboard/collective?tab=clients', 'client_sharing')).toEqual(clients);

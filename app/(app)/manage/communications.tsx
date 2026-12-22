@@ -3,7 +3,6 @@ import { useLiveCollectiveSettings } from '@/lib/linked/useLiveCollectiveSetting
 import { collectiveSettingsCopy } from '@/lib/linked/collective-settings-copy';
 import { useEffect, useState } from 'react';
 import {
-  Animated,
   Linking,
   Pressable,
   RefreshControl,
@@ -20,8 +19,10 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
+import { useJustSaved, useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { Screen } from '@/components/ui/Screen';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
+import { StickySaveBar } from '@/components/ui/StickySaveBar';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import {
@@ -549,9 +550,9 @@ function SmsLightBanner() {
         Texts are not being sent
       </Text>
       <Text variant="bodySmall" style={{ color: colors.text, marginTop: spacing.xs }}>
-        {`Your plan needs a card on file before texts can go out. Until you add one, clients get the email only, and each text that was skipped shows as not sent on the booking. Add a payment card under More, Plan & payments to start sending texts. ${SMS_INCLUDED_LIGHT} SMS segments are included each month, then ${Math.round(
+        {`Your plan needs a card on file before texts can go out. Until you add one, clients get the email only, and each text that was skipped shows as not sent on the booking. Add a payment card under More, Plan & payments to start sending texts. ${SMS_INCLUDED_LIGHT} texts are included each month, then ${Math.round(
           SMS_OVERAGE_GBP_PER_MESSAGE * 100,
-        )}p per segment beyond that.`}
+        )}p for each text beyond that. A long text can count as two or three.`}
       </Text>
     </View>
   );
@@ -725,6 +726,10 @@ export default function CommunicationsScreen() {
     !!policiesQuery.data &&
     !samePosMessageSwitches(posDraft, parsePosMessageSwitches(policiesQuery.data.pos));
   const hasChanges = laneChanged || posChanged || ownerAlertChanged || reviewChanged;
+  const [justSaved, markSaved] = useJustSaved(
+    JSON.stringify([lane, posDraft, ownerAlertEnabled, ownerAlertEmail, reviewEnabled, reviewLink]),
+  );
+  const leaveGuard = useLeaveGuard({ dirty: isAdmin && seeded && hasChanges && !justSaved });
 
   async function handleSave() {
     if (!lane) return;
@@ -785,6 +790,7 @@ export default function CommunicationsScreen() {
         refetchVenue();
       }
       hapticSuccess();
+      markSaved();
       setSaved(true);
       toast.success('Communication settings saved.');
     } catch (e) {
@@ -888,7 +894,7 @@ export default function CommunicationsScreen() {
         // Sticky save bar: armed by unsaved changes; Save blocked while the
         // owner-alert email is invalid (the inline field error explains why).
         isAdmin ? (
-          <StickyBar
+          <StickySaveBar
             hasChanges={hasChanges}
             isSaving={isSaving}
             saveDisabled={ownerAlertEmailInvalid}
@@ -1001,73 +1007,8 @@ export default function CommunicationsScreen() {
         error={previewSheet.error}
         onClose={() => setPreviewSheet(PREVIEW_CLOSED)}
       />
+      {leaveGuard.dialog}
     </Screen>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// StickyBar — appears at the bottom when hasChanges; replaces the scroll-to-
-// bottom Save button pattern.
-// ---------------------------------------------------------------------------
-function StickyBar({
-  hasChanges,
-  isSaving,
-  onSave,
-  saveDisabled = false,
-  onHeight,
-}: {
-  hasChanges: boolean;
-  isSaving: boolean;
-  onSave: () => void;
-  /** Keeps the bar visible (it's armed by hasChanges) but blocks Save — e.g. a
-   *  validation error elsewhere on the screen. */
-  saveDisabled?: boolean;
-  /** Reports the measured bar height so the screen can clear it while armed. */
-  onHeight?: (height: number) => void;
-}) {
-  const { colors } = useTheme();
-  // Pad the bar past the bottom safe-area inset (home indicator / gesture nav),
-  // otherwise the Save button is obscured by the system inset. Mirrors hours.tsx.
-  const insets = useSafeAreaInsets();
-  // Use useState to hold the Animated.Value so it is stable across renders
-  // without accessing a ref during render (satisfies react-hooks/refs).
-  const [anim] = useState(() => new Animated.Value(0));
-
-  useEffect(() => {
-    Animated.timing(anim, {
-      toValue: hasChanges ? 1 : 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start();
-  }, [hasChanges, anim]);
-
-  const translateY = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [80, 0],
-  });
-
-  return (
-    <Animated.View
-      onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
-      style={[
-        styles.stickyBar,
-        {
-          backgroundColor: colors.surfaceRaised,
-          borderTopColor: colors.border,
-          paddingBottom: spacing.md + insets.bottom,
-          transform: [{ translateY }],
-          opacity: anim,
-        },
-      ]}
-      pointerEvents={hasChanges ? 'auto' : 'none'}>
-      <Button
-        label={isSaving ? 'Saving…' : 'Save changes'}
-        fullWidth
-        loading={isSaving}
-        disabled={!hasChanges || isSaving || saveDisabled}
-        onPress={onSave}
-      />
-    </Animated.View>
   );
 }
 
@@ -1191,27 +1132,5 @@ const styles = StyleSheet.create({
   },
   spacer: {
     height: spacing.xl,
-  },
-  /**
-   * OVERLAYS the scroll, it does not sit below it.
-   *
-   * This bar is armed by unsaved changes and animates out of view otherwise
-   * (opacity 0, translated down). In normal flow it went on reserving its full
-   * height — button, padding and safe-area inset, well over 100pt — while
-   * invisible, which is what a device sees as a large white bar under the page.
-   * Absolute is also what the slide-up animation always implied.
-   *
-   * `hours.tsx` uses the same styling but renders its bar ALWAYS VISIBLE, so
-   * in-flow is correct there; do not "unify" the two without checking that.
-   */
-  stickyBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.base,
-    paddingTop: spacing.base,
-    // paddingBottom is applied inline (spacing.md + safe-area inset).
   },
 });

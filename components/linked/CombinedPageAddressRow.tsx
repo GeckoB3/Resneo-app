@@ -26,9 +26,9 @@ export function CombinedPageAddressRow({ collective }: { collective: CollectiveV
   return (
     <View style={styles.root}>
       <Text variant="caption" tone="muted">
-        Combined page address
+        Shared booking page address
       </Text>
-      <Text variant="bodySmall" numberOfLines={1} selectable accessibilityLabel="Combined page address">
+      <Text variant="bodySmall" numberOfLines={1} selectable accessibilityLabel="Shared booking page address">
         {url}
       </Text>
       <View style={styles.actions}>

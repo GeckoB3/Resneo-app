@@ -71,6 +71,9 @@ export function useStaffAccountForm({
   const [phone, setPhone] = useState('');
   const [emailError, setEmailError] = useState<string | null>(null);
 
+  /** The row the profile fields were last filled from, for "has anything been typed". */
+  const [filledFrom, setFilledFrom] = useState<Pick<StaffMe, 'name' | 'email' | 'phone'> | null>(null);
+
   // Password fields
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -81,6 +84,7 @@ export function useStaffAccountForm({
 
   /** Seed the profile fields from a loaded staff row (idempotent). */
   function seed(row: StaffMe) {
+    setFilledFrom(row);
     setName(row.name ?? '');
     setEmail(row.email);
     setPhone(row.phone ?? '');
@@ -118,6 +122,19 @@ export function useStaffAccountForm({
   const hasProfileChanges = buildProfilePatch() !== null;
 
   /**
+   * Something typed would be lost by leaving: a profile field differs from what it was filled with,
+   * or a password is half entered. Phones are compared in one form, so a number stored in another
+   * shape is not a change.
+   */
+  const hasUnsavedInput =
+    newPassword !== '' ||
+    confirmPassword !== '' ||
+    (filledFrom !== null &&
+      (name.trim() !== (filledFrom.name ?? '').trim() ||
+        email.trim().toLowerCase() !== filledFrom.email.trim().toLowerCase() ||
+        normalizePhone(phone, defaultCountry) !== normalizePhone(filledFrom.phone ?? '', defaultCountry)));
+
+  /**
    * Validate + save the profile. Returns a discriminated result so callers can
    * drive toasts / close behaviour without duplicating the success/error copy.
    */
@@ -147,6 +164,7 @@ export function useStaffAccountForm({
       const result = await patchMe.mutateAsync(patch);
       // Re-seed from the authoritative server values.
       const row = result.staff;
+      setFilledFrom(row);
       setName(row.name ?? '');
       setEmail(row.email);
       setPhone(row.phone ?? '');
@@ -221,6 +239,7 @@ export function useStaffAccountForm({
     changePassword,
     // Derived + actions
     hasProfileChanges,
+    hasUnsavedInput,
     seed,
     resetPasswordFields,
     saveProfile,

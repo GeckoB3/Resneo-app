@@ -101,7 +101,7 @@ describe('BookedRevenueSection', () => {
     // The tile and the table's total row both carry the figure.
     expect(screen.getAllByText('£70.00').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('No-shows deducted')).toBeTruthy();
-    expect(screen.getByText(/shared with you through a linked account/)).toBeTruthy();
+    expect(screen.getByText(/shared with you by linked businesses/)).toBeTruthy();
     expect(screen.getAllByText('Hannah').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Partner').length).toBeGreaterThan(0);
   });

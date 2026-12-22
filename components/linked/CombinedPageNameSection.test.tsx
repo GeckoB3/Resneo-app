@@ -66,7 +66,7 @@ describe('CombinedPageNameSection', () => {
     expect(screen.getByRole('radio', { name: 'Aura Hair Studio' }).props.accessibilityState?.selected).toBe(true);
     expect(screen.getByRole('radio', { name: 'A different name' }).props.accessibilityState?.selected).toBe(false);
     expect(screen.getByText(/If you rename your business under More, Business profile, the page follows\./)).toBeTruthy();
-    expect(screen.getByText(/What the collective is called inside ResNeo, for example on the Booking page and Linked businesses screens/)).toBeTruthy();
+    expect(screen.getByText(/What the collective is called inside ResNeo, for example in Manage Collective, and in messages between the businesses/)).toBeTruthy();
     expect(screen.queryByLabelText('Name to show on the booking page')).toBeNull();
   });
 

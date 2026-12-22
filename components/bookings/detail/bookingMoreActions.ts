@@ -1,10 +1,12 @@
-import type { useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 
 import type { MoreAction } from '@/components/bookings/detail/BookingActionBar';
 import type { ClassMoveTarget } from '@/components/bookings/ClassSessionMoveSheet';
 import type { ResourceMoveTarget } from '@/components/bookings/ResourceMoveSheet';
+import type { RescheduleFreeTimesFor } from '@/components/calendar/RescheduleFreeTimes';
 import type { RescheduleTarget } from '@/components/calendar/RescheduleSheet';
 import type { AppointmentVisit, VisitEditTarget } from '@/lib/booking/appointment-visit';
+import type { BookingMoveKind } from '@/lib/booking/move-kind';
 import type { LinkedBookingContext } from '@/lib/linked/linked-detail-policy';
 import { writeRebookBootstrap } from '@/lib/rebook-bootstrap';
 import type { BookingDetail } from '@/types/booking-detail';
@@ -19,6 +21,9 @@ export const MORE_ACTION_LABELS = {
   newForClient: 'New for client',
 } as const;
 
+/** The one entry that moves the booking, whatever kind it is: the bar takes it as its main button before the day. */
+export const MOVE_ACTION_KEY = 'move';
+
 const CALENDAR_ICON = { ios: 'calendar', android: 'event', web: 'event' } as const;
 
 export interface MoreActionsInput {
@@ -27,14 +32,13 @@ export interface MoreActionsInput {
   guestPhone?: string;
   guestEmail?: string;
   contactLinks: { call: (v: string) => void; email: (v: string) => void };
-  router: ReturnType<typeof useRouter>;
+  /** Opens another screen, closing the sheet the booking is in. */
+  leaveTo: (href: Href) => void;
   linked: LinkedBookingContext | null;
-  canReschedule: boolean;
+  /** How the booking is moved, or null when it is not (`bookingMoveKind`). */
+  moveKind: BookingMoveKind | null;
   canModify: boolean;
   canRebook: boolean;
-  isClassBooking: boolean;
-  isEventBooking: boolean;
-  isResourceBooking: boolean;
   isAppointmentBooking: boolean;
   isTable: boolean;
   visit: AppointmentVisit | null;
@@ -45,6 +49,24 @@ export interface MoreActionsInput {
   setClassMoveTarget: (t: ClassMoveTarget) => void;
   setResourceMoveTarget: (t: ResourceMoveTarget) => void;
   setRescheduleTarget: (t: RescheduleTarget) => void;
+}
+
+/** What the Reschedule sheet asks free times for; null where one person's one list cannot answer. */
+export function freeTimesFor(
+  input: Pick<MoreActionsInput, 'booking' | 'isAppointmentBooking' | 'isTable' | 'visit' | 'visitEdit' | 'linked'>,
+): RescheduleFreeTimesFor | null {
+  const { booking, visit } = input;
+  const serviceId = booking.appointment_service_id ?? booking.service_item_id ?? null;
+  const practitionerId = booking.calendar_id ?? booking.practitioner_id ?? null;
+  if (!input.isAppointmentBooking || input.isTable || !serviceId || !practitionerId) return null;
+  // A visit moves whole: with several people or days there is no one list of times it fits.
+  if (visit && (visit.spansDays || visit.spansCalendars || !input.visitEdit)) return null;
+  return {
+    serviceId,
+    practitionerId,
+    variantId: booking.service_variant_id ?? null,
+    ownerVenueId: input.linked?.venueId ?? null,
+  };
 }
 
 /** The client as a new booking's form takes them, joined to this client (roles plan §5.6). */
@@ -64,7 +86,7 @@ function bootstrapGuest(booking: BookingDetail) {
  * above Start and Check out. Same rules as before; only where they are drawn changed.
  */
 export function bookingMoreActions(input: MoreActionsInput): MoreAction[] {
-  const { booking, guestName, linked, router } = input;
+  const { booking, guestName, linked, leaveTo } = input;
   // A partner's guest is booked at the partner's venue (web: the form opens over the owner venue).
   const linkedFormParams = linked ? { ownerVenueId: linked.venueId, ownerVenueName: linked.venueName } : undefined;
   const items: MoreAction[] = [];
@@ -86,9 +108,9 @@ export function bookingMoreActions(input: MoreActionsInput): MoreAction[] {
       onPress: () => input.contactLinks.email(guestEmail),
     });
   }
-  if (input.canReschedule && input.isClassBooking && booking.class_instance_id) {
+  if (input.moveKind === 'class') {
     items.push({
-      key: 'move-class',
+      key: MOVE_ACTION_KEY,
       label: MORE_ACTION_LABELS.move,
       icon: CALENDAR_ICON,
       onPress: () =>
@@ -103,11 +125,9 @@ export function bookingMoreActions(input: MoreActionsInput): MoreAction[] {
         }),
     });
   }
-  // The staff resource routes read our own venue only, so a partner's resource booking is moved
-  // from their dashboard.
-  if (input.canReschedule && input.isResourceBooking && !linked && (booking.resource_id || booking.calendar_id)) {
+  if (input.moveKind === 'resource') {
     items.push({
-      key: 'move-resource',
+      key: MOVE_ACTION_KEY,
       label: MORE_ACTION_LABELS.move,
       icon: CALENDAR_ICON,
       onPress: () =>
@@ -123,10 +143,10 @@ export function bookingMoreActions(input: MoreActionsInput): MoreAction[] {
         }),
     });
   }
-  if (input.canReschedule && !input.isClassBooking && !input.isEventBooking && !input.isResourceBooking) {
+  if (input.moveKind === 'reschedule') {
     const visit = input.visit;
     items.push({
-      key: 'reschedule',
+      key: MOVE_ACTION_KEY,
       label: MORE_ACTION_LABELS.reschedule,
       icon: CALENDAR_ICON,
       onPress: () =>
@@ -142,6 +162,7 @@ export function bookingMoreActions(input: MoreActionsInput): MoreAction[] {
           visit: input.visitEdit,
           linkedVisitId: booking.linked_visit_id ?? null,
           updatedAt: booking.updated_at ?? null,
+          freeTimes: freeTimesFor(input),
         }),
     });
   }
@@ -185,10 +206,10 @@ export function bookingMoreActions(input: MoreActionsInput): MoreAction[] {
                   }
                 : {}),
             });
-            router.push({ pathname: '/booking/new', ...(linkedFormParams ? { params: linkedFormParams } : {}) });
+            leaveTo({ pathname: '/booking/new', ...(linkedFormParams ? { params: linkedFormParams } : {}) });
             return;
           }
-          router.push({ pathname: '/booking/new', params: linkedFormParams ?? { guestId: booking.guest_id } });
+          leaveTo({ pathname: '/booking/new', params: linkedFormParams ?? { guestId: booking.guest_id } });
         })(),
     });
     items.push({
@@ -200,7 +221,7 @@ export function bookingMoreActions(input: MoreActionsInput): MoreAction[] {
       onPress: () =>
         void (async () => {
           await writeRebookBootstrap({ v: 1, guest: bootstrapGuest(booking) });
-          router.push({ pathname: '/booking/new', ...(linkedFormParams ? { params: linkedFormParams } : {}) });
+          leaveTo({ pathname: '/booking/new', ...(linkedFormParams ? { params: linkedFormParams } : {}) });
         })(),
     });
   }

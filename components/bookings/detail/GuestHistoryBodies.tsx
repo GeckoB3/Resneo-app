@@ -1,11 +1,13 @@
-import { useRouter, type Href } from 'expo-router';
+import { type Href } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { timeToMinutes } from '@/components/calendar/grid-layout';
 import { StatusPill } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { bookingSourceLabel } from '@/lib/booking/booking-source-label';
 import { bookingModelShortLabel } from '@/lib/booking/infer-booking-row-model';
+import { bookedServiceName } from '@/lib/booking/service-with-option';
 import { useGuestDetail } from '@/lib/queries/useGuestDetail';
 import { useLinkedGuestHistory } from '@/lib/queries/useLinkedGuestHistory';
 import { type LinkedBookingContext } from '@/lib/linked/linked-detail-policy';
@@ -25,11 +27,13 @@ import { spacing } from '@/theme/index';
 export function GuestHistoryBody({
   guestId,
   currentBookingId,
+  leaveTo,
 }: {
   guestId: string;
   currentBookingId: string;
+  /** Opens another screen, closing the sheet the booking is in (AD-6). */
+  leaveTo: (href: Href) => void;
 }) {
-  const router = useRouter();
   const { colors } = useTheme();
   // Fetch a few more than we list so "view all in Contacts" can be offered when
   // the guest has a deeper history than the inline cap (web parity).
@@ -61,7 +65,7 @@ export function GuestHistoryBody({
         },
         ...(appointment ? { appointment } : {}),
       });
-      router.push({ pathname: '/booking/new' });
+      leaveTo({ pathname: '/booking/new' });
     })();
   };
 
@@ -71,6 +75,8 @@ export function GuestHistoryBody({
         <Text variant="bodySmall" tone="muted">
           Loading…
         </Text>
+      ) : detail.isError && !detail.data ? (
+        <InlineLoadError onRetry={() => void detail.refetch()} />
       ) : history.length === 0 ? (
         <Text variant="bodySmall" tone="muted">
           No other bookings for this client.
@@ -94,7 +100,7 @@ export function GuestHistoryBody({
             <Pressable
               key={row.id}
               accessibilityRole="button"
-              onPress={() => router.push(`/booking/${row.id}` as Href)}
+              onPress={() => leaveTo(`/booking/${row.id}` as Href)}
               style={[styles.historyRow, { borderBottomColor: colors.border }]}>
               <View style={styles.historyText}>
                 <Text variant="bodySmall" numberOfLines={1}>
@@ -126,7 +132,7 @@ export function GuestHistoryBody({
         label={hiddenCount > 0 ? `View all in Clients (${otherVisits.length})` : 'View client'}
         variant="ghost"
         size="sm"
-        onPress={() => router.push(`/client/${guestId}` as Href)}
+        onPress={() => leaveTo(`/client/${guestId}` as Href)}
       />
     </View>
   );
@@ -146,14 +152,15 @@ export function LinkedGuestHistoryBody({
   guest,
   linked,
   canRebook,
+  leaveTo,
 }: {
   guestId: string;
   currentBookingId: string;
   guest: BookingDetail['guest'];
   linked: LinkedBookingContext;
   canRebook: boolean;
+  leaveTo: (href: Href) => void;
 }) {
-  const router = useRouter();
   const { colors } = useTheme();
   const HISTORY_VISIBLE_CAP = 10;
   const history = useLinkedGuestHistory(linked.venueId, guestId);
@@ -169,7 +176,7 @@ export function LinkedGuestHistoryBody({
   const hiddenCount = otherVisits.length - rows.length;
 
   const openRow = (row: BookingListRow) =>
-    router.push({
+    leaveTo({
       pathname: '/booking/[id]',
       params: {
         id: row.id,
@@ -210,7 +217,7 @@ export function LinkedGuestHistoryBody({
         },
         ...(appointment ? { appointment } : {}),
       });
-      router.push({
+      leaveTo({
         pathname: '/booking/new',
         params: { ownerVenueId: linked.venueId, ownerVenueName: linked.venueName },
       });
@@ -240,7 +247,7 @@ export function LinkedGuestHistoryBody({
             style={[styles.historyRow, { borderBottomColor: colors.border }]}>
             <View style={styles.historyText}>
               <Text variant="bodySmall" numberOfLines={1}>
-                {row.booking_item_name?.trim() ||
+                {bookedServiceName(row) ||
                   (row.booking_model ? bookingModelShortLabel(row.booking_model) : 'Booking')}
               </Text>
               <Text variant="caption" tone="muted">

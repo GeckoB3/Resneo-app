@@ -17,6 +17,8 @@ import {
 } from '@/lib/payments/payment-display';
 import { formatDayHeading } from '@/lib/dates/venue-dates';
 import { resolveAppointmentVisit, toVisitEditTarget } from '@/lib/booking/appointment-visit';
+import { bookingDay } from '@/lib/booking/booking-day';
+import { bookingMoveKind } from '@/lib/booking/move-kind';
 import { resolveBookingCoreDurationMinutes } from '@/lib/booking/booking-core-duration';
 import { bookingDetailActions } from '@/lib/booking/booking-status-actions';
 import { liveVisitServiceCount } from '@/lib/booking/cancel-scope';
@@ -34,6 +36,7 @@ import { canShowStaffAttendanceToggle, hasSettleableDeposit } from '@/lib/bookin
 import { badgeTone, bookingMoney, moneyBadgeLabel, moneyWordIsPayment, priceRowFromLine } from '@/lib/booking/money-display-view';
 import { owedDepositStatusLine, ownMessagesForOwedLine } from '@/lib/booking/deposit-owed-line';
 import { owedLineFrom } from '@/lib/booking/server-deposit-fields';
+import { serviceWithOption } from '@/lib/booking/service-with-option';
 import { resolveStaffBookingLocation } from '@/lib/booking/staff-booking-location';
 import type { DiaryScope } from '@/lib/roles/roles';
 import type { BookingDetail, BookingStatus } from '@/types/booking-detail';
@@ -76,6 +79,8 @@ export interface BookingDetailViewInput {
   /** "Decide later" on the cash deposit question, for this opening of the booking. */
   cashDecidedLater: boolean;
   venueTimeZone: string;
+  /** The venue's day (`useVenueToday`), which the panel keeps current while it is open. */
+  today: string;
 }
 
 export function bookingDetailViewModel({
@@ -98,6 +103,7 @@ export function bookingDetailViewModel({
   pendingCardNowMs,
   cashDecidedLater,
   venueTimeZone,
+  today,
 }: BookingDetailViewInput) {
   const guestName = formatGuestName(booking);
 
@@ -216,8 +222,8 @@ export function bookingDetailViewModel({
       ? `${visit.startHm} – ${visit.endHm} over ${visit.services.length} services`
       : `${visit.startHm} – ${visit.endHm}`
     : formatBookingTimeRange(booking.booking_time, booking.booking_end_time, durationMinutes);
-  // Prefer the detail's variant name, then the list row's service label, then the
-  // service catalog by id (the detail GET omits the base name for plain services).
+  // The list row's service label, then the service catalog by id (an older detail GET omits the
+  // base name).
   const catalogServiceName =
     managedServices.data?.services.find(
       (s) => s.id === (booking.service_item_id ?? booking.appointment_service_id),
@@ -226,12 +232,11 @@ export function bookingDetailViewModel({
   // borrowed from the list row, which goes stale the moment a Modify changes the
   // service, and before the catalogue, which does not hold a partner venue's services
   // (a partner booking opened on its own read "Service" until 2026-09-20).
-  const serviceName =
-    booking.service_variant_name?.trim() ||
-    booking.service_name_snapshot?.trim() ||
-    fallbackServiceName?.trim() ||
-    catalogServiceName ||
-    null;
+  // The option goes WITH the service ("Haircut – Short Hair"), never instead of it (LV-3).
+  const serviceName = serviceWithOption(
+    booking.service_name_snapshot?.trim() || fallbackServiceName?.trim() || catalogServiceName,
+    booking.service_variant_name,
+  );
   // Where the team has to be. Null for business-venue and legacy bookings, which
   // render nothing. The address rides on the booking row so it paints with the
   // /summary placeholder; the joining details arrive with the full detail, which
@@ -300,7 +305,14 @@ export function bookingDetailViewModel({
   const visitEdit =
     visit?.groupBookingId != null ? toVisitEditTarget(visit, visit.groupBookingId) : null;
 
-  const primaryAction = actions.find((a) => a.kind === 'primary');
+  /** Arrived and Start are for the day itself (AD-9, VI-2; see `booking-day.ts`). */
+  const day = bookingDay(booking.booking_date, today);
+  const moveKind = bookingMoveKind({
+    booking, canReschedule, isClassBooking, isEventBooking, isResourceBooking, linked: Boolean(linked),
+  });
+  const primaryAction = actions.find(
+    (a) => a.kind === 'primary' && !(a.target === 'Seated' && day === 'before'),
+  );
   const revertAction = actions.find((a) => a.kind === 'revert');
   // Reverts (undos) apply on the first tap — no arm/confirm — mirroring the web's
   // `isBookingInstantRevertTransition`: Undo confirm (Confirmed→Booked), Undo
@@ -530,7 +542,9 @@ export function bookingDetailViewModel({
     !isTable &&
     booking.source !== 'walk-in' &&
     booking.status !== 'Seated' &&
-    !TERMINAL_STATUSES.has(booking.status);
+    !TERMINAL_STATUSES.has(booking.status) &&
+    // Marked arrived by a slip on another day: the way to take it back stays.
+    (day === 'today' || arrived);
 
   // Dietary + occasion are restaurant concepts — only table reservations
   // surface them; appointment bookings show requests/internal/profile notes.
@@ -579,6 +593,8 @@ export function bookingDetailViewModel({
     canChange,
     arrivedOffered: showArrivedToggle,
     arrived,
+    day,
+    moveKind,
     posCheckout,
     canTakePayment,
     moneyOwed: bookingMoneyOwed(booking),
@@ -613,7 +629,7 @@ export function bookingDetailViewModel({
     isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
     treatmentRecordsShown, treatmentRecordsOffer, visitEdit, primaryAction, revertAction, revertIsInstant,
     destructiveActions, canCancelBooking, timelineEvents, guestEmail, guestPhone,
-    showHiddenContact, canResend, hasDeposit, cardHoldState, money, paidInFull, depositLabel,
+    today, moveKind, showHiddenContact, canResend, hasDeposit, cardHoldState, money, paidInFull, depositLabel,
     cardGuestId, canAddCard, cardHoldHasActions, canTakePayment, paymentStateLabel, hasPendingCard,
     pendingCardPence, pendingCardStale, paymentHistory, isPaidInPerson, posCheckout,
     showInPersonRefund, onlyRecordedToRemove, isCancelled, showDepositActions, showRefundBanner,

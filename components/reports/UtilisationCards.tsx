@@ -81,13 +81,13 @@ export function TableUtilisationCard({
   return (
     <Card>
       <CardHeader
-        title="Table utilisation"
+        title="Time booked by table"
         onExport={() => {
           const csv = buildReport5Csv(rows, range);
           void exportCsv(csv.filename, csv.rows);
         }}
         exportDisabled={rows.length === 0}
-        exportBlockedMessage="There is no table utilisation data to export for this period."
+        exportBlockedMessage="There are no table figures to export for this period."
       />
       {rows.length > 0 ? (
         <View style={styles.rows}>
@@ -102,7 +102,7 @@ export function TableUtilisationCard({
         </View>
       ) : (
         <Text variant="bodySmall" tone="muted" style={styles.intro}>
-          No table utilisation data for this range.
+          No table figures for this range.
         </Text>
       )}
     </Card>
@@ -121,14 +121,14 @@ export function ResourceUtilisationCard({
   return (
     <Card>
       <CardHeader
-        title="Resource utilisation"
+        title="Time booked by resource"
         basis={reportScopeCopy('basis.date')}
         onExport={() => {
           const csv = buildResourceUtilisationCsv(rows, range);
           void exportCsv(csv.filename, csv.rows);
         }}
         exportDisabled={rows.length === 0}
-        exportBlockedMessage="There is no resource utilisation data to export for this period."
+        exportBlockedMessage="There are no resource figures to export for this period."
       />
       <Text variant="bodySmall" tone="secondary" style={styles.intro}>
         {

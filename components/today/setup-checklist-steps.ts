@@ -30,7 +30,8 @@ export type SetupStepKey =
 export type SetupPromptKey =
   | 'customise_booking_page'
   | 'review_comms'
-  | 'import_bookings_customers';
+  | 'import_bookings_customers'
+  | 'work_together';
 
 /**
  * Steps a venue may legitimately never do, so they offer "Not now" (web parity:
@@ -38,7 +39,12 @@ export type SetupPromptKey =
  * blocking the card from hiding itself, so only steps that are genuinely
  * optional belong here — the snooze API rejects any other key.
  */
-export const OPTIONAL_SETUP_STEP_KEYS = ['stripe_connected', 'first_booking_made', 'import_bookings_customers'] as const;
+export const OPTIONAL_SETUP_STEP_KEYS = [
+  'stripe_connected',
+  'first_booking_made',
+  'import_bookings_customers',
+  'work_together',
+] as const;
 
 export type OptionalSetupStepKey = (typeof OPTIONAL_SETUP_STEP_KEYS)[number];
 
@@ -135,6 +141,22 @@ export const POST_ONBOARDING_SETUP_STEPS: SetupStep[] = [
     optional: true,
   },
 ];
+
+/**
+ * People who rent a chair or a room beside this business (web `WORK_TOGETHER_STEP`; UX audit CO-6).
+ * Offered only when the server says it works with nobody on ResNeo yet; it goes once the business is
+ * linked, or with "Not now".
+ */
+const WORK_TOGETHER_STEP: SetupStep = {
+  key: 'work_together',
+  label: 'Do other self-employed people work here too?',
+  description:
+    'Share one booking page with them, or just see each other’s diaries. Everyone keeps their own clients and payments.',
+  route: '/work-together' as Href,
+  actionLabel: 'See how it works',
+  suggestion: true,
+  optional: true,
+};
 
 /** Normalise the loosely-typed `enabled_models` field into a string list. */
 export function readEnabledModels(status: Pick<SetupStatus, 'enabled_models'>): string[] {
@@ -316,7 +338,7 @@ export function forCollectiveMember(
   if (!collective || step.key !== 'customise_booking_page') return step;
   return {
     ...step,
-    label: 'Check how you appear on the shared page',
+    label: 'Check how you appear on the shared booking page',
     description: `Clients book with you on the ${collective.name} page, which ${collective.host_name} designs. Check your details and the people shown for your business.`,
   };
 }
@@ -358,7 +380,7 @@ export function getSetupSteps(status: SetupStatus): SetupStep[] {
       key: 'stripe_connected',
       label: 'Stripe payments',
       description: 'Connect Stripe so you can take deposits and card payments.',
-      route: '/manage/plan',
+      route: '/manage/payments' as Href,
       actionLabel: 'Connect Stripe',
       optional: true,
     },
@@ -367,6 +389,8 @@ export function getSetupSteps(status: SetupStatus): SetupStep[] {
 
   // Post-onboarding "What's next" prompts, shown alongside the required steps.
   if (onboardingDone) {
+    // Said only when the server says so: an older reply without the field shows no row.
+    if (status.work_together === false) steps.push(WORK_TOGETHER_STEP);
     steps.push(...POST_ONBOARDING_SETUP_STEPS.map((step) => forCollectiveMember(step, status.collective_page ?? null)));
   }
 
@@ -391,6 +415,8 @@ export function isStepComplete(
   clickedStepKeys?: ReadonlySet<string>,
   snoozedStepKeys?: ReadonlySet<string>,
 ): boolean {
+  // Added after this business finished or put away its checklist, so it does not bring the card back.
+  if (step.key === 'work_together' && status.later_rows_settled === true) return true;
   if (step.optional && (snoozedStepKeys?.has(step.key) || clickedStepKeys?.has(step.key))) return true;
   if (step.completeOnClick) return Boolean(clickedStepKeys?.has(step.key));
   return isStepDone(status, step.key as SetupStepKey);

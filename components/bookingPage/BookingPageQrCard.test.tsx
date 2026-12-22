@@ -134,7 +134,7 @@ describe('BookingPageQrCard', () => {
 
     expect(screen.getByTestId('qr-mock').props.children).toBe('https://app.example.com/book/c/hair-collective');
     expect(screen.getByText('The Hair Collective')).toBeTruthy();
-    expect(screen.getByText(/the combined booking page/)).toBeTruthy();
+    expect(screen.getByText(/the shared booking page/)).toBeTruthy();
 
     await press(() => screen.getByText('Share QR code'));
     expect(mockWriteAsStringAsync.mock.calls[0]?.[0]).toBe('file:///cache/booking-qr-hair-collective.png');

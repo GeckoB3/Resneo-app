@@ -15,6 +15,7 @@ import SaleScreen from './[id]';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
 jest.mock('expo-image', () => ({ Image: 'Image' }));
+let mockParams: { pay?: string } = {};
 const mockTitles: (string | undefined)[] = [];
 const mockRouter = { push: jest.fn(), back: jest.fn(), replace: jest.fn() };
 jest.mock('expo-router', () => ({
@@ -24,7 +25,7 @@ jest.mock('expo-router', () => ({
       return null;
     },
   },
-  useLocalSearchParams: () => ({ id: 'sale-1' }),
+  useLocalSearchParams: () => ({ id: 'sale-1', ...mockParams }),
   useRouter: () => mockRouter,
 }));
 jest.mock('@/components/ui/Screen', () => {
@@ -48,7 +49,8 @@ jest.mock('@/lib/payments/terminal-sdk', () => ({
   isTerminalSdkAvailable: () => false,
 }));
 // The sale's own sheets have their own tests; here they only need to be there.
-jest.mock('@/components/pos/PaySheet', () => ({ PaySheet: () => null }));
+const mockPaySheet = jest.fn((_props: { visible: boolean }) => null);
+jest.mock('@/components/pos/PaySheet', () => ({ PaySheet: (props: { visible: boolean }) => mockPaySheet(props) }));
 jest.mock('@/components/pos/ReaderPayPanel', () => ({ ReaderPayPanel: () => null }));
 jest.mock('@/components/pos/SavedCards', () => ({ SavedCardDeclinedNotice: () => null }));
 jest.mock('@/components/pos/PayLinkExtras', () => ({ OpenPayLinks: () => null, TipLinkSheet: () => null }));
@@ -89,6 +91,10 @@ jest.mock('@/components/pos/CheckoutHome', () => {
 });
 
 let mockPosOn = false;
+let mockBoot: unknown;
+let mockAccess: { has_amount_sales?: boolean } | undefined;
+let mockAccessFetching = false;
+const mockAsked: boolean[] = [];
 const mockListOptions: unknown[] = [];
 const mockSaleOptions: unknown[] = [];
 jest.mock('@/lib/queries/usePos', () => {
@@ -102,7 +108,11 @@ jest.mock('@/lib/queries/usePos', () => {
   return {
     ...jest.requireActual<typeof import('@/lib/queries/usePos')>('@/lib/queries/usePos'),
     usePosEnabled: () => mockPosOn,
-    usePosBootstrap: () => ({ data: undefined, isLoading: false, error: null, refetch: jest.fn() }),
+    usePosReportAccess: ({ enabled }: { enabled: boolean }) => {
+      mockAsked.push(enabled);
+      return { data: enabled ? mockAccess : undefined, isLoading: false, isFetching: enabled && mockAccessFetching };
+    },
+    usePosBootstrap: () => ({ data: mockBoot, isLoading: false, error: null, refetch: jest.fn() }),
     usePosSaleList: (_params: unknown, options: unknown) => {
       mockListOptions.push(options);
       return {
@@ -138,6 +148,12 @@ async function show(node: ReactNode) {
 beforeEach(() => {
   mockTitles.length = 0;
   mockListOptions.length = 0;
+  mockAsked.length = 0;
+  mockAccess = undefined;
+  mockAccessFetching = false;
+  mockParams = {};
+  mockBoot = undefined;
+  mockPaySheet.mockClear();
   mockSaleOptions.length = 0;
   mockRouter.push.mockReset();
   mockPosOn = false;
@@ -150,7 +166,7 @@ describe('Sales history', () => {
     await show(<AllSalesScreen />);
     expect(mockTitles).toContain('Sales history');
     expect(screen.getByText('Checkout is switched off for Bloom. You can still see past sales and give refunds.')).toBeTruthy();
-    expect(mockListOptions.at(-1)).toEqual({ finishing: true });
+    expect(mockListOptions.at(-1)).toEqual({ reports: true });
     await act(async () => {
       fireEvent.press(screen.getByText('R-12'));
     });
@@ -161,13 +177,13 @@ describe('Sales history', () => {
     mockRole = 'staff';
     await show(<AllSalesScreen />);
     expect(screen.getByText("Checkout isn't switched on")).toBeTruthy();
-    expect(mockListOptions.at(-1)).toEqual({ finishing: false });
+    expect(mockListOptions.at(-1)).toEqual({ reports: false });
 
     mockRole = 'admin';
     mockVenue = neverHad;
     await show(<AllSalesScreen />);
     expect(screen.getAllByText("Checkout isn't switched on").length).toBeGreaterThan(0);
-    expect(mockListOptions.at(-1)).toEqual({ finishing: false });
+    expect(mockListOptions.at(-1)).toEqual({ reports: false });
   });
 
   it('is All sales as before while Checkout is on', async () => {
@@ -180,7 +196,7 @@ describe('Sales history', () => {
 
   it('opens a past sale read only, where an admin can still refund', async () => {
     await show(<SaleScreen />);
-    expect(mockSaleOptions.at(-1)).toEqual({ finishing: true });
+    expect(mockSaleOptions.at(-1)).toEqual({ reports: true });
     expect(screen.getByText('Checkout is switched off for Bloom. You can still see past sales and give refunds.')).toBeTruthy();
     expect(screen.queryByText('Add items')).toBeNull();
     expect(screen.queryByText(/^Take /)).toBeNull();
@@ -196,5 +212,63 @@ describe('Sales history', () => {
     await show(<SaleScreen />);
     expect(screen.getByText("Checkout isn't switched on")).toBeTruthy();
     expect(screen.queryByText('Refund')).toBeNull();
+  });
+
+  // UX audit MO-2: "Take an amount" at a business that has never had Checkout.
+  it('opens what "Take an amount" took, for an admin where Checkout was never on', async () => {
+    mockVenue = neverHad;
+    mockAccess = { has_amount_sales: true };
+    await show(<AllSalesScreen />);
+    expect(screen.getByText('R-12')).toBeTruthy();
+    expect(mockListOptions.at(-1)).toEqual({ reports: true });
+    // It was never on, so it was never switched off.
+    expect(screen.queryByText(/Checkout is switched off/)).toBeNull();
+    await show(<SaleScreen />);
+    expect(screen.getByText('Refund')).toBeTruthy();
+    expect(screen.queryByText('Add items')).toBeNull();
+  });
+
+  it('waits for a fresh answer after the very first amount, rather than say Checkout is off', async () => {
+    mockVenue = neverHad;
+    mockAccess = { has_amount_sales: false };
+    mockAccessFetching = true;
+    await show(<SaleScreen />);
+    expect(screen.queryByText("Checkout isn't switched on")).toBeNull();
+  });
+
+  it('asks the server about those sales only where it could matter', async () => {
+    await show(<AllSalesScreen />);
+    mockRole = 'staff';
+    mockVenue = neverHad;
+    await show(<AllSalesScreen />);
+    expect(mockAsked).not.toContain(true);
+  });
+
+  // "Take an amount" with Checkout on makes the sale and opens it on its payment choices.
+  describe('opened with pay=1', () => {
+    const opensPaying = () => mockPaySheet.mock.calls.at(-1)?.[0].visible;
+    beforeEach(() => {
+      mockPosOn = true;
+      mockBoot = { role: 'admin', capabilities: { take_payment: true }, settings: {}, card_methods: {}, external_types: [] };
+      mockVenue = { ...switchedOff, feature_flags: { raw: { pos_enabled: true }, resolved: { pos_enabled: true } } };
+    });
+
+    it('shows how to pay at once', async () => {
+      mockParams = { pay: '1' };
+      await show(<SaleScreen />);
+      expect(opensPaying()).toBe(true);
+    });
+
+    it('waits to be asked otherwise', async () => {
+      await show(<SaleScreen />);
+      expect(opensPaying()).toBe(false);
+    });
+
+    it('does not open it for someone who may not take payments', async () => {
+      mockParams = { pay: '1' };
+      mockBoot = { ...(mockBoot as object), capabilities: {} };
+      await show(<SaleScreen />);
+      expect(opensPaying()).toBe(false);
+    });
   });
 });

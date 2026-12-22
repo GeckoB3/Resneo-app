@@ -1,8 +1,8 @@
 /**
  * The follow-on step in the staff wizard (web Docs/follow-on-services-plan.md 4.1, 4.3, 5, rules R1
- * to R10): after the services are ticked, the venue's question, with its services as cards. A pick
- * joins the visit as its own service after its trigger; staff can always skip, even a question
- * clients must answer online. The harness is the one `ServiceBookingFlow.visit-people.test.tsx`
+ * to R10): once a service that has them is ticked, a line offers what goes with it (never a step to
+ * get past, UX audit AD-2). Opened, it asks the venue's question with its services as cards; a pick
+ * joins the visit as its own service after its trigger. The harness is the one `ServiceBookingFlow.visit-people.test.tsx`
  * drives.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
@@ -195,25 +195,30 @@ jest.mock('@/components/booking-wizard/TimeSlotStep', () => {
   };
 });
 
-jest.mock('@/components/booking-wizard/GuestDetailsStep', () => {
-  const { Pressable: P, Text: T } = require('react-native');
+/** The check on a time already known, which is covered by the known-time suite. */
+jest.mock('@/components/booking-wizard/SlotCheckStep', () => {
+  const { Text: T } = require('react-native');
   return {
-    GuestDetailsStep: ({ onContinue }: { onContinue: () => void }) => (
-      <P accessibilityRole="button" onPress={() => onContinue()}>
-        <T>__guest_continue__</T>
-      </P>
+    SlotCheckStep: ({ date, time, chain }: { date: string; time: string; chain?: { service_id: string }[] | null }) => (
+      <T>{`__check__ ${date} ${time} ${(chain ?? []).map((c) => c.service_id).join('+')}`}</T>
     ),
+    OverrideCheckStep: () => null,
   };
 });
 
 /** What the confirm step would book. */
 const confirmProps: { segments: unknown; businessParts: unknown }[] = [];
 jest.mock('@/components/booking-wizard/ConfirmStep', () => {
-  const { Text: T } = require('react-native');
+  const { Text: T, View: V } = require('react-native');
   return {
-    ConfirmStep: (props: { multiServiceSegments: unknown; businessParts: unknown }) => {
+    ConfirmStep: (props: { multiServiceSegments: unknown; businessParts: unknown; belowSummary: React.ReactNode }) => {
       confirmProps.push({ segments: props.multiServiceSegments, businessParts: props.businessParts });
-      return <T>__confirm__</T>;
+      return (
+        <V>
+          <T>__confirm__</T>
+          {props.belowSummary}
+        </V>
+      );
     },
   };
 });
@@ -237,6 +242,13 @@ async function renderFlow() {
       </SafeAreaProvider>,
     );
   });
+}
+
+/** Tick them, then open what the bar offers to go with them. */
+async function tickAndOpenOffer(...names: string[]) {
+  await waitFor(() => expect(screen.getByText(names[0]!)).toBeTruthy());
+  for (const name of names) await press(() => screen.getByText(name));
+  await press(() => screen.getByLabelText('Add a service that goes with it'));
 }
 
 async function tickAndContinue(...names: string[]) {
@@ -270,10 +282,10 @@ afterEach(() => {
 describe('ServiceBookingFlow: the follow-on step', () => {
   it('asks after the colour, and a picked cut joins the visit after it', async () => {
     await renderFlow();
-    await tickAndContinue('Full Head Foils');
+    await tickAndOpenOffer('Full Head Foils');
 
     const step = await screen.findByTestId('follow-on-step');
-    expect(within(step).getByText('Would you like a cut after your colour?')).toBeTruthy();
+    expect(within(step).getByText('Add a service that goes with Full Head Foils')).toBeTruthy();
     expect(within(step).getByText('Clients booking online must choose one. You can skip it.')).toBeTruthy();
     expect(within(step).getByText('✓ Full Head Foils')).toBeTruthy();
     expect(within(step).getByText('Haircut')).toBeTruthy();
@@ -289,10 +301,10 @@ describe('ServiceBookingFlow: the follow-on step', () => {
     expect(slotAsks.at(-1)?.chain?.map((c) => c.service_id)).toEqual(['svc-foils', 'svc-cut']);
   });
 
-  it('lets staff skip a question clients must answer online', async () => {
+  it('never stands in the way: Continue goes on, even past a question clients must answer', async () => {
     await renderFlow();
     await tickAndContinue('Full Head Foils');
-    await press(() => screen.getByTestId('follow-on-skip'));
+    expect(screen.queryByTestId('follow-on-step')).toBeNull();
 
     await waitFor(() => expect(screen.getByText('Choose a date')).toBeTruthy());
     await press(() => screen.getByText('Continue'));
@@ -301,7 +313,7 @@ describe('ServiceBookingFlow: the follow-on step', () => {
 
   it('a pick with someone else goes on to a person for each service', async () => {
     await renderFlow();
-    await tickAndContinue('Full Head Foils');
+    await tickAndOpenOffer('Full Head Foils');
     await press(() => screen.getByTestId('follow-on-option-svc-restyle'));
     await press(() => screen.getByTestId('follow-on-continue'));
 
@@ -309,9 +321,51 @@ describe('ServiceBookingFlow: the follow-on step', () => {
     expect(within(screen.getByTestId('visit-people-service-1')).getByText('Ben')).toBeTruthy();
   });
 
-  it('goes back to the services with the colour still ticked', async () => {
+  it('offers it once more where the booking is made, and leaves it as it was when nothing is added', async () => {
+    await renderFlow();
+    await tickAndContinue('Haircut');
+    await press(() => screen.getByText('Continue'));
+    await press(() => screen.getByText('__pick_slot__'));
+    await press(() => screen.getByText('__time_continue__'));
+    await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
+    // Nothing goes with a haircut.
+    expect(screen.queryByTestId('follow-on-offer')).toBeNull();
+
+    await press(() => screen.getByLabelText('Back'));
+    await press(() => screen.getByLabelText('Back'));
+    await press(() => screen.getByLabelText('Back'));
+    await press(() => screen.getAllByText('Haircut')[0]!);
+    await tickAndContinue('Full Head Foils');
+    await press(() => screen.getByText('Continue'));
+    await press(() => screen.getByText('__pick_slot__'));
+    await press(() => screen.getByText('__time_continue__'));
+    await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
+    expect(screen.getByText('Goes well with Full Head Foils: Haircut, Restyle')).toBeTruthy();
+    await press(() => screen.getByLabelText('Add a service that goes with it'));
+    await screen.findByTestId('follow-on-step');
+    await press(() => screen.getByTestId('follow-on-skip'));
+    await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
+  });
+
+  it('keeps the day and time when something is added where the booking is made', async () => {
     await renderFlow();
     await tickAndContinue('Full Head Foils');
+    await press(() => screen.getByText('Continue'));
+    await press(() => screen.getByText('__pick_slot__'));
+    await press(() => screen.getByText('__time_continue__'));
+    await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
+    await press(() => screen.getByLabelText('Add a service that goes with it'));
+    await screen.findByTestId('follow-on-step');
+    await press(() => screen.getByTestId('follow-on-option-svc-cut'));
+    await press(() => screen.getByTestId('follow-on-continue'));
+    // The time is asked about again for the longer visit, as for "Add another service": no new day.
+    expect(screen.queryByText('Choose a date')).toBeNull();
+    expect(screen.getByText(/^__check__ 2026-\d\d-\d\d 10:00 svc-foils\+svc-cut$/)).toBeTruthy();
+  });
+
+  it('goes back to the services with the colour still ticked', async () => {
+    await renderFlow();
+    await tickAndOpenOffer('Full Head Foils');
     await screen.findByTestId('follow-on-step');
     await press(() => screen.getByLabelText('Back'));
 
@@ -319,11 +373,13 @@ describe('ServiceBookingFlow: the follow-on step', () => {
     expect(screen.getByText(/1 service/)).toBeTruthy();
   });
 
-  it('does not ask when the colour is ticked with its cut already (R8), or nothing triggers it', async () => {
+  it('does not offer it when the colour is ticked with its cut already (R8), or nothing triggers it', async () => {
     await renderFlow();
-    await tickAndContinue('Full Head Foils', 'Haircut');
-    await waitFor(() => expect(screen.getByText('Choose a date')).toBeTruthy());
-    expect(screen.queryByTestId('follow-on-step')).toBeNull();
+    await waitFor(() => expect(screen.getByText('Full Head Foils')).toBeTruthy());
+    await press(() => screen.getByText('Full Head Foils'));
+    expect(screen.getByTestId('follow-on-offer')).toBeTruthy();
+    await press(() => screen.getByText('Haircut'));
+    expect(screen.queryByTestId('follow-on-offer')).toBeNull();
   });
 
   it('staff-first: a pick the chosen person does not do is ticked for the next person', async () => {
@@ -331,7 +387,7 @@ describe('ServiceBookingFlow: the follow-on step', () => {
     await renderFlow();
     await waitFor(() => expect(screen.getByText('Who is it with?')).toBeTruthy());
     await press(() => screen.getByText('Ada'));
-    await tickAndContinue('Full Head Foils');
+    await tickAndOpenOffer('Full Head Foils');
 
     await screen.findByTestId('follow-on-step');
     expect(within(screen.getByTestId('follow-on-option-svc-restyle')).getByText(/with someone else/)).toBeTruthy();

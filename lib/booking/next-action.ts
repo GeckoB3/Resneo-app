@@ -1,3 +1,5 @@
+import type { BookingDay } from '@/lib/booking/booking-day';
+import type { BookingMoveKind } from '@/lib/booking/move-kind';
 import type { BookingStatus } from '@/types/booking-detail';
 
 /**
@@ -7,6 +9,8 @@ import type { BookingStatus } from '@/types/booking-detail';
  * Check out, so the day's main action needed a scroll. The bar at the bottom of the sheet now holds
  * a single large button that follows the visit through the day:
  *
+ *   Booked or Confirmed, before the day ->  Reschedule (UX audit AD-9: a client cannot arrive today for
+ *                                          next week, and one slip told the diary they had)
  *   Booked or Confirmed, not arrived   ->  Arrived (Start where Arrived is not offered)
  *   arrived                            ->  Start
  *   started                            ->  Check out when money is owed and checkout is open, else Complete
@@ -22,12 +26,15 @@ import type { BookingStatus } from '@/types/booking-detail';
  */
 export type NextAction =
   | { kind: 'arrived'; label: string }
+  | { kind: 'reschedule'; label: string }
   | { kind: 'status'; target: Extract<BookingStatus, 'Seated' | 'Completed'>; label: string }
   | { kind: 'checkout'; label: string }
   | { kind: 'take_payment'; label: string };
 
 export const NEXT_ACTION_COPY = {
   arrived: 'Arrived',
+  reschedule: 'Reschedule',
+  move: 'Move',
   checkout: 'Check out',
   takePayment: 'Take payment',
   more: 'More',
@@ -48,6 +55,10 @@ export interface NextActionInput {
   /** Whether the sheet offers the Arrived toggle at all (not for walk-ins, tables or a started visit). */
   arrivedOffered: boolean;
   arrived: boolean;
+  /** The booking's day against the venue's today: Arrived and Start are for the day itself. */
+  day: BookingDay;
+  /** How this booking is moved, or null when it is not (`bookingMoveKind`). */
+  moveKind: BookingMoveKind | null;
   /** Checkout is on (POS) for this booking. */
   posCheckout: boolean;
   /** "Take payment" is offered (no POS). */
@@ -80,6 +91,13 @@ export function resolveNextAction(input: NextActionInput): NextAction | null {
   switch (input.status) {
     case 'Booked':
     case 'Confirmed': {
+      if (input.day === 'before') {
+        if (!input.moveKind) return null;
+        return {
+          kind: 'reschedule',
+          label: input.moveKind === 'reschedule' ? NEXT_ACTION_COPY.reschedule : NEXT_ACTION_COPY.move,
+        };
+      }
       if (input.arrivedOffered && !input.arrived) return { kind: 'arrived', label: NEXT_ACTION_COPY.arrived };
       if (primary?.target === 'Seated') return { kind: 'status', target: 'Seated', label: primary.label };
       return null;

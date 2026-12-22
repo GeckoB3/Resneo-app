@@ -14,4 +14,16 @@ describe('whatNextSteps', () => {
     expect(steps).toHaveLength(WHAT_NEXT_STEPS.length);
     expect(JSON.stringify(steps)).not.toContain('—');
   });
+
+  it('asks a member to suggest what it imported, since the host adds services to the page (CO-5)', () => {
+    const steps = whatNextSteps({ name: 'Juniper Hair Studio', host_name: 'Willow Rooms' });
+    const at = steps.findIndex((s) => s.appTarget === 'collective');
+    expect(steps[at - 1]?.appTarget).toBe('services');
+    expect(steps[at]).toMatchObject({
+      link: 'Suggest your new services to Willow Rooms',
+      rest: ', so clients can book them on the Juniper Hair Studio page.',
+      webHref: '/dashboard/collective',
+    });
+    expect(whatNextSteps(null).some((s) => s.appTarget === 'collective')).toBe(false);
+  });
 });

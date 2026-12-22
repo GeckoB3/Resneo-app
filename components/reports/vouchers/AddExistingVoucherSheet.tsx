@@ -8,10 +8,10 @@ import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Input } from '@/components/ui/Input';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Text } from '@/components/ui/Text';
-import { ApiError, apiErrorCode } from '@/lib/api/client';
+import { apiErrorCode } from '@/lib/api/client';
 import { newPaymentAttemptId } from '@/lib/payments/attempt-id';
 import { formatPhoneForDisplay } from '@/lib/phone/e164';
-import { posErrorMessage } from '@/lib/pos/api';
+import { keepsRequestId, posErrorMessage } from '@/lib/pos/api';
 import { reportsCopy } from '@/lib/pos/reports-copy';
 import { parseMoneyInput } from '@/lib/pos/sale-math';
 import { isPlausibleVoucherCode, normaliseVoucherCode } from '@/lib/pos/voucher-code';
@@ -92,7 +92,8 @@ export function AddExistingVoucherSheet({
       setCode('');
       setDone(res);
     } catch (e) {
-      if (e instanceof ApiError) setRequestId(newPaymentAttemptId());
+      // A lost answer keeps the id: the voucher may have been added, and a retry must not add another.
+      if (!keepsRequestId(e)) setRequestId(newPaymentAttemptId());
       if (apiErrorCode(e) === 'POS_NAME_TAKEN') setCodeError(reportsCopy('vadd.code.taken'));
       else setError(posErrorMessage(e, t('common.networkError')));
     }

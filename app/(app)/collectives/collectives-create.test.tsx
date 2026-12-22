@@ -74,7 +74,7 @@ const partlyLinked: CollectiveCandidate = {
   detail: null,
 };
 const NOTE = 'You can invite businesses you have an active link with. Set one up on the Linked businesses screen first.';
-const createButton = () => screen.queryByRole('button', { name: 'Create business collective' });
+const createButton = () => screen.queryByRole('button', { name: 'Create a collective' });
 
 beforeEach(() => {
   mockCollectives = [];
@@ -84,14 +84,14 @@ beforeEach(() => {
   mockPush.mockClear();
 });
 
-describe('Create business collective', () => {
+describe('Create a collective', () => {
   it('opens for a partly linked business, with no note', async () => {
     mockCandidates = { data: [partlyLinked], isSuccess: true, isError: false };
     await render(<CollectivesScreen />);
     expect(createButton()?.props.accessibilityState?.disabled).toBeFalsy();
     expect(screen.queryByText(NOTE)).toBeNull();
     expect(screen.queryByText(/you need a link granting create, edit/)).toBeNull();
-    expect(screen.getByText('No business collectives yet. Create one to offer a combined booking page.')).toBeTruthy();
+    expect(screen.getByText('No collectives yet. Create one to offer a shared booking page.')).toBeTruthy();
   });
 
   it('is disabled, with the note, only when there are no linked businesses at all', async () => {
@@ -99,7 +99,7 @@ describe('Create business collective', () => {
     await render(<CollectivesScreen />);
     expect(createButton()?.props.accessibilityState?.disabled).toBe(true);
     expect(screen.getByText(NOTE)).toBeTruthy();
-    expect(screen.queryByText(/No business collectives yet/)).toBeNull();
+    expect(screen.queryByText(/No collectives yet/)).toBeNull();
   });
 
   it('does not say there are no links while the list loads, or when it fails', async () => {

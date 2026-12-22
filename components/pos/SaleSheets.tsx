@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/Input';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Segmented } from '@/components/ui/Segmented';
 import { Stepper } from '@/components/ui/Stepper';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { hapticWarning } from '@/lib/haptics';
 import { formatPhoneForDisplay } from '@/lib/phone/e164';
@@ -1267,7 +1268,9 @@ export function CombineSheet({
     <PosSheet visible={visible} onClose={onClose} title={t('attach.title')} subtitle={t('attach.body')}>
       <View style={posStyles.stack}>
         <Text variant="label">{t('attach.sales')}</Text>
-        {others.length === 0 && !open.isLoading ? (
+        {open.isError && !open.data ? (
+          <InlineLoadError onRetry={() => void open.refetch()} />
+        ) : others.length === 0 && !open.isLoading ? (
           <Text tone="muted">{t('sales.empty.title')}</Text>
         ) : null}
         {others.map((s) => (

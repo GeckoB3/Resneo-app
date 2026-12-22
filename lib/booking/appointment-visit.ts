@@ -25,6 +25,7 @@
 
 import { timeToMinutes } from '@/components/calendar/grid-layout';
 import { MIN_CORE_DURATION_MINUTES } from '@/lib/booking/booking-core-duration';
+import { bookedServiceName } from '@/lib/booking/service-with-option';
 
 /**
  * The statuses that put a service on the calendar.
@@ -278,7 +279,7 @@ export function resolveAppointmentVisit(
       : 0;
     return {
       id: row.id,
-      name: row.booking_item_name ?? null,
+      name: bookedServiceName(row),
       personName: row.calendar_name?.trim() || null,
       date: row.booking_date ?? null,
       calendarId: row.calendar_id ?? row.practitioner_id ?? null,

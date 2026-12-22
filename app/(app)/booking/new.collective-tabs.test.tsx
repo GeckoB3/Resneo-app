@@ -111,7 +111,7 @@ describe('New booking in a collective', () => {
       fireEvent.press(screen.getByLabelText('Classes'));
     });
     expect(screen.getByText('CLASS FLOW for collective-1')).toBeTruthy();
-    expect(screen.getByText(/your own classes, and the ones other members list/)).toBeTruthy();
+    expect(screen.getByText(/your own classes, and the ones the other businesses list/)).toBeTruthy();
   });
 
   it('books resources with the venue itself, not the collective', async () => {

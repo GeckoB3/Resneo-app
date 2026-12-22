@@ -80,6 +80,12 @@ beforeEach(() => {
   mockJoin.mockImplementation((_vars: unknown, options: { onSuccess: () => void }) => options.onSuccess());
 });
 
+/** The two ticks: the shared booking page, and client details (CO-12). */
+async function tickBoth() {
+  await fireEvent.press(screen.getByRole('checkbox', { name: /booking page sends clients to the shared booking page/ }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: /can see each other’s diary/ }));
+}
+
 describe('JoinNextSteps', () => {
   it('connects Stripe through the app, and turns the business\'s forms on', async () => {
     mockConnect.mockImplementation((_vars: unknown, options: { onSuccess: (res: { url: string }) => void }) =>
@@ -147,9 +153,7 @@ describe('JoinCollectiveSheet after joining', () => {
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Next' }));
     });
-    await act(async () => {
-      fireEvent.press(screen.getByText(/^I understand that clients who visit Light 3/));
-    });
+    await tickBoth();
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Join Northside' }));
     });
@@ -219,9 +223,7 @@ describe('ReviewLinkRequestSheet, accepted and joined', () => {
         fireEvent.press(screen.getByRole('button', { name: 'Next' }));
       });
     }
-    await act(async () => {
-      fireEvent.press(screen.getByText(/^I understand what Bright Cuts will be able to see and do/));
-    });
+    await tickBoth();
     await act(async () => {
       fireEvent.press(screen.getByRole('button', { name: 'Accept and join Northside' }));
     });

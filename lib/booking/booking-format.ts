@@ -19,17 +19,14 @@ export function formatBookingDate(isoDate: string): string {
   });
 }
 
-/** "9:30am" from an HH:mm[:ss] string. */
+/** "09:30" from an HH:mm[:ss] string: the 24-hour clock the diary uses (UX audit LV-5). */
 export function formatBookingTime(time: string): string {
   const [hours, minutes] = time.slice(0, 5).split(':');
-  const hour = Number(hours);
-  if (Number.isNaN(hour)) return time;
-  const suffix = hour >= 12 ? 'pm' : 'am';
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hour12}:${minutes}${suffix}`;
+  if (!hours || !minutes || Number.isNaN(Number(hours))) return time;
+  return `${hours.padStart(2, '0')}:${minutes}`;
 }
 
-/** "9:30am – 10:30am" from two HH:mm[:ss] strings. */
+/** "09:30 – 10:30" from two HH:mm[:ss] strings. */
 export function formatTimeRange(start: string, end: string): string {
   return `${formatBookingTime(start)} – ${formatBookingTime(end)}`;
 }

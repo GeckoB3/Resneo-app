@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { ComplianceWarningNotice } from '@/components/compliance/ComplianceWarningNotice';
+import { useBookingMade, useCloseBookingForm, useReportCreating } from '@/components/booking-wizard/booking-form-shell';
 import { StaffAddCardSheet } from '@/components/booking-wizard/StaffAddCardSheet';
 import { StaffCardConfirmation } from '@/components/booking-wizard/StaffCardConfirmation';
 import { StaffCardRequestControls } from '@/components/booking-wizard/StaffChargeControls';
@@ -323,6 +324,9 @@ export function BookingFlowConfirm({
       })
     : null;
   const guestContact = guestPreview.email?.trim() || guestPreview.phone?.trim() || undefined;
+  useBookingMade(confirmation !== null);
+  useReportCreating(createBooking.isPending);
+  const close = useCloseBookingForm();
 
   const hasDeposit = depositPence != null && depositPence > 0;
   const depositLabel = hasDeposit ? money(depositPence) : null;
@@ -474,7 +478,13 @@ export function BookingFlowConfirm({
         />
 
         <View style={styles.actions}>
-          <Button label="View booking" fullWidth onPress={() => onCreated(confirmation.booking_id)} />
+          {close ? <Button label="Done" fullWidth onPress={close} /> : null}
+          <Button
+            label="View booking"
+            variant={close ? 'secondary' : 'primary'}
+            fullWidth
+            onPress={() => onCreated(confirmation.booking_id)}
+          />
           {onBookAnother ? (
             <Button label="Book another" variant="secondary" fullWidth onPress={onBookAnother} />
           ) : null}

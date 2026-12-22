@@ -122,9 +122,16 @@ function MockCalendarText({ label }: { label: string }) {
 
 // Takings and Sales (POS P7-4): the access answer is what decides the tab control. The real hook is
 // gated on the venue's pos_enabled; here `mockPosAccess` stands for its answer (undefined = not asked).
-let mockPosAccess: { visible: boolean; can_view: boolean; can_export?: boolean } | undefined;
+let mockPosAccess:
+  | { visible: boolean; can_view: boolean; can_export?: boolean; can_view_takings?: boolean; simple_takings?: boolean }
+  | undefined;
+let mockPosAccessState: { isPaused?: boolean; isError?: boolean; error?: Error } = {};
+jest.mock('@/components/reports/pos/SimpleTakingsSection', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { SimpleTakingsSection: () => <Text>simple-takings</Text> };
+});
 jest.mock('@/lib/queries/usePos', () => ({
-  usePosReportAccess: () => ({ data: mockPosAccess, isLoading: false }),
+  usePosReportAccess: () => ({ data: mockPosAccess, isLoading: false, refetch: jest.fn(), ...mockPosAccessState }),
 }));
 const mockSectionProps: Record<string, unknown> = {};
 jest.mock('@/components/reports/PosReportSections', () => {
@@ -319,6 +326,7 @@ beforeEach(() => {
   mockVenue.terminology = { client: 'Client', booking: 'Appointment', staff: 'Practitioner' };
   mockReports.data = reportsData();
   mockPosAccess = undefined;
+  mockPosAccessState = {};
   mockParams = {};
   mockRole = 'admin';
   mockVouchersFlag = false;
@@ -470,15 +478,15 @@ describe('Reports overview per-model sections', () => {
     await render(<ReportsScreen />);
     expect(screen.getByText('Event ticket sales by tier')).toBeTruthy();
     expect(screen.getByText('Early bird')).toBeTruthy();
-    expect(screen.getByText('Resource utilisation')).toBeTruthy();
+    expect(screen.getByText('Time booked by resource')).toBeTruthy();
     expect(screen.getByText('Studio A')).toBeTruthy();
   });
 
   it('leaves them out when the payload has none, and hides tables for an appointment business', async () => {
     await render(<ReportsScreen />);
     expect(screen.queryByText('Event ticket sales by tier')).toBeNull();
-    expect(screen.queryByText('Resource utilisation')).toBeNull();
-    expect(screen.queryByText('Table utilisation')).toBeNull();
+    expect(screen.queryByText('Time booked by resource')).toBeNull();
+    expect(screen.queryByText('Time booked by table')).toBeNull();
   });
 
   it('shows table utilisation for a table business with table management on', async () => {
@@ -502,7 +510,7 @@ describe('Reports overview per-model sections', () => {
       ],
     });
     await render(<ReportsScreen />);
-    expect(screen.getByText('Table utilisation')).toBeTruthy();
+    expect(screen.getByText('Time booked by table')).toBeTruthy();
     expect(screen.getByText('Window 4')).toBeTruthy();
   });
 });
@@ -624,13 +632,15 @@ describe('Reports POS tabs at full parity (web ReportsView)', () => {
     mockPosAccess = { visible: true, can_view: true };
     await render(<ReportsScreen />);
     expect(screen.getByText('Deposits by booking date')).toBeTruthy();
-    expect(screen.queryByText('Payments & deposits')).toBeNull();
+    // Only the heatmap's own row says "Deposits" now.
+    expect(screen.getAllByText('Deposits')).toHaveLength(1);
     expect(mockExportProps[mockExportProps.length - 1]?.posKinds).toBe(true);
   });
 
   it('keeps the old title and kinds elsewhere', async () => {
     await render(<ReportsScreen />);
-    expect(screen.getByText('Payments & deposits')).toBeTruthy();
+    expect(screen.getAllByText('Deposits')).toHaveLength(2);
+    expect(screen.queryByText('Deposits by booking date')).toBeNull();
     expect(mockExportProps[mockExportProps.length - 1]?.posKinds).toBe(false);
   });
 });
@@ -785,7 +795,46 @@ describe('Reports with Checkout off but a sales history', () => {
     expect(screen.getByText('Commission splits')).toBeTruthy();
     expect(screen.getByText('Revenue')).toBeTruthy();
     expect(screen.queryByText('Takings')).toBeNull();
-    expect(screen.getByText('Payments & deposits')).toBeTruthy();
+    expect(screen.getAllByText('Deposits')).toHaveLength(2);
+    expect(screen.queryByText('Deposits by booking date')).toBeNull();
+  });
+
+  // UX audit MO-1: a business that never had Checkout still sees what it took.
+  it('adds the short Takings tab without Checkout, and Revenue becomes Booked value', async () => {
+    mockPosOn = false;
+    mockPosAccess = { visible: false, can_view: false, can_view_takings: true, simple_takings: true };
+    await render(<ReportsScreen />);
+    expect(screen.getByText('Booked value')).toBeTruthy();
+    expect(screen.queryByText('Revenue')).toBeNull();
+    expect(screen.queryByText('Sales')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Takings'));
+    });
+    expect(screen.getByText('simple-takings')).toBeTruthy();
+  });
+
+  it('shows a team member the short Takings only when the server lets them see it', async () => {
+    mockPosOn = false;
+    mockRole = 'staff';
+    mockPosAccess = { visible: false, can_view: false, can_view_takings: true, simple_takings: true };
+    await render(<ReportsScreen />);
+    expect(screen.getByText('simple-takings')).toBeTruthy();
+  });
+
+  it('asks a team member who may not see it to ask an admin', async () => {
+    mockRole = 'staff';
+    mockPosAccess = { visible: false, can_view: false, can_view_takings: false, simple_takings: true };
+    await render(<ReportsScreen />);
+    expect(screen.getByText('Ask an admin if you need to see the takings report.')).toBeTruthy();
+  });
+
+  it('does not tell a team member "admins only" when it could not ask', async () => {
+    mockRole = 'staff';
+    mockPosAccess = undefined;
+    mockPosAccessState = { isPaused: true };
+    await render(<ReportsScreen />);
+    expect(screen.queryByText('Reports are only available to business admins.')).toBeNull();
+    expect(screen.getByText('Try again')).toBeTruthy();
   });
 
   it('gives a team member with view_reports their Takings and Sales', async () => {
@@ -1156,7 +1205,7 @@ describe('Reports Showing picker and comparison (release 1)', () => {
     expect(screen.getByLabelText('By business')).toBeTruthy();
     expect(screen.getByText(/^Showing Everyone together: Plus 1 and Light 3\./)).toBeTruthy();
     expect(screen.getAllByText('Appointments created').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('Deposits collected').length).toBe(2);
+    expect(screen.getAllByText('Deposits collected').length).toBe(3);
     await act(async () => {
       screen.getAllByText('Clients').forEach((node) => fireEvent.press(node));
     });

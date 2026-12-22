@@ -24,6 +24,8 @@ type BookingSwipeRowProps = {
   /** Open beside the list on a wide tablet (AP-12). */
   current?: boolean;
   complianceFlag?: ComplianceBookingFlag | null;
+  /** See `BookingRow`: the date, on a list with no date headings. */
+  dateLabel?: string | null;
   /**
    * The list's unpaid-promotion guard (`useAcceptUnpaidGuard().intercept`).
    * Owned by the LIST, not the row: the guard renders a Sheet, and one per row
@@ -49,6 +51,7 @@ function BookingSwipeRowBase({
   selectionMode,
   current,
   complianceFlag,
+  dateLabel,
   onUnpaidPromotion,
 }: BookingSwipeRowProps) {
   const toast = useToast();
@@ -138,6 +141,7 @@ function BookingSwipeRowBase({
       selectionMode={selectionMode}
       current={current}
       complianceFlag={complianceFlag}
+      dateLabel={dateLabel}
     />
   );
 

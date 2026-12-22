@@ -187,6 +187,28 @@ describe('adding an existing voucher', () => {
     expect(screen.getByText('Another voucher already uses that code.')).toBeTruthy();
   });
 
+  it.each([
+    ['sends the same request again after a lost answer', new ApiError('Too slow.', 408), true],
+    ['sends a new one after a refusal', new ApiError('taken', 409, { error: 'taken', code: 'POS_NAME_TAKEN' }), false],
+  ])('%s, so a voucher is never added twice', async (_name, failure, same) => {
+    mockAdd.mockReset();
+    mockAdd.mockRejectedValue(failure);
+    await render(<AddExistingVoucherSheet visible timeZone="Europe/London" currency="GBP" onClose={jest.fn()} />);
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Voucher code'), 'abcd1234');
+    });
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Amount left on it'), '25');
+    });
+    for (let i = 0; i < 2; i += 1) {
+      await act(async () => {
+        fireEvent.press(screen.getByText('Add voucher'));
+      });
+    }
+    const [first, second] = mockAdd.mock.calls.map(([body]) => (body as { client_request_id: string }).client_request_id);
+    expect(second === first).toBe(same);
+  });
+
   it('shows a new ResNeo code once', async () => {
     mockAdd.mockResolvedValue({ voucher: { id: 'v9', code_last4: 'QRST', balance_pence: 2500 }, code: 'ABCD-EFGH-QRST' });
     await render(<AddExistingVoucherSheet visible timeZone="Europe/London" currency="GBP" onClose={jest.fn()} />);

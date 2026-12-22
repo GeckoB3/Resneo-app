@@ -93,6 +93,10 @@ export const TR_COPY = {
   deleteButton: 'Delete record',
   deletedLine: (name: string, date: string, reason: string | null) => `Deleted by ${name} on ${date}${reason ? `: ${reason}` : ''}`,
   alertsLabel: 'Alerts',
+  /** Shown when the alerts could not be read, so "none" is never a guess (UX audit RE-6). */
+  alertsNotChecked: 'Could not check this client’s alerts.',
+  alertsStillChecking: 'Still checking this client’s alerts…',
+  alertsTryAgain: 'Try again',
   editAlerts: 'Edit alerts',
   addAlert: 'Add alert',
   alertPlaceholder: 'For example: Allergic to lidocaine',

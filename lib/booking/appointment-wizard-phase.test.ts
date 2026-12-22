@@ -11,7 +11,7 @@ describe('appointmentWizardPhase', () => {
   });
 
   it('puts the dates, times and the visit review in the second', () => {
-    for (const step of ['date', 'time', 'multi_service']) {
+    for (const step of ['date', 'time', 'slot_check', 'start_now', 'multi_service']) {
       expect(appointmentWizardPhase(step)).toBe(1);
     }
   });

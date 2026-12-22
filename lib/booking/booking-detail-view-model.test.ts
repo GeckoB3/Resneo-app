@@ -47,6 +47,7 @@ function view(overrides: Partial<BookingDetailViewInput> = {}) {
     pendingCardNowMs: 0,
     cashDecidedLater: false,
     venueTimeZone: 'Europe/London',
+    today: '2026-01-10',
     ...overrides,
   });
 }
@@ -75,6 +76,36 @@ describe('bookingDetailViewModel', () => {
     const v = view({ booking: booking(fields as Partial<BookingDetail>) });
     expect(v.isAppointmentBooking).toBe(false);
     expect(v.canModify).toBe(false);
+  });
+
+  it('names the service with the option the client chose (LV-3)', () => {
+    const v = view({ booking: booking({ service_name_snapshot: 'Haircut', service_variant_name: 'Short Hair' }) });
+    expect(v.serviceName).toBe('Haircut – Short Hair');
+  });
+
+  it('before the day the main button is Reschedule, with no Arrived and no Start (AD-9, VI-2)', () => {
+    const v = view({ today: '2026-01-09' });
+    expect(v.next).toMatchObject({ kind: 'reschedule', label: 'Reschedule' });
+    expect(v.cardArrived).toBe(false);
+    expect(v.showInlinePrimary).toBe(false);
+    expect(v.destructiveActions.map((a) => a.target)).toEqual(['No-Show', 'Cancelled']);
+  });
+
+  it('a client marked arrived too soon can still be put back', () => {
+    const v = view({ today: '2026-01-09', booking: booking({ client_arrived_at: '2026-01-09T10:00:00Z' }) });
+    expect(v.cardArrived).toBe(true);
+    expect(v.next?.kind).toBe('reschedule');
+  });
+
+  it('Accept on a Pending booking is not held back to the day', () => {
+    const v = view({ today: '2026-01-09', booking: booking({ status: 'Pending' }) });
+    expect(v.primaryAction?.target).toBe('Booked');
+  });
+
+  it('after the day Start stays, since it is the way to Complete, and Arrived does not', () => {
+    const v = view({ today: '2026-01-11' });
+    expect(v.next).toMatchObject({ kind: 'status', target: 'Seated' });
+    expect(v.cardArrived).toBe(false);
   });
 
   it('locks every action on someone else\'s calendar for a View only person', () => {

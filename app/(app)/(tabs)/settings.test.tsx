@@ -1,9 +1,8 @@
 /**
  * More tab (settings.tsx) — the Ask ResNeo entry (R27).
  *
- * The settings search field used to sit at the top of this tab; Ask ResNeo
- * took its place, so what is worth pinning is that the row is there and that
- * it opens the assistant screen. The pure `buildDestinations` gating lives in
+ * The row is there and opens the assistant screen, and the find-a-screen field
+ * beside it opens the right place (UX audit AS-10). The pure `buildDestinations` gating lives in
  * `settings-destinations.test.ts`.
  *
  * jest hoists mock factories above imports, so closed-over vars are `mock*`.
@@ -109,10 +108,28 @@ describe('More tab — Ask ResNeo', () => {
     mockPush.mockClear();
   });
 
-  it('offers Ask ResNeo where the settings search used to be', async () => {
+  it('finds a screen by an everyday word, in place of the lists, and opens it (AS-10)', async () => {
     await render(<MoreScreen />);
-    expect(screen.getByText('Ask ResNeo')).toBeTruthy();
-    expect(screen.queryByPlaceholderText('Search settings')).toBeNull();
+    expect(screen.getByText('Quick actions')).toBeTruthy();
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Find a setting or screen'), 'holiday');
+    });
+    expect(screen.queryByText('Quick actions')).toBeNull();
+    expect(screen.queryByText('Business profile')).toBeNull();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Calendar availability'));
+    });
+    expect(mockPush).toHaveBeenCalledWith('/availability');
+  });
+
+  it('offers Ask ResNeo when nothing is found', async () => {
+    await render(<MoreScreen />);
+    await act(async () => {
+      fireEvent.changeText(screen.getByLabelText('Find a setting or screen'), 'zzz');
+    });
+    expect(screen.getByText('Nothing found for "zzz"')).toBeTruthy();
+    // The row at the top and the button under the message.
+    expect(screen.getAllByText('Ask ResNeo')).toHaveLength(2);
   });
 
   it('opens the assistant screen when the row is pressed', async () => {

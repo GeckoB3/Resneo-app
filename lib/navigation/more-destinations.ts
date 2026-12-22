@@ -71,12 +71,10 @@ export type Destination = {
   /** A small pill on the tile. */
   badge?: string;
   /**
-   * The web's vocabulary for this destination, kept from the settings search
-   * the More tab used to carry (Ask ResNeo stands in its place since R27). Not
-   * rendered, and nothing filters on it today: it is the mapping to restore if
-   * a find-a-screen field comes back
-   * (e.g. "payments"/"stripe" → Plan & payments, "SMS"/"templates" →
-   * Communications).
+   * Everyday words that find this destination in the More tab's search
+   * (`searchDestinations`): the web's vocabulary, and what people call the job
+   * rather than the screen ("holiday" → Calendar availability, "no-show fee" →
+   * Services). Not rendered.
    */
   keywords?: string[];
 };
@@ -130,14 +128,10 @@ export type DestinationsContext = {
   /** `feature_flags.resolved.waitlist_v2`. */
   waitlistEnabled: boolean;
   /**
-   * The live shared-services collective this venue is in, when there is one: the Collective area
-   * is offered under its name (web sidebar, 2026-09-17).
+   * The live shared-services collective this venue hosts or is in, when there is one: Manage
+   * Collective is offered under its name, in place of Work together (web sidebar).
    */
-  collectiveArea?: {
-    name: string;
-    /** Two venues or more are in: Manage Collective replaces Venue collectives (2026-10-28). */
-    joined?: boolean;
-  } | null;
+  collectiveArea?: { name: string } | null;
   /**
    * `feature_flags.resolved.pos_enabled` (POS plan §4.22): the Checkout tile and Checkout's web
    * rows. Absent or false keeps the More tab exactly as it was before app step 1.
@@ -257,12 +251,12 @@ export function buildDestinations(ctx: DestinationsContext): Destination[] {
     }
   }
   if (isSchedulingExperience) {
-    list.push({ id: 'availability', label: 'Calendar availability', hint: 'Hours, breaks, closures & amended hours', icon: { ios: 'calendar', android: 'edit_calendar', web: 'edit_calendar' }, tile: TILE.sky, group: 'workspace', kind: 'route', target: '/availability', featured: true, keywords: ['time off', 'leave', 'closures', 'amended hours', 'breaks', 'calendars'] });
+    list.push({ id: 'availability', label: 'Calendar availability', hint: 'Hours, breaks, time off & closures', icon: { ios: 'calendar', android: 'edit_calendar', web: 'edit_calendar' }, tile: TILE.sky, group: 'workspace', kind: 'route', target: '/availability', featured: true, keywords: ['time off', 'holiday', 'day off', 'sick', 'annual leave', 'closures', 'amended hours', 'working hours', 'breaks', 'calendars', 'rota'] });
   }
   // Waitlist: the appointment waitlist, when the feature is enabled (the table waitlist went
   // with the restaurant product on 27 November 2026).
   if (waitlistEnabled) {
-    list.push({ id: 'waitlist', label: 'Waitlist', hint: 'Offer & confirm waiting clients', icon: { ios: 'hourglass', android: 'hourglass_empty', web: 'hourglass_empty' }, tile: TILE.teal, group: 'workspace', kind: 'route', target: '/waitlist', featured: true });
+    list.push({ id: 'waitlist', label: 'Waitlist', hint: 'Offer & confirm waiting clients', icon: { ios: 'hourglass', android: 'hourglass_empty', web: 'hourglass_empty' }, tile: TILE.teal, group: 'workspace', kind: 'route', target: '/waitlist', featured: true, keywords: ['waiting list', 'cancellation list'] });
   }
   if (isAdmin) {
     list.push({ id: 'reports', label: 'Reports', hint: 'Bookings, no-shows, deposits & insights', icon: { ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }, tile: TILE.indigo, group: 'workspace', kind: 'route', target: '/reports', featured: true, keywords: ['analytics', 'insights', 'stats'] });
@@ -271,12 +265,12 @@ export function buildDestinations(ctx: DestinationsContext): Destination[] {
   list.push({ id: 'notifications', label: 'Notifications', hint: 'In-app notification feed', icon: { ios: 'bell.fill', android: 'notifications', web: 'notifications' }, tile: TILE.rose, group: 'workspace', kind: 'route', target: '/notifications' });
 
   // ── Your venue — how the business is set up & what it offers. ──────────────
-  list.push({ id: 'services', label: 'Services', hint: 'Review & edit your appointment services', icon: { ios: 'scissors', android: 'content_cut', web: 'content_cut' }, tile: TILE.navy, group: 'setup', kind: 'route', target: '/manage/services', keywords: ['treatments', 'pricing', 'duration'] });
-  list.push({ id: 'hours', label: 'Business hours', hint: 'Weekly opening hours & closures', icon: { ios: 'clock.fill', android: 'access_time', web: 'access_time' }, tile: TILE.sky, group: 'setup', kind: 'route', target: '/manage/hours', keywords: ['settings', 'opening', 'closures', 'exceptions'] });
+  list.push({ id: 'services', label: 'Services', hint: 'Review & edit your appointment services', icon: { ios: 'scissors', android: 'content_cut', web: 'content_cut' }, tile: TILE.navy, group: 'setup', kind: 'route', target: '/manage/services', keywords: ['treatments', 'pricing', 'prices', 'duration', 'deposit', 'no-show fee', 'card hold', 'cancellation notice', 'cancellation policy', 'add-ons', 'categories'] });
+  list.push({ id: 'hours', label: 'Business hours', hint: 'Weekly opening hours & closures', icon: { ios: 'clock.fill', android: 'access_time', web: 'access_time' }, tile: TILE.sky, group: 'setup', kind: 'route', target: '/manage/hours', keywords: ['settings', 'opening', 'closures', 'closed', 'bank holiday', 'exceptions'] });
   if (isAdmin) {
     // Appointments plans: "Payments at your venue" (the card switch, card reader, Tap to Pay and
     // the Checkout switch) is in Booking settings, as on the web, so the hint says so.
-    list.push({ id: 'booking-settings', label: 'Booking settings', hint: isAppointmentTier ? 'Booking types, client accounts and payments' : 'Booking types & client accounts', icon: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }, tile: TILE.slate, group: 'setup', kind: 'route', target: '/manage/booking-settings', keywords: ['settings', 'guests', 'waitlist', 'deposits', ...(isAppointmentTier ? ['payments', 'in-person payments', 'card reader', 'Tap to Pay', 'Checkout'] : [])] });
+    list.push({ id: 'booking-settings', label: 'Booking settings', hint: isAppointmentTier ? 'What you offer, client accounts and payments' : 'Booking types & client accounts', icon: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }, tile: TILE.slate, group: 'setup', kind: 'route', target: '/manage/booking-settings', keywords: ['settings', 'guests', 'waitlist', 'deposits', ...(isAppointmentTier ? ['payments', 'in-person payments', 'card reader', 'Tap to Pay', 'Checkout'] : [])] });
     list.push({ id: 'booking-page', label: 'Booking page', hint: 'Branding, colours, fonts & public tabs', icon: { ios: 'globe', android: 'public', web: 'public' }, tile: TILE.indigo, group: 'setup', kind: 'route', target: '/manage/booking-page', keywords: ['settings', 'branding', 'public', 'embed', 'widget'] });
     list.push({ id: 'venue-profile', label: 'Business profile', hint: 'Name, contact details & address', icon: { ios: 'building.2.fill', android: 'storefront', web: 'storefront' }, tile: TILE.teal, group: 'setup', kind: 'route', target: '/manage/venue-profile', keywords: ['settings', 'business', 'location'] });
   }
@@ -298,7 +292,7 @@ export function buildDestinations(ctx: DestinationsContext): Destination[] {
     // work with. Beside Team, because it is about the people who work your calendars, and outside
     // Checkout set-up, because it no longer needs Checkout on.
     list.push({ id: 'commission-splits', label: SPLITS_COPY['page.title'], hint: SPLITS_COPY['page.tab.description'], icon: { ios: 'percent', android: 'percent', web: 'percent' }, tile: TILE.violet, group: 'people', kind: 'route', target: '/commission-splits', keywords: ['commission', 'pay', 'rates', 'rent', 'chair rent', 'split', 'share', 'statements', 'report'] });
-    list.push({ id: 'communications', label: 'Communications', hint: 'Confirmations, reminders & alerts', icon: { ios: 'envelope.fill', android: 'mail', web: 'mail' }, tile: TILE.amber, group: 'people', kind: 'route', target: '/manage/communications', keywords: ['settings', 'SMS', 'email', 'templates', 'reminders', 'notifications'] });
+    list.push({ id: 'communications', label: 'Communications', hint: 'Confirmations, reminders & alerts', icon: { ios: 'envelope.fill', android: 'mail', web: 'mail' }, tile: TILE.amber, group: 'people', kind: 'route', target: '/manage/communications', keywords: ['settings', 'SMS', 'text', 'email', 'messages', 'templates', 'reminders', 'confirmations', 'notifications'] });
     list.push({ id: 'import-contacts', label: 'Import', hint: 'Clients and bookings from a CSV or Excel file', icon: { ios: 'square.and.arrow.down', android: 'upload_file', web: 'upload_file' }, tile: TILE.sky, group: 'people', kind: 'route', target: '/import', keywords: ['csv', 'excel', 'upload', 'bulk', 'clients', 'guests', 'bookings', 'data', 'import', 'undo'] });
   }
 
@@ -309,27 +303,25 @@ export function buildDestinations(ctx: DestinationsContext): Destination[] {
     list.push({ id: `model-${row.model}`, label: row.label, hint: row.hint, icon: row.icon, tile: row.tile, group: 'bookingTypes', kind: row.appRoute ? 'route' : 'web', target: row.appRoute ?? row.webPath, external: !row.appRoute });
   }
 
-  // ── Billing & growth. Plan & payments is for everyone, as the web shows staff the Plan and
+  // ── Billing & growth. Getting paid by clients is Stripe on its own (UX audit AS-9), read only for
+  //    staff as the web's Payments tab is. Plan & payments is for everyone, as the web shows staff the Plan and
   //    Payments tabs (read only for them); Refer & Earn stays admin-only.
-  list.push({ id: 'plan', label: 'Plan & payments', hint: 'Subscription tier & Stripe', icon: { ios: 'creditcard.fill', android: 'credit_card', web: 'credit_card' }, tile: TILE.violet, group: 'growth', kind: 'route', target: '/manage/plan', keywords: ['settings', 'payments', 'stripe', 'billing', 'subscription', 'invoice'] });
+  list.push({ id: 'payments', label: 'Getting paid by clients', hint: 'Connect Stripe for deposits & card payments', icon: { ios: 'banknote.fill', android: 'payments', web: 'payments' }, tile: TILE.teal, group: 'growth', kind: 'route', target: '/manage/payments', keywords: ['settings', 'payments', 'stripe', 'deposits', 'cards', 'payouts', 'bank'] });
+  list.push({ id: 'plan', label: 'Plan & payments', hint: 'Subscription tier & Stripe', icon: { ios: 'creditcard.fill', android: 'credit_card', web: 'credit_card' }, tile: TILE.violet, group: 'growth', kind: 'route', target: '/manage/plan', keywords: ['settings', 'payments', 'stripe', 'billing', 'subscription', 'invoice', 'upgrade', 'cancel plan', 'SMS allowance'] });
   if (isAdmin) {
     list.push({ id: 'refer-earn', label: 'Refer & Earn', hint: 'Share your link & track rewards', icon: { ios: 'gift.fill', android: 'card_giftcard', web: 'card_giftcard' }, tile: TILE.rose, group: 'growth', kind: 'route', target: '/manage/refer-earn', keywords: ['referral', 'rewards', 'credit', 'invite'] });
   }
 
-  // ── Linked venues — cross-venue calendars & combined booking pages. Linked venues' bookings are
-  // on the Calendar tab as their own columns, so there is no separate linked-calendar page (web
-  // parity, 2026-09-19).
+  // ── Working with other businesses. Linked businesses always; then one row (UX audit CO-6, CO-15):
+  // Manage Collective for a business in a collective, and otherwise the front door, Work together.
+  // The list of collectives (invitations to answer, past ones) is reached from there and from the
+  // notices. Linked businesses' bookings are on the Calendar tab as their own columns (2026-09-19).
   if (isAdmin) {
     list.push({ id: 'linked-venues', label: 'Linked businesses', hint: 'Share calendars & cross-business bookings', icon: { ios: 'link', android: 'link', web: 'link' }, tile: TILE.teal, group: 'network', kind: 'route', target: '/linked-venues', keywords: ['settings', 'linked accounts', 'partners'] });
-    // One collective row once two venues are in (2026-10-28): Manage Collective, which also holds a
-    // member's Leave; both side by side read as the same thing twice. Before that (a host waiting
-    // for its first venue, with Continue setup to come), and outside a collective, Venue
-    // collectives, where one is started or an invitation answered.
     if (ctx.collectiveArea) {
-      list.push({ id: 'collective-area', label: 'Manage Collective', hint: `Services, businesses and history of ${ctx.collectiveArea.name}`, icon: { ios: 'square.grid.3x3.fill', android: 'grid_view', web: 'grid_view' }, tile: TILE.indigo, group: 'network', kind: 'route', target: '/collective-area', keywords: ['collective', 'shared services', 'combined', 'business collectives', 'leave'] });
-    }
-    if (!ctx.collectiveArea?.joined) {
-      list.push({ id: 'collectives', label: 'Business collectives', hint: 'A combined booking page across linked businesses', icon: { ios: 'person.2.wave.2.fill', android: 'groups', web: 'groups' }, tile: TILE.sky, group: 'network', kind: 'route', target: '/collectives', keywords: ['combined', 'linked businesses'] });
+      list.push({ id: 'collective-area', label: 'Manage Collective', hint: `Services, businesses and booking page of ${ctx.collectiveArea.name}`, icon: { ios: 'square.grid.3x3.fill', android: 'grid_view', web: 'grid_view' }, tile: TILE.indigo, group: 'network', kind: 'route', target: '/collective-area', keywords: ['collective', 'shared services', 'shared booking page', 'combined', 'business collectives', 'invite', 'leave'] });
+    } else {
+      list.push({ id: 'work-together', label: 'Work together', hint: 'Share a booking page or see each other’s diaries', icon: { ios: 'person.2.wave.2.fill', android: 'groups', web: 'groups' }, tile: TILE.sky, group: 'network', kind: 'route', target: '/work-together', keywords: ['collective', 'collectives', 'business collectives', 'combined', 'shared booking page', 'linked businesses', 'invite', 'chair', 'rent'] });
     }
   }
 

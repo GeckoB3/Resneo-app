@@ -122,7 +122,7 @@ describe('an admin without "Billing, payouts and admins"', () => {
 
   it('shows payouts read only, with who can finish them', async () => {
     await render(<PlanScreen />);
-    expect(screen.queryByText('Continue setup')).toBeNull();
+    expect(screen.queryByText('Carry on with Stripe')).toBeNull();
     expect(screen.getByText('Only the owner, or an admin they allow, can do this.')).toBeTruthy();
   });
 
@@ -150,7 +150,7 @@ describe('the owner, and an admin from before roles', () => {
     expect(mockUseBillingStatus).toHaveBeenLastCalledWith(true);
     expect(screen.getByText('Manage billing')).toBeTruthy();
     expect(screen.getByText('Change plan section')).toBeTruthy();
-    expect(screen.getByText('Continue setup')).toBeTruthy();
+    expect(screen.getByText('Carry on with Stripe')).toBeTruthy();
     expect(screen.getByText('Delete this business…')).toBeTruthy();
   });
 
@@ -189,7 +189,7 @@ describe('connecting Stripe from the app (owner, 2026-10-22)', () => {
     mockRefetchStripe.mockClear();
     await render(<PlanScreen />);
     await act(async () => {
-      fireEvent.press(screen.getByText('Continue setup'));
+      fireEvent.press(screen.getByText('Carry on with Stripe'));
     });
     expect(openAuthSession).toHaveBeenCalledWith(
       'https://connect.stripe.com/setup/e/acct_1/abc',
@@ -197,7 +197,7 @@ describe('connecting Stripe from the app (owner, 2026-10-22)', () => {
       expect.objectContaining({ preferEphemeralSession: true }),
     );
     expect(mockRefetchStripe).toHaveBeenCalled();
-    expect(screen.getByText('That link to Stripe expired. Tap the button again to get a new one.')).toBeTruthy();
+    expect(screen.getByText('That link ran out. Carry on with Stripe to pick up where you left off.')).toBeTruthy();
   });
 });
 

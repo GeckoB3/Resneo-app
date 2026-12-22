@@ -181,8 +181,13 @@ describe('snoozing optional steps', () => {
     guest_booking_ready: true,
   });
 
-  it('marks exactly the three steps a venue may never do as optional', () => {
-    expect(OPTIONAL_SETUP_STEP_KEYS).toEqual(['stripe_connected', 'first_booking_made', 'import_bookings_customers']);
+  it('marks exactly the steps a business may never do as optional', () => {
+    expect(OPTIONAL_SETUP_STEP_KEYS).toEqual([
+      'stripe_connected',
+      'first_booking_made',
+      'import_bookings_customers',
+      'work_together',
+    ]);
     const optional = getSetupSteps(nearlyDone)
       .filter((s) => s.optional)
       .map((s) => s.key);
@@ -347,12 +352,35 @@ describe('getSetupSteps for a member of a live collective (web parity, 13 Dec 20
       status({ onboarding_completed: true, collective_page: { name: 'Juniper Hair Studio', host_name: 'Juniper Hair Studio' } }),
     );
     const row = steps.find((s) => s.key === 'customise_booking_page')!;
-    expect(row.label).toBe('Check how you appear on the shared page');
+    expect(row.label).toBe('Check how you appear on the shared booking page');
     expect(row.description).toContain('Juniper Hair Studio page');
   });
 
   it('leaves the row as it is for everyone else', () => {
     const row = getSetupSteps(status({ onboarding_completed: true })).find((s) => s.key === 'customise_booking_page')!;
     expect(row.label).toBe('Customise your booking page');
+  });
+});
+
+describe('Work together (UX audit CO-6)', () => {
+  const row = (partial: Partial<SetupStatus>) =>
+    getSetupSteps(status({ onboarding_completed: true, ...partial })).find((s) => s.key === 'work_together');
+
+  it('is offered only when the server says the business works with nobody on ResNeo yet', () => {
+    expect(row({ work_together: false })?.route).toBe('/work-together');
+    expect(row({ work_together: true })).toBeUndefined();
+    // An older server does not say.
+    expect(row({})).toBeUndefined();
+    expect(row({ work_together: false, onboarding_completed: false })).toBeUndefined();
+  });
+
+  it('goes with "Not now", and does not bring back a checklist finished before it existed', () => {
+    const open = status({ onboarding_completed: true, work_together: false });
+    const left = (s: SetupStatus) => deriveSetupProgress(s).incompleteSteps.map((step) => step.key);
+    expect(left(open)).toContain('work_together');
+    expect(left({ ...open, setup_checklist_snoozed_keys: ['work_together'] })).not.toContain('work_together');
+    expect(left({ ...open, later_rows_settled: true })).not.toContain('work_together');
+    // A suggestion never counts towards the figure, nor is it pinned as the next step.
+    expect(stepKind(row({ work_together: false })!)).toBe('suggestion');
   });
 });

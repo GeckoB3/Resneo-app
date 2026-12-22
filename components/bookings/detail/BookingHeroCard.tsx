@@ -136,6 +136,7 @@ export function BookingHeroCard({
             // View only and Hidden: each service's Start and Complete follow its own calendar.
             canChangeRow={diary.restricted ? diary.allows : undefined}
             detailHydrating={detailPending}
+            today={view.today}
           />
 
           {/* Party and model chips only where they say something: a table,

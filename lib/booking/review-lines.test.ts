@@ -1,6 +1,6 @@
 /**
  * The visit and group Review lines (web live round 27 Nov 2026): a visit's add-on shows under its
- * service; a group's Review has a Date row, "3:00pm" times, and no deposit line until ticked.
+ * service; a group's Review has a Date row, 24-hour times, and no deposit line until ticked.
  */
 import { formatBookingDate } from '@/lib/booking/booking-format';
 import type { BookingQuote } from '@/lib/booking/booking-quote';
@@ -70,7 +70,7 @@ describe('groupReviewLines', () => {
       { bookingDate: '2026-12-07', bookingTime: '09:30' },
     ]);
     // The single Review's own date format.
-    expect(lines).toEqual({ dateLabel: formatBookingDate('2026-12-07'), times: ['4:00pm', '9:30am'] });
+    expect(lines).toEqual({ dateLabel: formatBookingDate('2026-12-07'), times: ['16:00', '09:30'] });
     expect(lines.dateLabel).toContain('7 December 2026');
   });
 
@@ -80,7 +80,7 @@ describe('groupReviewLines', () => {
       { bookingDate: '2026-12-08', bookingTime: '10:00' },
     ]);
     expect(lines.dateLabel).toBeNull();
-    expect(lines.times).toEqual(['Mon 7 Dec, 4:00pm', 'Tue 8 Dec, 10:00am']);
+    expect(lines.times).toEqual(['Mon 7 Dec, 16:00', 'Tue 8 Dec, 10:00']);
   });
 });
 
@@ -102,8 +102,8 @@ describe('groupChargeNowPence', () => {
 });
 
 describe('groupPersonTimes', () => {
-  it("says each person's start and end in the app's 12-hour form, not 24-hour", () => {
-    expect(groupPersonTimes('09:30:00', 30)).toBe('9:30am – 10:00am');
-    expect(groupPersonTimes('13:45', 45)).toBe('1:45pm – 2:30pm');
+  it("says each person's start and end on the diary's 24-hour clock", () => {
+    expect(groupPersonTimes('09:30:00', 30)).toBe('09:30 – 10:00');
+    expect(groupPersonTimes('13:45', 45)).toBe('13:45 – 14:30');
   });
 });

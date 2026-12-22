@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Badge, StatusPill } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
+import { bookedServiceName } from '@/lib/booking/service-with-option';
 import { useGroupVisitBookings, type GroupVisitBookingRow } from '@/lib/queries/useGroupVisit';
 import { spacing } from '@/theme/index';
 
@@ -17,10 +18,7 @@ type GroupVisitCardsProps = {
 
 /** "Massage – Deep tissue + Hot stones" — web `expandedBookingOfferingLine`. */
 function offeringLine(row: GroupVisitBookingRow): string {
-  const parts: string[] = [];
-  if (row.booking_item_name) parts.push(row.booking_item_name);
-  if (row.service_variant_name) parts.push(row.service_variant_name);
-  let line = parts.join(' – ') || 'Service';
+  let line = bookedServiceName(row) ?? 'Service';
   if (row.booking_addon_labels && row.booking_addon_labels.length > 0) {
     line += ` + ${row.booking_addon_labels.join(' + ')}`;
   }

@@ -50,10 +50,9 @@ import { personAtBusiness } from '@/lib/venue/member-label';
  * web), or null when the app has none and the web dashboard opens instead.
  */
 const APP_ROUTE_FOR_WEB_HREF: Record<string, string> = {
-  '/dashboard/settings?tab=booking-page': '/manage/booking-page',
   '/dashboard/settings?tab=profile': '/manage/venue-profile',
   '/dashboard/settings?tab=business-hours': '/manage/hours',
-  '/dashboard/settings?tab=payments': '/manage/plan',
+  '/dashboard/settings?tab=payments': '/manage/payments',
   '/dashboard/settings?tab=comms': '/manage/communications',
   '/dashboard/compliance-types': '/manage/compliance-settings',
   '/dashboard/settings?tab=booking-settings': '/manage/booking-settings',
@@ -68,10 +67,13 @@ const WAITLIST_MODE_ORDER = ['staff_choose', 'notify_in_order', 'notify_all'] as
 export function SettingsPanel({
   collectiveId,
   onOpenClients,
+  onOpenBookingPage,
 }: {
   collectiveId: string;
   /** "Open Clients": the area's own Clients section. */
   onOpenClients: () => void;
+  /** "Edit the page": the area's own Booking page section (CO-15), whatever link the server names. */
+  onOpenBookingPage: () => void;
 }) {
   const settings = useCollectiveSettings(collectiveId);
 
@@ -113,7 +115,7 @@ export function SettingsPanel({
       ) : null}
       <BookingRulesPart data={data} collectiveId={collectiveId} />
       {data.booking_rules.client_blocks ? <BlockedClientsPart data={data} collectiveId={collectiveId} /> : null}
-      <CollectivePagePart data={data} />
+      <CollectivePagePart data={data} onEdit={onOpenBookingPage} />
       <HostDetailsPart data={data} />
       {data.clients ? <ClientsPart clients={data.clients} onOpenClients={onOpenClients} /> : null}
       <NoShowPart data={data} />
@@ -496,9 +498,8 @@ function BlockedClientsPart({ data, collectiveId }: { data: CollectiveSettingsPa
 // 2. Collective page
 // ---------------------------------------------------------------------------
 
-function CollectivePagePart({ data }: { data: CollectiveSettingsPayload }) {
+function CollectivePagePart({ data, onEdit }: { data: CollectiveSettingsPayload; onEdit: () => void }) {
   const toast = useToast();
-  const openLink = useOpenSettingsLink();
   const page = data.page;
   const address = `${webOrigin().replace(/\/$/, '')}${page.path}`;
   return (
@@ -543,7 +544,7 @@ function CollectivePagePart({ data }: { data: CollectiveSettingsPayload }) {
             variant="secondary"
             size="sm"
             style={styles.alignStart}
-            onPress={() => openLink(page.edit_href!)}
+            onPress={onEdit}
           />
         ) : null}
       </View>

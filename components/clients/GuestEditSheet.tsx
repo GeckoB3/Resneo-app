@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { HiddenContactField } from '@/components/roles/HiddenContact';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -228,6 +229,7 @@ export function GuestEditSheet({ target, onClose }: GuestEditSheetProps) {
 
   const payload = target ? buildPayload(target) : {};
   const hasChanges = Object.keys(payload).length > 0;
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: hasChanges, onClose, busy: mutation.isPending });
 
   async function handleSave() {
     if (!target || !hasChanges) return;
@@ -248,7 +250,7 @@ export function GuestEditSheet({ target, onClose }: GuestEditSheetProps) {
   }
 
   return (
-    <Sheet visible={!!target} onClose={onClose} maxHeight="88%" fill>
+    <Sheet visible={!!target} {...sheetProps} maxHeight="88%" fill>
       {target ? (
         <View style={styles.body}>
           <Text variant="overline" tone="muted">
@@ -409,7 +411,7 @@ export function GuestEditSheet({ target, onClose }: GuestEditSheetProps) {
           </ScrollView>
 
           <View style={styles.actions}>
-            <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.actionButton} />
+            <Button label="Cancel" variant="secondary" onPress={requestClose} style={styles.actionButton} />
             <Button
               label="Save"
               onPress={() => void handleSave()}

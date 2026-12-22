@@ -10,6 +10,10 @@
  *                                        Collective's every-venue view, or, on a server without
  *                                        it, opens "Add from another venue" as before)
  *   /dashboard/collective[?view=venues&venue=…&filter=suggested]  →  { type: 'collective-area' }
+ *   /dashboard/collective?tab=page     →  { type: 'collective-area', tab: 'page' }  (the shared booking
+ *                                        page: its look, names, address, website code and QR code)
+ *   /dashboard/work-together             →  { type: 'work-together' }
+ *   /dashboard/linked-accounts?invitation=<token>  →  { type: 'linked-venues', invitation }
  *   /dashboard/collective?tab=clients  →  { type: 'collective-area', tab: 'clients' }  (shared clients)
  *                                        (Manage Collective; a bell about curating the page or a
  *                                        member's suggestions opens every venue's services on that
@@ -40,7 +44,8 @@
  */
 export type NotificationRoute =
   | { type: 'calendar'; date: string }
-  | { type: 'linked-venues' }
+  | { type: 'linked-venues'; /** A saved invitation to open there. */ invitation?: string }
+  | { type: 'work-together' }
   | { type: 'services'; addFrom: string | null; service: string | null }
   | {
       type: 'collective-area';
@@ -48,8 +53,8 @@ export type NotificationRoute =
       view: 'venues' | null;
       venue: string | null;
       filter: 'suggested' | null;
-      /** 'clients' opens Clients: shared client lists (web 2026-11-15). Absent otherwise. */
-      tab?: 'clients';
+      /** 'clients' opens Clients (web 2026-11-15); 'page' opens Booking page. Absent otherwise. */
+      tab?: 'clients' | 'page';
     }
   | { type: 'commission-splits'; splitId: string | null }
   | { type: 'availability' }
@@ -133,7 +138,13 @@ export function parseNotificationRoute(href: string | null | undefined, type?: s
   // keeps non-admins on the feed). A collective notice from an older server carries this link too:
   // it opens the screen its type names instead.
   if (href.includes('linked-accounts') || href.includes('linked_accounts')) {
+    const invitation = queryValue(href, 'invitation');
+    if (invitation) return { type: 'linked-venues', invitation };
     return (type ? collectiveRouteByType(type) : null) ?? { type: 'linked-venues' };
+  }
+
+  if (/\/dashboard\/work-together(?:[?#/]|$)/.test(href)) {
+    return { type: 'work-together' };
   }
 
   // A collective calendar notice: Calendar Availability.
@@ -144,12 +155,13 @@ export function parseNotificationRoute(href: string | null | undefined, type?: s
   // Manage Collective (web `venueServicesHref`, 2026-10-27): curating the page, a member's
   // suggestions, a suggestion left off. `/dashboard/collective` exactly, not a longer path.
   if (/\/dashboard\/collective(?:[?#]|$)/.test(href)) {
+    const tab = queryValue(href, 'tab');
     return {
       type: 'collective-area',
       view: queryValue(href, 'view') === 'venues' ? 'venues' : null,
       venue: queryValue(href, 'venue'),
       filter: queryValue(href, 'filter') === 'suggested' ? 'suggested' : null,
-      ...(queryValue(href, 'tab') === 'clients' ? { tab: 'clients' as const } : {}),
+      ...(tab === 'clients' || tab === 'page' ? { tab } : {}),
     };
   }
 

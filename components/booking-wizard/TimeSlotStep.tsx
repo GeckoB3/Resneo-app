@@ -1,61 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { TappedTimeNotice, type TappedTimeProps } from '@/components/booking-wizard/TappedTimeNotice';
+import { useDaySlots, venueTodayDate, type DayTimesRequest } from '@/components/booking-wizard/useDaySlots';
 import { WaitlistJoinSheet } from '@/components/waitlist/WaitlistJoinSheet';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Text } from '@/components/ui/Text';
-import {
-  filterSlotsForGroup,
-  pickSlotAtOrAfter,
-  type GroupBusyInterval,
-} from '@/lib/booking/group-slot-availability';
-import { getDateTimeFormat } from '@/lib/dates/formatters';
+import { pickSlotAtOrAfter } from '@/lib/booking/group-slot-availability';
+import { formatBookingTime } from '@/lib/booking/booking-format';
+import { tappedTimeVerdict, withoutOverrideHint } from '@/lib/booking/tapped-time';
 import { formatDayHeading } from '@/lib/dates/venue-dates';
 import { hapticSelect } from '@/lib/haptics';
-import type { ServiceChainSegmentParam } from '@/lib/booking/service-chain';
-import {
-  useAnyPractitionerAvailability,
-  useAppointmentAvailability,
-} from '@/lib/queries/useAppointmentAvailability';
-import { useChainAvailability } from '@/lib/queries/useChainAvailability';
 import { minTouchTarget, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 import type { AppointmentSlot } from '@/types/appointment-availability';
-import { ANY_AVAILABLE_PRACTITIONER_ID } from '@/types/appointment-catalog';
 
-type TimeSlotStepProps = {
-  /**
-   * How the booking is being taken. `phone` holds the times to the guest's date rules, as the save
-   * is (web QA 2026-11-08 SCH-F15); the server says why when a rule rules the date out.
-   */
-  source?: 'phone' | 'walk-in' | null;
-  date: string;
-  serviceId: string;
-  /** Real practitioner id, or ANY_AVAILABLE_PRACTITIONER_ID for pooled slots. */
-  practitionerId: string;
-  /** Real ids backing an "any available" row. */
-  candidatePractitionerIds?: string[];
-  variantId?: string | null;
-  addonIds?: string[];
-  ownerVenueId?: string | null;
+type TimeSlotStepProps = DayTimesRequest & {
   /** HH:mm from a calendar empty-slot tap — auto-selects the matching slot once. */
   preferredTime?: string | null;
-  /** Staff duration override (minutes) chosen at the service/variant step, or
-   *  null for the service default. Scopes the availability query. */
-  durationMinutes: number | null;
-  /** Venue id — needed for the waitlist-join fallback and the chain route. */
-  venueId: string;
-  /**
-   * A multi-service visit (web 2026-09-02): two to four services in visit
-   * order. When set, the day's starts come from the public chain route — only
-   * those where the WHOLE visit fits with one person — labelled with the first
-   * service and carrying the span as `duration_minutes`. The single-service
-   * inputs above still name the first service for the waitlist and matching.
-   */
-  chain?: ServiceChainSegmentParam[] | null;
   selectedSlot: AppointmentSlot | null;
   onSelectSlot: (slot: AppointmentSlot) => void;
   onContinue: () => void;
@@ -65,23 +30,6 @@ type TimeSlotStepProps = {
   /** Walk-in shortcut — books the appointment at the current time (no slot pick).
    *  Mirrors the date picker's button so both entry points behave identically. */
   onStartNow?: (todayIso: string) => void;
-  /** Venue IANA timezone, for the same-day cutoff and the "Start Now" date. */
-  timeZone?: string;
-  /** Minimum lead time (hours) — same-day slots earlier than now + this are hidden. */
-  minBookingNoticeHours?: number;
-  /** When false, today is not bookable: same-day slots are all hidden. */
-  allowSameDayBooking?: boolean;
-  /**
-   * Time already claimed by OTHER attendees of the same group booking.
-   *
-   * The group's people are not created until the whole group is submitted, so
-   * the availability endpoint cannot know about them and happily offers the
-   * same slot to every attendee. Filtering here is the only place that can stop
-   * two of them being booked onto one practitioner at one time.
-   */
-  groupBusy?: GroupBusyInterval[];
-  /** Duration being booked now, for the overlap maths against `groupBusy`. */
-  groupDurationMinutes?: number;
   /**
    * Preselect the first slot at or after this "HH:mm". Used to follow straight
    * on from the previous attendee with the same practitioner, so a group runs
@@ -89,37 +37,24 @@ type TimeSlotStepProps = {
    * this does NOT need an exact match.
    */
   earliestStart?: string | null;
+  /** The time tapped on the calendar: said first, with its reason, when it cannot be chosen (AD-7). */
+  tapped?: Omit<TappedTimeProps, 'verdict' | 'onBookAnyway' | 'busy' | 'error'> | null;
+  /**
+   * Books a time the list does not offer, by "Override availability" (a slot, or an "HH:mm" with the
+   * person already chosen). Omitted where staff cannot: a group.
+   */
+  onBookAnyway?: (choice: AppointmentSlot | string) => void;
+  /** Opens a typed time, for anything not listed. Omitted for "Any available". */
+  onAnyTime?: () => void;
+  bookAnywayBusy?: boolean;
+  bookAnywayError?: string | null;
 };
 
-export function formatSlotTime(startTime: string): string {
-  const [hours, minutes] = startTime.slice(0, 5).split(':');
-  const hour = Number(hours);
-  const suffix = hour >= 12 ? 'pm' : 'am';
-  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${hour12}:${minutes}${suffix}`;
-}
+export { venueLocalTime, dedupeSlotsByStartTime } from '@/components/booking-wizard/useDaySlots';
 
-/** First 5 chars (HH:mm) — pooled "any available" rows may repeat a clock time. */
-function slotStartKey(startTime: string): string {
-  return startTime.trim().slice(0, 5);
-}
-
-/**
- * One button per clock time: pooled "any available" availability can list the
- * same time under several practitioners, so collapse to the first practitioner
- * per start time (the create still targets the kept slot's real practitioner).
- */
-export function dedupeSlotsByStartTime(slots: AppointmentSlot[]): AppointmentSlot[] {
-  const seen = new Set<string>();
-  const out: AppointmentSlot[] = [];
-  for (const slot of slots) {
-    const key = slotStartKey(slot.start_time);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(slot);
-  }
-  return out;
-}
+const NO_SLOTS: AppointmentSlot[] = [];
+/** The heading over today's times inside the notice the service asks for. */
+export const SHORT_NOTICE_TITLE = 'Short notice';
 
 export type SlotPeriod = { title: string; slots: AppointmentSlot[] };
 
@@ -141,160 +76,58 @@ export function groupSlotsByPeriod(slots: AppointmentSlot[]): SlotPeriod[] {
   ].filter((period) => period.slots.length > 0);
 }
 
-/** Current local time (HH:mm) in the venue timezone. */
-export function venueLocalTime(timeZone: string): string {
-  return getDateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date());
-}
-
-/** Today's calendar date (YYYY-MM-DD) in the venue timezone. */
-function venueTodayDate(timeZone: string): string {
-  return getDateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-}
-
-/** Parse HH:mm[:ss] to minutes since midnight (0 on malformed input). */
-function startMinutes(startTime: string): number {
-  const [h, m] = startTime.slice(0, 5).split(':').map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
-}
-
 /** Step — available appointment slots for the chosen service/variant/add-ons and date. */
 export function TimeSlotStep({
-  date,
-  serviceId,
-  practitionerId,
-  candidatePractitionerIds,
-  variantId,
-  addonIds,
-  ownerVenueId,
   preferredTime,
-  durationMinutes,
-  venueId,
   selectedSlot,
   onSelectSlot,
   onContinue,
   startNow = false,
   onStartNow,
-  timeZone = 'Europe/London',
-  minBookingNoticeHours = 1,
-  allowSameDayBooking = true,
-  groupBusy,
-  groupDurationMinutes = 0,
   earliestStart = null,
-  chain = null,
-  source = null,
+  tapped = null,
+  onBookAnyway,
+  onAnyTime,
+  bookAnywayBusy = false,
+  bookAnywayError = null,
+  ...times
 }: TimeSlotStepProps) {
   const { colors } = useTheme();
-  const isAnyAvailable = practitionerId === ANY_AVAILABLE_PRACTITIONER_ID;
-  const isChain = (chain?.length ?? 0) >= 2;
+  const { date, serviceId, practitionerId, venueId, timeZone = 'Europe/London' } = times;
+  const {
+    isAnyAvailable,
+    visibleSlots,
+    shortNoticeSlots: soonerSlots,
+    day,
+    isLoaded,
+    isLoading,
+    isWaiting,
+    isFetching,
+    isError,
+    errorValue,
+    unavailableReason,
+    unavailableCount,
+    retry,
+  } = useDaySlots(times);
   const [waitlistOpen, setWaitlistOpen] = useState(false);
 
-  const singleQuery = useAppointmentAvailability({
-    date,
-    serviceId,
-    practitionerId,
-    ownerVenueId,
-    variantId,
-    addonIds,
-    durationMinutes,
-    source,
-    enabled: !isAnyAvailable && !isChain,
-  });
-  const pooledQuery = useAnyPractitionerAvailability({
-    date,
-    serviceId,
-    practitionerIds: candidatePractitionerIds ?? [],
-    ownerVenueId,
-    variantId,
-    addonIds,
-    durationMinutes,
-    source,
-    enabled: isAnyAvailable && !isChain,
-  });
-  // The chain route pools server-side for "any available" (only the people who
-  // offer every service), so one request covers both practitioner modes.
-  const chainQuery = useChainAvailability({
-    venueId,
-    date,
-    practitionerId,
-    chain: chain ?? [],
-    source,
-    enabled: isChain,
-  });
-
-  const singleSlots = useMemo(() => {
-    if (!singleQuery.data) {
-      return [];
-    }
-    const matchingPractitioner = singleQuery.data.practitioners.find(
-      (practitioner) => practitioner.id === practitionerId,
+  // Times inside the notice the service asks for: clients are not offered them, staff can still book
+  // one (AD-7). Only where they can be booked, which is by the override.
+  const shortNoticeSlots = onBookAnyway ? soonerSlots : NO_SLOTS;
+  const periods = useMemo<SlotPeriod[]>(
+    () => [
+      ...(shortNoticeSlots.length > 0 ? [{ title: SHORT_NOTICE_TITLE, slots: shortNoticeSlots }] : []),
+      ...groupSlotsByPeriod(visibleSlots),
+    ],
+    [shortNoticeSlots, visibleSlots],
+  );
+  const isShortNotice =
+    selectedSlot !== null &&
+    shortNoticeSlots.some(
+      (slot) => slot.start_time === selectedSlot.start_time && slot.practitioner_id === selectedSlot.practitioner_id,
     );
-    const practitionerSlots = matchingPractitioner?.slots ?? [];
-    // When service_id is absent (unified_scheduling) every slot belongs to this
-    // service — the practitioner match above is the correct scoping mechanism.
-    return practitionerSlots.filter(
-      (slot) => !slot.service_id || slot.service_id === serviceId,
-    );
-  }, [singleQuery.data, practitionerId, serviceId]);
-
-  // For pooled "any available" rows, collapse to one button per clock time so
-  // the same time under multiple practitioners doesn't show twice.
-  const slots = useMemo(() => {
-    if (isChain) return isAnyAvailable ? dedupeSlotsByStartTime(chainQuery.slots) : chainQuery.slots;
-    return isAnyAvailable ? dedupeSlotsByStartTime(pooledQuery.slots) : singleSlots;
-  }, [isChain, isAnyAvailable, chainQuery.slots, pooledQuery.slots, singleSlots]);
-
-  // Same-day cutoff (web parity): the staff availability endpoint deliberately
-  // returns past slots (skipPastSlotFilter), so we hide today's slots that are
-  // in the past or inside the minimum-notice window here. Future dates show all.
-  // "Now" must advance on a timer so the same-day cutoff keeps hiding slots as
-  // time passes — and so we never read the clock impurely during render. The
-  // lazy initializer seeds a correct first paint; the interval keeps it fresh.
-  const [now, setNow] = useState(() => ({
-    date: venueTodayDate(timeZone),
-    minutes: startMinutes(venueLocalTime(timeZone)),
-  }));
-  useEffect(() => {
-    const tick = () =>
-      setNow({ date: venueTodayDate(timeZone), minutes: startMinutes(venueLocalTime(timeZone)) });
-    tick();
-    const id = setInterval(tick, 30_000);
-    return () => clearInterval(id);
-  }, [timeZone]);
-
-  const isToday = date === now.date;
-  const noticeMinutes = Math.max(0, minBookingNoticeHours) * 60;
-  const visibleSlots = useMemo(() => {
-    let out = slots;
-    if (isToday) {
-      if (!allowSameDayBooking) return [];
-      const cutoff = now.minutes + noticeMinutes;
-      out = out.filter((slot) => startMinutes(slot.start_time) >= cutoff);
-    }
-    // Times another attendee of this group already holds with the same
-    // practitioner. The server cannot exclude these: those bookings do not exist
-    // until the whole group is submitted.
-    return groupBusy?.length ? filterSlotsForGroup(out, groupDurationMinutes, groupBusy) : out;
-  }, [
-    slots,
-    isToday,
-    allowSameDayBooking,
-    now.minutes,
-    noticeMinutes,
-    groupBusy,
-    groupDurationMinutes,
-  ]);
-
-  const periods = useMemo(() => groupSlotsByPeriod(visibleSlots), [visibleSlots]);
+  // Said of the day the time was tapped on, once the day's times are known.
+  const verdict = tapped && isLoaded ? tappedTimeVerdict(tapped.time, day) : null;
 
   // One-shot: when arriving from a calendar empty-slot tap, pre-select the
   // matching slot once availability loads (no-op if that time isn't free).
@@ -328,37 +161,17 @@ export function TimeSlotStep({
     }
   }, [visibleSlots, earliestStart, selectedSlot, onSelectSlot]);
 
-  const isLoading = isChain
-    ? chainQuery.isLoading
-    : isAnyAvailable
-      ? pooledQuery.isLoading
-      : singleQuery.isLoading;
-  const isFetching = isChain
-    ? chainQuery.isFetching
-    : isAnyAvailable
-      ? pooledQuery.isFetching
-      : singleQuery.isFetching;
-  const isError = isChain ? chainQuery.isError : isAnyAvailable ? pooledQuery.isError : singleQuery.isError;
-  const errorValue = isChain ? chainQuery.error : isAnyAvailable ? pooledQuery.error : singleQuery.error;
-  /** The server's reason a booking rule rules this date out (SCH-F15), else null. */
-  const unavailableReason =
-    (isChain
-      ? chainQuery.data?.unavailable_reason
-      : isAnyAvailable
-        ? pooledQuery.unavailableReason
-        : singleQuery.data?.unavailable_reason) ?? null;
-  const retry = isChain
-    ? () => void chainQuery.refetch()
-    : isAnyAvailable
-      ? pooledQuery.refetch
-      : () => void singleQuery.refetch();
-  // Partial pooled failure — only the client-side "Any available" fan-out can be
-  // partial; a single lookup and the server-pooled chain are all-or-nothing and
-  // report through `isError`.
-  const unavailableCount = isAnyAvailable && !isChain ? pooledQuery.unavailableCount : 0;
-
   if (isLoading) {
     return <LoadingState message="Loading available times…" />;
+  }
+
+  if (isWaiting) {
+    return (
+      <ErrorState
+        title="You seem to be offline"
+        message="Times will show here as soon as you’re back online."
+      />
+    );
   }
 
   if (isError) {
@@ -370,7 +183,7 @@ export function TimeSlotStep({
   return (
     <View style={styles.container}>
       <View style={styles.titleRow}>
-        <View>
+        <View style={styles.titleText}>
           <Text variant="heading">Choose a time</Text>
           {/* The day picked on the step before, so the times never read as undated. */}
           <Text variant="bodySmall" tone="secondary">
@@ -406,15 +219,35 @@ export function TimeSlotStep({
         </View>
       ) : null}
 
-      {visibleSlots.length === 0 ? (
+      {tapped && verdict && verdict.kind !== 'free' ? (
+        <TappedTimeNotice
+          {...tapped}
+          verdict={verdict}
+          onBookAnyway={onBookAnyway && !isAnyAvailable ? () => onBookAnyway(tapped.time) : undefined}
+          busy={bookAnywayBusy}
+          error={bookAnywayError}
+        />
+      ) : bookAnywayError ? (
+        <Text variant="bodySmall" tone="danger" accessibilityRole="alert">
+          {bookAnywayError}
+        </Text>
+      ) : null}
+
+      {periods.length === 0 ? (
         <View style={styles.emptyWrap}>
           <EmptyState
             title="No times available"
             message={
-              unavailableReason ??
-              'There are no open slots on this date. Pick another day, or add the client to the waitlist.'
+              // The server names the tick box on the first step; here the button below does it.
+              (unavailableReason && onAnyTime ? withoutOverrideHint(unavailableReason) : unavailableReason) ??
+              (onAnyTime
+                ? 'There are no open times on this date. Pick another day, book a time anyway, or add the client to the waitlist.'
+                : 'There are no open slots on this date. Pick another day, or add the client to the waitlist.')
             }
           />
+          {onAnyTime ? (
+            <Button label="Book a time anyway" variant="secondary" fullWidth onPress={onAnyTime} />
+          ) : null}
           <Button
             label="Join waitlist for this date"
             variant="secondary"
@@ -429,6 +262,11 @@ export function TimeSlotStep({
               <Text variant="label" tone="secondary">
                 {period.title}
               </Text>
+              {period.title === SHORT_NOTICE_TITLE ? (
+                <Text variant="caption" tone="muted">
+                  Sooner than clients can book. You can still book these.
+                </Text>
+              ) : null}
               <View style={styles.grid}>
                 {period.slots.map((slot) => {
                   const isSelected =
@@ -452,7 +290,7 @@ export function TimeSlotStep({
                         },
                       ]}>
                       <Text variant="bodyMedium" color={isSelected ? colors.onBrand : colors.text}>
-                        {formatSlotTime(slot.start_time)}
+                        {formatBookingTime(slot.start_time)}
                       </Text>
                       {isAnyAvailable ? (
                         <Text
@@ -471,7 +309,16 @@ export function TimeSlotStep({
         </ScrollView>
       )}
 
-      <Button label="Continue" fullWidth onPress={onContinue} disabled={!selectedSlot} />
+      <Button
+        label="Continue"
+        fullWidth
+        onPress={() => (isShortNotice && onBookAnyway ? onBookAnyway(selectedSlot) : onContinue())}
+        disabled={!selectedSlot}
+        loading={isShortNotice && bookAnywayBusy}
+      />
+      {onAnyTime && periods.length > 0 ? (
+        <Button label="Book a time not listed" variant="ghost" size="sm" onPress={onAnyTime} />
+      ) : null}
 
       <WaitlistJoinSheet
         open={waitlistOpen}
@@ -502,6 +349,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  // Takes the room beside the spinner, so a long day ("Wednesday 23 September") wraps instead of being cut off.
+  titleText: {
+    flex: 1,
+    minWidth: 0,
   },
   periods: {
     gap: spacing.lg,

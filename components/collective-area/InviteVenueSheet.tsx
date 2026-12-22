@@ -16,6 +16,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { InviteSomeoneNew } from '@/components/linked/invitations/InviteSomeoneNew';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { SearchBar } from '@/components/ui/SearchBar';
@@ -347,6 +348,8 @@ export function InviteVenueSheet({
                 </View>
               </View>
             ) : null}
+            {/* Always there, whatever was found: the person they mean may not be on ResNeo (CO-3). */}
+            <InviteSomeoneNew />
             <Text variant="caption" tone="secondary">
               {areaCopy('ov.venues.invite.manageLinks')}
             </Text>

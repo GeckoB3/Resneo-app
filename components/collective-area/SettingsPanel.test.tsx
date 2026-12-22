@@ -116,6 +116,7 @@ function payload(over: { isHost?: boolean; canEdit?: boolean } = {}): Collective
 }
 
 const onOpenClients = jest.fn();
+const onOpenBookingPage = jest.fn();
 
 beforeEach(() => {
   mockSave.mockReset();
@@ -124,13 +125,14 @@ beforeEach(() => {
   mockOpenWeb.mockClear();
   mockToast.error.mockClear();
   onOpenClients.mockClear();
+  onOpenBookingPage.mockClear();
   mockSaving = false;
   mockQuery = { data: payload() };
 });
 
 describe('SettingsPanel for the host', () => {
   it('says the settings apply to everyone and shows every part', async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     expect(screen.getByText('These settings apply to every business in The Beauty Parlour.')).toBeTruthy();
     expect(screen.getByText('Booking rules')).toBeTruthy();
     expect(screen.getByText('Clients see it as The Beauty Parlour.')).toBeTruthy();
@@ -145,7 +147,7 @@ describe('SettingsPanel for the host', () => {
 
   it('saves a rule with the version it read, through the same route as Booking settings', async () => {
     mockSave.mockImplementation((_input, opts) => opts.onSuccess());
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     await fireEvent(screen.getByLabelText('Staff-first booking'), 'valueChange', true);
     expect(mockSave.mock.calls[0][0]).toEqual({
       route: 'feature-flags',
@@ -162,14 +164,14 @@ describe('SettingsPanel for the host', () => {
   });
 
   it('saves Avoid short gaps for every business', async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     expect(screen.getByText('Avoid short gaps')).toBeTruthy();
     await fireEvent.press(screen.getByText('30 min'));
     expect(mockSave.mock.calls[0][0]).toEqual({ route: 'feature-flags', patch: { min_booking_gap: { minutes: 30 } }, version: 7 });
   });
 
   it('changes the waitlist mode and the priority order', async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     await fireEvent.press(screen.getByRole('radio', { name: 'Offer to all' }));
     expect(mockSave.mock.calls[0][0].patch).toEqual({ waitlist_v2: true, waitlist_config: { mode: 'notify_all' } });
     // Saved order first (Ben), then calendars not yet in it (Ada).
@@ -187,7 +189,7 @@ describe('SettingsPanel for the host', () => {
       code: 'COLLECTIVE_SETTINGS_CHANGED',
     });
     mockSave.mockImplementation((_input, opts) => opts.onError(stale));
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     await fireEvent(screen.getByLabelText('Client self-reschedule'), 'valueChange', false);
     expect(screen.getByTestId('collective-settings-message').props.children).toBe(
       'Sage Studio changed this a moment ago. Here is the current setting.',
@@ -195,9 +197,9 @@ describe('SettingsPanel for the host', () => {
   });
 
   it("opens the app's own screens for the page and the host's details, and the web for the rest", async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     await fireEvent.press(screen.getByText('Edit the page'));
-    expect(mockPush).toHaveBeenCalledWith('/manage/booking-page');
+    expect(onOpenBookingPage).toHaveBeenCalled();
     await fireEvent.press(screen.getByText('Open Business hours'));
     expect(mockPush).toHaveBeenCalledWith('/manage/hours');
     await fireEvent.press(screen.getByLabelText('Open Something new'));
@@ -209,7 +211,7 @@ describe('SettingsPanel for the host', () => {
 
   it('says so when the phone is offline, through a toast', async () => {
     mockOpenWeb.mockResolvedValueOnce('offline');
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Open Something new'));
     });
@@ -217,14 +219,14 @@ describe('SettingsPanel for the host', () => {
   });
 
   it('opens the public collective page as it is, without the sign-in hand-off', async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     await fireEvent.press(screen.getByLabelText('Open the The Beauty Parlour page'));
     expect(mockOpenBrowser).toHaveBeenCalledWith('https://app.resneo.test/c/beauty-parlour');
     expect(mockOpenWeb).not.toHaveBeenCalled();
   });
 
   it('lists the members under No-show protection on tap', async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     expect(screen.queryByTestId('collective-settings-members')).toBeNull();
     await fireEvent.press(screen.getByText('See members'));
     expect(screen.getByText("Steph's (host)")).toBeTruthy();
@@ -239,13 +241,13 @@ describe('SettingsPanel for a member', () => {
   });
 
   it('shows values as text under who sets them, with no switches', async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     expect(screen.getByText('Avoid short gaps: Off')).toBeTruthy();
     expect(screen.queryByText('30 min')).toBeNull();
   });
 
   it('shows values as text under who sets them, with no switches (rules)', async () => {
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     expect(screen.getByText("Set by Steph's. Ask Steph's to change it.")).toBeTruthy();
     expect(screen.queryByLabelText('Staff-first booking')).toBeNull();
     expect(screen.getByText('Require sign-in to book: Off')).toBeTruthy();
@@ -259,14 +261,14 @@ describe('SettingsPanel for a member', () => {
 describe('SettingsPanel states', () => {
   it('says the section is not available on an older server', async () => {
     mockQuery = { data: null };
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     expect(screen.getByTestId('collective-settings-unavailable')).toBeTruthy();
   });
 
   it('shows a refusal and tries again', async () => {
     const refetch = jest.fn();
     mockQuery = { isError: true, error: new ApiError('Only business admins can manage linked accounts.', 403, {}), refetch };
-    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} />);
+    await render(<SettingsPanel collectiveId="col-1" onOpenClients={onOpenClients} onOpenBookingPage={onOpenBookingPage} />);
     expect(screen.getByText('Only business admins can manage linked accounts.')).toBeTruthy();
     await fireEvent.press(screen.getByText('Try again'));
     expect(refetch).toHaveBeenCalled();
@@ -275,7 +277,7 @@ describe('SettingsPanel states', () => {
   it('maps every web settings link the payload names', () => {
     expect(appRouteForSettingsHref('/dashboard/settings?tab=comms')).toBe('/manage/communications');
     expect(appRouteForSettingsHref('/dashboard/compliance-types')).toBe('/manage/compliance-settings');
-    expect(appRouteForSettingsHref('/dashboard/settings?tab=payments')).toBe('/manage/plan');
+    expect(appRouteForSettingsHref('/dashboard/settings?tab=payments')).toBe('/manage/payments');
     expect(appRouteForSettingsHref('/dashboard/unknown')).toBeNull();
     expect(memberRuleLines(payload({ isHost: false }))[0]).toBe('Require sign-in to book: Off');
   });

@@ -38,13 +38,13 @@ describe('app place names', () => {
     expect(setupCopy('setup.venue.onPage', { collective: 'Plus 1' })).toBe('On the Plus 1 page');
     expect(setupCopy('join.links.openLinked')).toBe('Change it in Linked businesses');
     expect(setupCopy('respond.done.joinFailed', { venue: 'Aura', collective: 'Plus 1', error: 'Nope.' })).toBe(
-      'The link with Aura is active, but joining Plus 1 did not finish: Nope. You can join from the Business collectives screen.',
+      'The link with Aura is active, but joining Plus 1 did not finish: Nope. You can join from the Collectives screen.',
     );
   });
 
   it("names the app's screens in the linking wizard (CQ-17)", () => {
     expect(setupCopy('setup.venue.alreadyLinked', { venue: 'Aura' })).toBe(
-      'You are already linked with Aura. To share one booking page with them, use Create business collective, on the Business collectives screen.',
+      'You are already linked with Aura. To share one booking page with them, open Work together.',
     );
     expect(setupCopy('setup.venue.youAsked', { venue: 'Aura' })).toBe(
       'You have already asked Aura to link. The request waits under Sent by you on the Linked businesses screen, where you can cancel it.',

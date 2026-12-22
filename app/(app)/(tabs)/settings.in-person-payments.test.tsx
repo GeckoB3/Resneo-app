@@ -128,7 +128,7 @@ describe('More tab: in-person payments', () => {
     expect(screen.queryByText(READER)).toBeNull();
     expect(screen.queryByText('Tap to Pay settings')).toBeNull();
     expect(screen.queryByText(GROUP)).toBeNull();
-    expect(screen.getByText('Booking types, client accounts and payments')).toBeTruthy();
+    expect(screen.getByText('What you offer, client accounts and payments')).toBeTruthy();
   });
 
   it('keeps the card reader and Tap to Pay for a team member once the business has it on', async () => {

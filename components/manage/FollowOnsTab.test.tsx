@@ -77,7 +77,7 @@ afterEach(() => {
 describe('FollowOnsTab', () => {
   it('shows the host’s groups read-only and the venue’s own with Edit', async () => {
     await render(<FollowOnsTab isAdmin query={query(HOST_AND_OWN)} {...props} />);
-    expect(screen.getByText('Set by Kim’s Salon for the collective page.')).toBeTruthy();
+    expect(screen.getByText('Set by Kim’s Salon for the shared booking page.')).toBeTruthy();
     expect(screen.getByText(/Your clients on the Studio Row page are asked these questions/)).toBeTruthy();
 
     const [host, own] = screen.getAllByTestId('follow-on-group-card');
@@ -96,7 +96,7 @@ describe('FollowOnsTab', () => {
 
   it('treats a copy as the venue’s own once the collective is no longer live', async () => {
     await render(<FollowOnsTab isAdmin query={query({ ...HOST_AND_OWN, managed_by: {} })} {...props} />);
-    expect(screen.queryByText(/for the collective page/)).toBeNull();
+    expect(screen.queryByText(/for the shared booking page/)).toBeNull();
     for (const card of screen.getAllByTestId('follow-on-group-card')) {
       expect(within(card).getByRole('button', { name: 'Edit' })).toBeTruthy();
     }

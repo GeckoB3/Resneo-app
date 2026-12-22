@@ -20,7 +20,11 @@ jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(() => Promise.resolve(null)),
   deleteItemAsync: jest.fn(() => Promise.resolve()),
 }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn(), back: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, back: jest.fn() }) }));
+// The venue's today is the booking's own day unless a test says otherwise: Arrived and Start are for it.
+let mockToday = '2026-01-10';
+jest.mock('@/lib/dates/use-venue-today', () => ({ useVenueToday: () => mockToday }));
 jest.mock('@/lib/analytics', () => ({ ANALYTICS_EVENTS: {}, track: jest.fn() }));
 jest.mock('@/lib/rebook-bootstrap', () => ({ writeRebookBootstrap: jest.fn(() => Promise.resolve()) }));
 
@@ -53,7 +57,13 @@ jest.mock('@/components/bookings/TakePaymentSheet', () => ({ TakePaymentSheet: (
 jest.mock('@/components/bookings/GroupVisitCards', () => ({ GroupVisitCards: () => null }));
 jest.mock('@/components/bookings/VisitSummary', () => ({ VisitSummary: () => null }));
 jest.mock('@/components/bookings/ModifyBookingSheet', () => ({ ModifyBookingSheet: () => null }));
-jest.mock('@/components/calendar/RescheduleSheet', () => ({ RescheduleSheet: () => null }));
+let mockRescheduleTarget: Record<string, unknown> | null = null;
+jest.mock('@/components/calendar/RescheduleSheet', () => ({
+  RescheduleSheet: ({ target }: { target: Record<string, unknown> | null }) => {
+    mockRescheduleTarget = target;
+    return null;
+  },
+}));
 jest.mock('@/components/bookings/ClassSessionMoveSheet', () => ({ ClassSessionMoveSheet: () => null }));
 jest.mock('@/components/bookings/ResourceMoveSheet', () => ({ ResourceMoveSheet: () => null }));
 jest.mock('@/components/clients/DocumentsSection', () => ({ DocumentsSection: () => null }));
@@ -106,8 +116,34 @@ function bar() {
 
 beforeEach(() => {
   mockVenue = { timezone: 'Europe/London', currency: 'GBP' };
+  mockToday = '2026-01-10';
+  mockPush.mockClear();
+  mockRescheduleTarget = null;
   onStatusChange.mockClear();
   mockAttendance.mockClear();
+});
+
+/** A failed ResNeo payment is sorted out in the app, not "on the web dashboard" (UX audit AS-12). */
+describe('while the bill has paused changes', () => {
+  it('says so on the booking, with the way to Plan for someone who can fix it', async () => {
+    mockVenue = { ...mockVenue, billing_lock: 'past_due', current_user_role: 'admin' };
+    await renderDetail(makeBooking());
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Update billing'));
+    });
+    expect(mockPush).toHaveBeenCalledWith('/manage/plan');
+  });
+
+  it('asks anyone else to ask an admin, and says nothing while the plan is paid', async () => {
+    mockVenue = { ...mockVenue, billing_lock: 'past_due', current_user_role: 'staff' };
+    await renderDetail(makeBooking());
+    expect(screen.getByText('Ask an admin to sort out the plan.')).toBeTruthy();
+    expect(screen.queryByLabelText('Update billing')).toBeNull();
+
+    mockVenue = { timezone: 'Europe/London', currency: 'GBP', billing_lock: null };
+    await renderDetail(makeBooking());
+    expect(screen.queryByTestId('billing-lock-notice')).toBeNull();
+  });
 });
 
 describe('the booking sheet primary bar (DD-16)', () => {
@@ -227,5 +263,62 @@ describe('the host slot', () => {
     await render(<Host booking={makeBooking()} />);
     expect(within(screen.getByTestId('fixed-footer')).getByTestId('booking-action-bar')).toBeTruthy();
     expect(within(screen.getByTestId('scroll-body')).queryByTestId('booking-action-bar')).toBeNull();
+  });
+});
+
+describe('before the day of the booking (AD-9, VI-2)', () => {
+  beforeEach(() => {
+    mockToday = '2026-01-03';
+  });
+
+  it('makes Reschedule the main button, and offers no Arrived or Start anywhere', async () => {
+    await renderDetail(makeBooking());
+    expect(screen.queryByText('Arrived')).toBeNull();
+    expect(screen.queryByText('Start')).toBeNull();
+    await act(async () => {
+      fireEvent.press(bar().getByText('Reschedule'));
+    });
+    expect(mockRescheduleTarget).toMatchObject({
+      id: 'bk_1',
+      freeTimes: { serviceId: 's_1', practitionerId: 'cal_1', variantId: null, ownerVenueId: null },
+    });
+  });
+
+  it('does not repeat Reschedule in the More menu', async () => {
+    await renderDetail(makeBooking());
+    await act(async () => {
+      fireEvent.press(bar().getByText('More'));
+    });
+    expect(screen.getByText('Modify')).toBeTruthy();
+    expect(screen.getAllByText('Reschedule')).toHaveLength(1);
+  });
+});
+
+describe('opening another screen from the booking (AD-6)', () => {
+  it('lets the sheet close as the client opens, so it is not left on top', async () => {
+    const onLeave = jest.fn();
+    await render(
+      <BookingDetailContent booking={makeBooking()} isAppointmentVenue onStatusChange={onStatusChange} onLeave={onLeave} />,
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Open Ada Lovelace in Clients'));
+    });
+    expect(mockPush).toHaveBeenCalledWith('/client/g_1');
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it('and as a new booking for them opens', async () => {
+    const onLeave = jest.fn();
+    await render(
+      <BookingDetailContent booking={makeBooking()} isAppointmentVenue onStatusChange={onStatusChange} onLeave={onLeave} />,
+    );
+    await act(async () => {
+      fireEvent.press(bar().getByText('More'));
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByText('New for client'));
+    });
+    expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/booking/new' }));
+    expect(onLeave).toHaveBeenCalledTimes(1);
   });
 });

@@ -10,14 +10,14 @@ import { BookingPagePreview } from '@/components/bookingPage/BookingPagePreview'
 import { ColourField } from '@/components/bookingPage/ColourField';
 import { CoverThumb } from '@/components/bookingPage/CoverThumb';
 import { CoverCropperSheet } from '@/components/bookingPage/CoverCropperSheet';
-import { EmbedAndQrSection, type EmbedAccentField } from '@/components/bookingPage/EmbedAndQrSection';
+import { EmbedAndQrSection } from '@/components/bookingPage/EmbedAndQrSection';
 import { GalleryEditorSheet } from '@/components/bookingPage/GalleryEditorSheet';
 import { LogoFramingSheet } from '@/components/bookingPage/LogoFramingSheet';
 import { MarketplaceSection } from '@/components/bookingPage/MarketplaceSection';
 import { ServicePhotosSheet } from '@/components/bookingPage/ServicePhotosSheet';
 import { TeamProfilesSheet } from '@/components/bookingPage/TeamProfilesSheet';
-import { CombinedPageScopeContent } from '@/components/linked/CombinedPageScopeContent';
 import { CombinedPageScopeSwitch, type BookingPageScope } from '@/components/linked/CombinedPageScopeSwitch';
+import { SharedPageLinkCard } from '@/components/linked/SharedPageLinkCard';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -32,7 +32,6 @@ import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { SHARE_FAILED_MESSAGE, shareBookingLink } from '@/lib/share/share-booking-link';
 import {
   collectiveEmbedOptions,
-  combinedScopeEmbedTarget,
   settingsCollectiveNote,
 } from '@/lib/linked/collective-page';
 import { resolveServicesLayout, type ServicesLayout } from '@/lib/booking/service-categories';
@@ -51,7 +50,7 @@ import {
   type BookingPageImageFraming,
   type BookingTeamProfile,
 } from '@/lib/booking/bookingPageConfig';
-import { normalizeEmbedAccentHex } from '@/lib/embed/embedSnippet';
+import { useEmbedAccent } from '@/lib/embed/useEmbedAccent';
 import { webOrigin } from '@/lib/web/web-origin';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { useUpdateBookingPageConfig } from '@/lib/queries/useBookingPage';
@@ -256,22 +255,8 @@ export default function BookingPageScreen() {
   // not-yet-seeded mount can never overwrite stored config with empty state.
   const lastSavedJsonRef = useRef<string | null>(null);
 
-  // Embed accent colour (a VENUE column, separate from the booking_page_config
-  // brand colours) — drives the embed iframe `?accent=`. Autosaves via
-  // useUpdateVenue (mirrors the web WidgetSection persistAccent), debounced and
-  // compared against the last-persisted value so it never loops.
-  const [embedAccent, setEmbedAccent] = useState('');
-  const [embedAccentStatus, setEmbedAccentStatus] = useState<SaveStatus>('idle');
-  const lastSavedEmbedAccentRef = useRef<string | null>(null);
-  // "Accent colour saved." fades after 2.5 s, as on the web, so it never reads as
-  // stale when the other scope shows the same field.
-  const embedAccentIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (embedAccentIdleTimerRef.current) clearTimeout(embedAccentIdleTimerRef.current);
-    },
-    [],
-  );
+  // The website embed's accent colour (a VENUE column): Manage Collective edits the same one.
+  const embedAccentField = useEmbedAccent(venue, { canSave: isAdmin && !isLoading });
 
   // Inline booking-page slug (co-located with the embed/URL — web parity). Edited
   // here AND on venue-profile; both PATCH `slug` via the same endpoint.
@@ -305,11 +290,6 @@ export default function BookingPageScreen() {
     setCoverCropBox(cfg.cover_crop_box ?? null);
     lastSavedJsonRef.current = configJsonFromStored(cfg);
     setSaveStatus('idle');
-    // Embed accent (venue column) — seed normalised (no `#`), tracking baseline.
-    const seededAccent = normalizeEmbedAccentHex(venue.embed_accent_colour) ?? '';
-    setEmbedAccent(seededAccent);
-    lastSavedEmbedAccentRef.current = seededAccent;
-    setEmbedAccentStatus('idle');
     // Slug (venue column) — seed the editable field + clear any pending check.
     setSlugInput(venue.slug ?? '');
     setSlugDebounced(null);
@@ -382,38 +362,6 @@ export default function BookingPageScreen() {
     // editorConfig/editorConfigJson captured per-run; ref reads are intentional.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editorConfigJson, colourError, isAdmin, isLoading]);
-
-  // Embed accent: normalised current value; `null` while the field holds invalid
-  // partial input (so we don't autosave garbage). Empty field = cleared (valid).
-  const embedAccentTrimmed = embedAccent.trim();
-  const embedAccentNormalized = normalizeEmbedAccentHex(embedAccent);
-  const embedAccentInvalid = embedAccentTrimmed !== '' && embedAccentNormalized === null;
-
-  // Autosave the embed accent (a venue column) when it diverges from the last
-  // persisted value. The baseline + comparison are the NORMALISED form so typing
-  // "#" then 6 digits saves once, and a cleared field saves ''. Mirrors the web
-  // WidgetSection debounce-and-save.
-  useEffect(() => {
-    if (!isAdmin || isLoading || !venue) return;
-    if (lastSavedEmbedAccentRef.current === null) return; // not seeded
-    if (embedAccentInvalid) return;
-    const next = embedAccentNormalized ?? ''; // '' clears it
-    if (next === lastSavedEmbedAccentRef.current) return;
-    const handle = setTimeout(() => {
-      setEmbedAccentStatus('saving');
-      updateVenue
-        .mutateAsync({ embed_accent_colour: next })
-        .then(() => {
-          lastSavedEmbedAccentRef.current = next;
-          setEmbedAccentStatus('saved');
-          if (embedAccentIdleTimerRef.current) clearTimeout(embedAccentIdleTimerRef.current);
-          embedAccentIdleTimerRef.current = setTimeout(() => setEmbedAccentStatus('idle'), 2500);
-        })
-        .catch(() => setEmbedAccentStatus('error'));
-    }, 700);
-    return () => clearTimeout(handle);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [embedAccentNormalized, embedAccentInvalid, isAdmin, isLoading]);
 
   const applyPalette = (palettePrimary: string) => {
     setPrimary(palettePrimary);
@@ -549,39 +497,11 @@ export default function BookingPageScreen() {
     }
   }, [slugCanSave, slugNorm, toast, updateVenue]);
 
-  // ── Website embed + QR code (EmbedAndQrSection) ──────────────────────────
-  // The accent is one venue setting whichever page the embed shows, so it lives
-  // here and autosaves above; the section renders it in both scopes.
-  const embedAccentField = useMemo<EmbedAccentField>(
-    () => ({
-      value: embedAccent,
-      normalized: embedAccentNormalized,
-      invalid: embedAccentInvalid,
-      status: embedAccentStatus,
-      onChange: (v: string) => {
-        setEmbedAccent(v.replace(/[^a-fA-F0-9#]/g, '').slice(0, 7));
-        setEmbedAccentStatus('idle');
-      },
-      onReset: () => setEmbedAccent(''),
-    }),
-    [embedAccent, embedAccentNormalized, embedAccentInvalid, embedAccentStatus],
-  );
-  // The own page's "What to embed" choice, and the combined scope's locked
-  // target (web 4a05756e: host and members, once the page is live).
+  // The own page's "What to embed" choice (web 4a05756e).
   const embedOptions = useMemo(
     () => collectiveEmbedOptions(collectivesQuery.data?.collectives ?? []),
     [collectivesQuery.data?.collectives],
   );
-  const combinedEmbed = useMemo(
-    () =>
-      collectiveNote
-        ? combinedScopeEmbedTarget(
-            (collectivesQuery.data?.collectives ?? []).find((c) => c.id === collectiveNote.id) ?? null,
-          )
-        : null,
-    [collectiveNote, collectivesQuery.data?.collectives],
-  );
-
   const cfg = venue?.booking_page_config;
   const galleryCount = cfg?.gallery?.length ?? 0;
   const servicePhotoCount = cfg?.service_photos ? Object.keys(cfg.service_photos).length : 0;
@@ -718,7 +638,7 @@ export default function BookingPageScreen() {
         <Card style={styles.card} testID="still-yours-people">
           <Text variant="label">{collectiveSettingsCopy.yourPeopleTitle}</Text>
           <Text variant="caption" tone="muted">
-            Photos, bios, and specialties for your own team on the collective page. The host can change how they read there.
+            Photos, bios, and specialties for your own team on the shared booking page. The host can change how they read there.
           </Text>
           <NavRow
             label="Team profiles"
@@ -752,7 +672,8 @@ export default function BookingPageScreen() {
     </>
   ) : null;
 
-  // The combined scope: the host's manager inline, or the member's summary.
+  // Shared with the collective: the page itself is run from Manage Collective, its one home (UX audit
+  // CO-15), so this links there and keeps only what each business still sets for itself.
   if (collectiveNote && effectiveScope === 'combined') {
     return (
       <Screen scroll keyboardAvoiding contentContainerStyle={styles.content}>
@@ -779,29 +700,13 @@ export default function BookingPageScreen() {
           resting={ownPageHandsOver}
           ownPageShowing={ownPage?.status === 'showing'}
         />
-        <CombinedPageScopeContent
-          collectiveId={collectiveNote.id}
-          onOpenManageCollective={() => router.push('/collective-area' as Href)}
-          onOpenLinkedVenues={() => router.push('/linked-venues' as Href)}
-          onDissolved={() => setScope('own')}
-          peopleEditedBelow={ownPageHandsOver}
-          onEditPeople={() => setOpenSheet('team')}
-        />
+        <SharedPageLinkCard collective={collectiveNote} />
         {stillYoursToSet}
         <TeamProfilesSheet
           visible={openSheet === 'team'}
           onClose={() => setOpenSheet(null)}
           title={collectiveSettingsCopy.yourPeopleTitle}
         />
-        {combinedEmbed ? (
-          <EmbedAndQrSection
-            webBase={webBase}
-            venueSlug={slug}
-            venueName={venueName}
-            accent={embedAccentField}
-            lockedCollective={combinedEmbed}
-          />
-        ) : null}
         {/* Web parity: the marketplace card closes the tab in either scope. */}
         <MarketplaceSection isAdmin={isAdmin} />
       </Screen>

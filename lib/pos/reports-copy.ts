@@ -22,7 +22,27 @@ export const REPORTS_COPY = {
   'tab.vouchers': 'Vouchers',
   'tab.commission': 'Commission',
   'staff.ask': 'Ask an admin if you need to see the takings and sales reports.',
+  'staff.askTakings': 'Ask an admin if you need to see the takings report.',
   'staff.loading': 'Loading reports...',
+
+  // ─── What you took (SimpleTakingsSection.tsx, lib/reports/simple-takings.ts) ──
+  'stk.title': 'What you took',
+  'stk.help': "Every payment, on the day you took it. A deposit paid online on Monday for Friday's appointment counts on Monday.",
+  'stk.afterRefunds': 'After {amount} in refunds.',
+  'stk.noRefunds': 'No refunds in this time.',
+  'stk.tips': 'Tips of {amount} are on top.',
+  'stk.cash': 'Cash',
+  'stk.cash.help': 'Cash you recorded',
+  'stk.card': 'Card',
+  'stk.card.help': 'Cards taken in the ResNeo app, and cards on file',
+  'stk.online': 'Paid online',
+  'stk.online.help': 'Deposits and other payments clients made online',
+  'stk.other': 'Other',
+  'stk.other.help': 'Your own card machine, bank transfer and anything else you recorded',
+  'stk.day': 'Day by day',
+  'stk.week': 'Week by week',
+  'stk.month': 'Month by month',
+  'stk.seeSales': 'See the amounts you took, or refund one',
 
   // ─── The range card (pos-report-ui.tsx) ───────────────────────────────────
   'rng.range': 'Range',

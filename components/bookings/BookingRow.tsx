@@ -16,6 +16,7 @@ import { showAttendanceConfirmedSupplementPill } from '@/lib/booking/booking-sta
 import { rowCardPill } from '@/lib/booking/card-list';
 import { cardRowFrom, moneyBadgeLabel, rowMoney } from '@/lib/booking/money-display-view';
 import { bookingStatusDisplayLabel } from '@/lib/booking/infer-booking-row-model';
+import { bookedServiceName } from '@/lib/booking/service-with-option';
 import type { ComplianceBookingFlag } from '@/lib/queries/useCompliance';
 import { fonts, minTouchTarget, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -36,6 +37,8 @@ type BookingRowProps = {
   current?: boolean;
   /** Per-booking compliance flag — renders a small coloured dot by the name. */
   complianceFlag?: ComplianceBookingFlag | null;
+  /** "Fri 9 Oct 2026", when the list holds more than one day with no date headings (a search). */
+  dateLabel?: string | null;
 };
 
 /** Confirmed visual (navy) — reused for the attendance supplement pill. */
@@ -69,6 +72,7 @@ function BookingRowBase({
   selectionMode = false,
   current = false,
   complianceFlag,
+  dateLabel,
 }: BookingRowProps) {
   const { colors } = useTheme();
 
@@ -80,7 +84,7 @@ function BookingRowBase({
       ? `${visitNames[0]} + ${visitNames.length - 1} more`
       : visitNames.length === 2
         ? `${visitNames[0]} + ${visitNames[1]}`
-        : (booking.service_variant_name ?? booking.booking_item_name);
+        : bookedServiceName(booking);
   const subtitle = [
     serviceLabel,
     booking.calendar_name,
@@ -112,7 +116,7 @@ function BookingRowBase({
   return (
     <PressableScale
       accessibilityState={current ? { selected: true } : undefined}
-      accessibilityLabel={`${formatTime(booking.booking_time)}, ${booking.guest_name}, ${bookingStatusDisplayLabel(booking.status, booking.booking_model === 'table_reservation')}${arrived ? ', arrived' : attendanceConfirmed ? ', confirmed' : ''}${cardPill ? `, ${cardPill.label}` : ''}`}
+      accessibilityLabel={`${dateLabel ? `${dateLabel}, ` : ''}${formatTime(booking.booking_time)}, ${booking.guest_name}, ${bookingStatusDisplayLabel(booking.status, booking.booking_model === 'table_reservation')}${arrived ? ', arrived' : attendanceConfirmed ? ', confirmed' : ''}${cardPill ? `, ${cardPill.label}` : ''}`}
       onPress={() => {
         if (selectionMode) {
           hapticSelect();
@@ -170,6 +174,11 @@ function BookingRowBase({
           ) : null}
           <ComplianceFlagDot flag={complianceFlag} />
         </View>
+        {dateLabel ? (
+          <Text variant="caption" tone="secondary" numberOfLines={1}>
+            {dateLabel}
+          </Text>
+        ) : null}
         {subtitle ? (
           <Text variant="caption" tone="muted" numberOfLines={1} style={styles.subtitle}>
             {subtitle}

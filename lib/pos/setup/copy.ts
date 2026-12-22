@@ -87,8 +87,7 @@ export const SETUP_COPY = {
   'setup.cards.stripe.none.body':
     "Stripe pays your card takings into your bank. It takes about ten minutes. You'll need your bank details and some photo ID.",
   'setup.cards.stripe.none.button': 'Connect Stripe',
-  'setup.cards.stripe.pending':
-    'Stripe is checking your details. This can take up to two working days. You can carry on, and take cash in the meantime.',
+  'setup.cards.stripe.carryOn': 'You can carry on here, and take cash in the meantime.',
   'setup.cards.stripe.done': 'Stripe is connected. Card payments go straight to your own account.',
   'app.setup.cards.stripe.failed': "We couldn't open Stripe. Please try again.",
   'app.setup.cards.stripe.adminOnly': 'Only an admin can connect Stripe.',

@@ -13,6 +13,7 @@
  */
 
 import { apiFetch } from '@/lib/api/client';
+import { refreshWhenCardsNotReady } from '@/lib/payments/cards-not-ready';
 import { setConnectionTokenFailure } from '@/lib/payments/connection-token-failure';
 
 export interface ConnectionTokenResponse {
@@ -47,6 +48,7 @@ export async function fetchConnectionToken(args: {
     // The server's sentence (why this venue cannot take a card payment). The SDK hides it behind
     // its own when this runs as its tokenProvider, so terminalErrorMessage reads it back.
     setConnectionTokenFailure(e instanceof Error ? e.message : null);
+    refreshWhenCardsNotReady(e);
     throw e;
   }
   setConnectionTokenFailure(null);

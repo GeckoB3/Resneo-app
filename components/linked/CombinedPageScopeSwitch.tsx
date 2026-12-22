@@ -39,7 +39,7 @@ export function CombinedPageScopeSwitch({
   return (
     <Card style={[styles.card, { borderColor: colors.brand }]}>
       <Text variant="overline" tone="muted">
-        Business collective
+        Collective
       </Text>
       <Text variant="subheading">{`This business is part of ${collective.name}`}</Text>
       <Text variant="bodySmall" tone="secondary">
@@ -49,7 +49,7 @@ export function CombinedPageScopeSwitch({
             : `This business shares one booking page with the other members of ${collective.name}. ${collective.hostVenueName} hosts it.`
         }${
           // While the own page still shows, the status line below says why (web parity, review 14 Dec 2026).
-          ownPageShowing ? '' : ' Clients who book with you use the combined page.'
+          ownPageShowing ? '' : ' Clients who book with you use the shared booking page.'
         }`}
       </Text>
       {statusLine ? (
@@ -59,7 +59,7 @@ export function CombinedPageScopeSwitch({
       ) : null}
       {collective.adoptedThisVenue ? (
         <Text variant="bodySmall" tone="secondary">
-          The combined page is served at this business’s own address, so its settings are what clients
+          The shared booking page is served at this business’s own address, so its settings are what clients
           see there.
         </Text>
       ) : null}
@@ -69,7 +69,7 @@ export function CombinedPageScopeSwitch({
       <View style={styles.switch}>
         <Segmented<BookingPageScope>
           options={[
-            { value: 'combined', label: `Combined page (${collective.name})` },
+            { value: 'combined', label: `Shared booking page (${collective.name})` },
             { value: 'own', label: 'This business’s own page' },
           ]}
           value={scope}

@@ -268,13 +268,13 @@ describe('the business breakdown (web, collectives D49)', () => {
     expect(bookedRevenueCsvRows(collectiveReport, true)[6]).toEqual(['Ours', '65.00', '15.00']);
   });
 
-  it('names the column "Through a collective page" when linked businesses are split without a collective', () => {
+  it('names the column "Through a shared booking page" when linked businesses are split without a collective', () => {
     const linkedOnly: BookedRevenueReport = {
       ...collectiveReport,
       collective: null,
       venues: collectiveReport.venues!.filter((v) => v.access !== 'collective'),
     };
-    expect(bookedRevenueCsvRows(linkedOnly, false).slice(4, 6)).toEqual([[], ['Business', 'Booked revenue', 'Through a collective page']]);
+    expect(bookedRevenueCsvRows(linkedOnly, false).slice(4, 6)).toEqual([[], ['Business', 'Booked revenue', 'Through a shared booking page']]);
   });
 
   it('adds nothing for an older server with no business list', () => {

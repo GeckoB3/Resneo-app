@@ -13,6 +13,8 @@ type LinkedBookingListRowProps = {
   venueName: string;
   visibility: LinkCalendarVisibility;
   onPress: () => void;
+  /** The date, on a list with no date headings (a search). */
+  dateLabel?: string | null;
 };
 
 /**
@@ -26,6 +28,7 @@ export function LinkedBookingListRow({
   venueName,
   visibility,
   onPress,
+  dateLabel,
 }: LinkedBookingListRowProps) {
   const { colors } = useTheme();
   const timeOnly = visibility === 'time_only';
@@ -43,7 +46,7 @@ export function LinkedBookingListRow({
       onPress={onPress}
       haptic
       accessibilityRole="button"
-      accessibilityLabel={`${venueName} booking${timeOnly ? '' : `, ${title}`}`}
+      accessibilityLabel={`${dateLabel ? `${dateLabel}, ` : ''}${venueName} booking${timeOnly ? '' : `, ${title}`}`}
       style={styles.row}>
       <Text variant="label" tone="muted" style={styles.time}>
         {time}
@@ -59,6 +62,11 @@ export function LinkedBookingListRow({
             </Text>
           </View>
         </View>
+        {dateLabel ? (
+          <Text variant="caption" tone="secondary" numberOfLines={1}>
+            {dateLabel}
+          </Text>
+        ) : null}
         {subtitle ? (
           <Text variant="caption" tone="muted" numberOfLines={1}>
             {subtitle}

@@ -39,8 +39,8 @@ export default function CollectiveDetailScreen() {
   if (!staffQuery.isLoading && !isAdmin) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Combined page' }} />
-        <EmptyState title="Admins only" message="Business collectives are managed by business admins." />
+        <Stack.Screen options={{ title: 'Shared booking page' }} />
+        <EmptyState title="Admins only" message="Collectives are managed by business admins." />
       </Screen>
     );
   }
@@ -48,7 +48,7 @@ export default function CollectiveDetailScreen() {
   if (query.isLoading || staffQuery.isLoading) {
     return (
       <Screen scroll>
-        <Stack.Screen options={{ title: 'Combined page' }} />
+        <Stack.Screen options={{ title: 'Shared booking page' }} />
         <DetailSkeleton />
       </Screen>
     );
@@ -57,7 +57,7 @@ export default function CollectiveDetailScreen() {
   if (query.isError) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Combined page' }} />
+        <Stack.Screen options={{ title: 'Shared booking page' }} />
         <ErrorState
           message={
             query.error instanceof ApiError ? query.error.message : 'Could not load this collective.'
@@ -71,15 +71,13 @@ export default function CollectiveDetailScreen() {
   if (!collective) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Combined page' }} />
-        <ErrorState message="This collective could not be found. It may have been dissolved." />
+        <Stack.Screen options={{ title: 'Shared booking page' }} />
+        <ErrorState message="This collective could not be found. It may have ended." />
       </Screen>
     );
   }
 
-  // The same panel and summary the Booking page screen shows in its combined
-  // scope (web: Linked accounts' modal and the Booking Page tab share one
-  // implementation).
+  // The same panel and summary Manage Collective shows under Booking page (one implementation).
   return (
     <Screen scroll keyboardAvoiding contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: collective.name }} />

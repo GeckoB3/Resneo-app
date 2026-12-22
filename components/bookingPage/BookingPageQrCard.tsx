@@ -120,7 +120,7 @@ export function BookingPageQrCard({
     <Card style={styles.card}>
       <Text variant="bodySmall" tone="secondary">
         {combined
-          ? 'Link straight to the combined booking page. Great for table cards, menus or window stickers.'
+          ? 'Link straight to the shared booking page. Great for table cards, menus or window stickers.'
           : 'Link straight to your booking page. Great for table cards, menus or window stickers.'}
       </Text>
       <View style={styles.qrWrap}>

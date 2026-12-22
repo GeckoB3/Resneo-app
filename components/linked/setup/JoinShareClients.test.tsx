@@ -63,6 +63,12 @@ const basePreview: JoinPreview = {
   other_models: null,
 };
 
+/** The two ticks: the shared booking page, and client details (CO-12). */
+async function tickBoth() {
+  await fireEvent.press(screen.getByRole('checkbox', { name: /booking page sends clients to the shared booking page/ }));
+  await fireEvent.press(screen.getByRole('checkbox', { name: /can see each other’s diary/ }));
+}
+
 async function toCheckStep() {
   await render(
     <JoinCollectiveSheet visible collectiveId="col-1" collectiveName="Northside" venueName="Light 3" onClose={jest.fn()} />,
@@ -74,11 +80,7 @@ async function toCheckStep() {
       fireEvent.press(next);
     });
   }
-  await act(async () => {
-    fireEvent.press(
-      screen.getByText(setupCopy('join.consent', { venue: 'Light 3', collective: 'Northside', host: 'Bright Cuts' })),
-    );
-  });
+  await tickBoth();
 }
 
 const joinButton = () => screen.getByRole('button', { name: setupCopy('join.confirm', { collective: 'Northside' }) });
@@ -160,11 +162,7 @@ describe('Accepting a link request and joining: Share client lists?', () => {
         fireEvent.press(next);
       });
     }
-    await act(async () => {
-      fireEvent.press(
-        screen.getByText(setupCopy('respond.consent', { venue: 'Bright Cuts', collective: 'Northside', me: 'Light 3' })),
-      );
-    });
+    await tickBoth();
   }
 
   it('asks, with nothing chosen, keeps Accept and join waiting, and sends the answer with the join', async () => {

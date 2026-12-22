@@ -146,26 +146,7 @@ jest.mock('@/components/booking-wizard/TimeSlotStep', () => {
   };
 });
 
-/** The guest step: shows which client it holds. */
-const guestValues: GuestDetails[] = [];
-jest.mock('@/components/booking-wizard/GuestDetailsStep', () => {
-  const { Pressable: P, Text: T, View: V } = require('react-native');
-  return {
-    GuestDetailsStep: ({ value, onContinue }: { value: GuestDetails; onContinue: () => void }) => {
-      guestValues.push(value);
-      return (
-        <V>
-          <T>{`__guest_id:${value.guest_id ?? 'none'}__`}</T>
-          <P accessibilityRole="button" onPress={() => onContinue()}>
-            <T>__guest_continue__</T>
-          </P>
-        </V>
-      );
-    },
-  };
-});
-
-/** The review step: records the guest it would book, and offers "Book another". */
+/** The screen that creates the booking: the guest it would book, and "Book another". */
 const confirmGuests: GuestDetails[] = [];
 jest.mock('@/components/booking-wizard/ConfirmStep', () => {
   const { Pressable: P, Text: T, View: V } = require('react-native');
@@ -183,6 +164,7 @@ jest.mock('@/components/booking-wizard/ConfirmStep', () => {
       return (
         <V>
           <T>__confirm__</T>
+          <T>{`__guest_id:${guest.guest_id ?? 'none'}__`}</T>
           <P accessibilityRole="button" onPress={() => onConfirmed?.('bk-1')}>
             <T>__created__</T>
           </P>
@@ -206,16 +188,15 @@ const safeAreaMetrics = {
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
 };
 
-/** Service, date, time, review, then the guest step. */
-async function walkToGuestStep() {
+/** Service, date, time, then the screen with the client and Create on it. */
+async function walkToConfirm() {
   await waitFor(() => expect(screen.getByText('Cut')).toBeTruthy());
   await press(() => screen.getByText('Cut'));
   await press(() => screen.getByText('Continue'));
   await press(() => screen.getByText('Continue'));
   await press(() => screen.getByText('__pick_slot__'));
   await press(() => screen.getByText('__time_continue__'));
-  await waitFor(() => expect(screen.getByText('Review the services')).toBeTruthy());
-  await press(() => screen.getByText('Continue to details'));
+  await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
 }
 
 async function renderFlow() {
@@ -232,7 +213,6 @@ beforeEach(() => {
   mockParams = {};
   mockRebook.mockReset();
   mockRebook.mockResolvedValue(null);
-  guestValues.length = 0;
   confirmGuests.length = 0;
   jest.useFakeTimers({
     doNotFake: [
@@ -252,10 +232,8 @@ describe('ServiceBookingFlow: the chosen client', () => {
   it('carries the client from ?guestId= to the create, and "Book another" clears it', async () => {
     mockParams = { guestId: 'g-1' };
     await renderFlow();
-    await walkToGuestStep();
+    await walkToConfirm();
     expect(screen.getByText('__guest_id:g-1__')).toBeTruthy();
-    await press(() => screen.getByText('__guest_continue__'));
-    await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
     expect(confirmGuests[confirmGuests.length - 1]).toMatchObject({
       first_name: 'Ana',
       last_name: 'Lopez',
@@ -263,23 +241,21 @@ describe('ServiceBookingFlow: the chosen client', () => {
     });
 
     await press(() => screen.getByText('__book_another__'));
-    await walkToGuestStep();
+    await walkToConfirm();
     expect(screen.getByText('__guest_id:none__')).toBeTruthy();
   });
 
   it('carries a rebooked client named by the rebook', async () => {
     mockRebook.mockResolvedValue({ v: 1, guest: { firstName: 'Bo', lastName: 'Ray', guestId: 'g-2' } });
     await renderFlow();
-    await walkToGuestStep();
+    await walkToConfirm();
     expect(screen.getByText('__guest_id:g-2__')).toBeTruthy();
-    expect(guestValues[guestValues.length - 1]).toMatchObject({ first_name: 'Bo', last_name: 'Ray', guest_id: 'g-2' });
+    expect(confirmGuests[confirmGuests.length - 1]).toMatchObject({ first_name: 'Bo', last_name: 'Ray', guest_id: 'g-2' });
   });
 
   it('drops the back arrow once the booking exists, so back cannot reopen it for a duplicate', async () => {
     await renderFlow();
-    await walkToGuestStep();
-    await press(() => screen.getByText('__guest_continue__'));
-    await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
+    await walkToConfirm();
     expect(screen.getByLabelText('Back')).toBeTruthy();
 
     await press(() => screen.getByText('__created__'));
@@ -287,13 +263,13 @@ describe('ServiceBookingFlow: the chosen client', () => {
 
     // "Book another" starts afresh, and the arrow comes back past step one.
     await press(() => screen.getByText('__book_another__'));
-    await walkToGuestStep();
+    await walkToConfirm();
     expect(screen.getByLabelText('Back')).toBeTruthy();
   });
 
   it('holds no client when opened without one', async () => {
     await renderFlow();
-    await walkToGuestStep();
+    await walkToConfirm();
     expect(screen.getByText('__guest_id:none__')).toBeTruthy();
   });
 });

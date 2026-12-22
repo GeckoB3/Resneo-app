@@ -148,10 +148,10 @@ export default function CollectivesScreen() {
   if (!staffQuery.isLoading && !isAdmin) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Business collectives' }} />
+        <Stack.Screen options={{ title: 'Collectives' }} />
         <EmptyState
           title="Admins only"
-          message="Business collectives are managed by business admins. Ask an admin at your business to set one up."
+          message="Collectives are managed by business admins. Ask an admin at your business to set one up."
         />
       </Screen>
     );
@@ -160,7 +160,7 @@ export default function CollectivesScreen() {
   if (query.isLoading || staffQuery.isLoading) {
     return (
       <Screen padded={false}>
-        <Stack.Screen options={{ title: 'Business collectives' }} />
+        <Stack.Screen options={{ title: 'Collectives' }} />
         <ListSkeleton rows={4} />
       </Screen>
     );
@@ -169,7 +169,7 @@ export default function CollectivesScreen() {
   if (query.isError) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Business collectives' }} />
+        <Stack.Screen options={{ title: 'Collectives' }} />
         <ErrorState
           message={
             query.error instanceof ApiError ? query.error.message : 'Could not load collectives.'
@@ -197,22 +197,22 @@ export default function CollectivesScreen() {
           tintColor={colors.brand}
         />
       }>
-      <Stack.Screen options={{ title: 'Business collectives' }} />
+      <Stack.Screen options={{ title: 'Collectives' }} />
 
       {/* After leaving, being removed or the end of a collective: the services to look over (web
           shows it on the Venue collectives panel; CQ-10.1). Nothing shows otherwise. */}
       <ReleaseReviewCard enabled={isAdmin} />
 
       <Text variant="bodySmall" tone="secondary">
-        A business collective is a shared public booking page joining two or more fully linked businesses
-        under one brand.
+        A collective is a group of businesses with one shared booking page. Each keeps its own clients,
+        bookings and payments.
       </Text>
 
       {/* Create: hidden once already in a live collective (one per venue); disabled only while this
           venue has no linked venues at all. */}
       {!hasLiveCollective ? (
         <Button
-          label="Create business collective"
+          label="Create a collective"
           variant="primary"
           fullWidth
           disabled={!hasCandidates}
@@ -238,7 +238,7 @@ export default function CollectivesScreen() {
         // The amber note above already explains having no linked venues.
         noLinkedVenues ? null : (
           <Text variant="bodySmall" tone="muted">
-            No business collectives yet. Create one to offer a combined booking page.
+            No collectives yet. Create one to offer a shared booking page.
           </Text>
         )
       ) : (
@@ -437,9 +437,9 @@ function CollectiveCard({
       ) : null}
 
       {showLink ? (
-        <PressableScale onPress={onViewPage} accessibilityLabel="View combined booking page">
+        <PressableScale onPress={onViewPage} accessibilityLabel="View shared booking page">
           <Text variant="caption" color={colors.brand}>
-            View combined booking page →
+            View shared booking page →
           </Text>
         </PressableScale>
       ) : null}
@@ -478,15 +478,14 @@ function CollectiveCard({
                   disabled={busy}
                   onPress={onOpenArea}
                 />
-              ) : null}
-              <Button
-                label="Manage combined page"
-                variant={isSharedServices(collective) ? 'secondary' : 'primary'}
-                size="sm"
-                disabled={busy}
-                onPress={onManage}
-              />
+              ) : (
+                // An older collective has no Manage Collective: its page is changed on its own screen.
+                <Button label="Edit the shared booking page" variant="primary" size="sm" disabled={busy} onPress={onManage} />
+              )}
             </>
+          ) : null}
+          {isActiveMember && !collective.isHost && isSharedServices(collective) ? (
+            <Button label="Manage Collective" variant="primary" size="sm" disabled={busy} onPress={onOpenArea} />
           ) : null}
           {isActiveMember && !collective.isHost ? (
             <Button label="Leave" variant="ghost" size="sm" disabled={busy} onPress={onLeave} />

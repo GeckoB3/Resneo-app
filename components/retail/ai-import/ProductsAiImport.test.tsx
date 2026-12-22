@@ -386,7 +386,7 @@ describe('Add products with AI', () => {
     await readList([shampoo]);
     const prevent = jest.fn();
     await act(async () => {
-      mockListeners.at(-1)!({ preventDefault: prevent, data: { action: { type: 'GO_BACK' } } });
+      for (const listener of [...mockListeners]) listener({ preventDefault: prevent, data: { action: { type: 'GO_BACK' } } });
     });
     expect(prevent).toHaveBeenCalled();
     expect(screen.getByText('Leave without adding the rest?')).toBeTruthy();

@@ -28,6 +28,12 @@ function extractToken(raw: string): string {
   return s.replace(/[/#?]+$/, '');
 }
 
+/** The token in an invitation somebody sent this business (`…/invite/<token>`), or null for the other kind of link. */
+export function invitationTokenIn(raw: string): string | null {
+  const match = raw.trim().match(/\/invite\/([^/?#\s]+)/i);
+  return match?.[1] ?? null;
+}
+
 /**
  * "Have an invite link?" — the receiving end of the invite flow. The user pastes
  * a link another venue shared (or arrives via an `?invite=` deep link); we verify
@@ -40,12 +46,15 @@ export function AcceptInviteSheet({
   initialToken,
   onClose,
   onVerified,
+  onInvitation,
 }: {
   visible: boolean;
   /** Token to verify immediately (from an `?invite=` deep link). */
   initialToken?: string | null;
   onClose: () => void;
   onVerified: (venue: { slug: string; name: string }) => void;
+  /** An invitation made for this business was pasted (CO-2): it opens on its own sheet. */
+  onInvitation: (token: string) => void;
 }) {
   const [raw, setRaw] = useState('');
   // The submitted token that drives the verify query (set on Continue / seed).
@@ -79,6 +88,11 @@ export function AcceptInviteSheet({
   }, [visible, verify.data, token, onVerified]);
 
   const handleSubmit = () => {
+    const invitation = invitationTokenIn(raw);
+    if (invitation) {
+      onInvitation(invitation);
+      return;
+    }
     const next = extractToken(raw);
     if (next.length === 0) return;
     handledRef.current = null;
@@ -124,6 +138,7 @@ export function AcceptInviteSheet({
         </View>
 
         <Input
+          label="Invite link"
           value={raw}
           onChangeText={setRaw}
           placeholder="Paste invite link"

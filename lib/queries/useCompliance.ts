@@ -327,9 +327,12 @@ export interface ComplianceBookingFlagsResponse {
  * the visible calendar / list. Returns a map of bookingId → flag. Bookings
  * with no requirement are omitted from the response.
  *
- * Pass an empty array to skip the request entirely (returns { flags: {} }).
+ * Pass an empty array to skip the request entirely (returns { flags: {} }). Put the bookings on
+ * screen first: the server takes 500 and refuses the whole request past that, so the rest go
+ * without a flag rather than all of them.
  */
-export function useComplianceBookingFlags(bookingIds: string[]) {
+export function useComplianceBookingFlags(allBookingIds: string[]) {
+  const bookingIds = allBookingIds.slice(0, 500);
   const accessToken = useAccessToken();
   const sortedKey = [...bookingIds].sort().join(',');
   const enabled = isBackendConfigured() && accessToken !== null && bookingIds.length > 0;

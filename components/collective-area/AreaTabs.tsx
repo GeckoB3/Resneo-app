@@ -10,6 +10,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CollectiveNameSheet, EndCollectiveCard, SyncBadge } from '@/components/collective-area/AreaPieces';
 import { InviteVenueSheet } from '@/components/collective-area/InviteVenueSheet';
+import { InvitedNotSignedUp } from '@/components/linked/invitations/InvitedNotSignedUp';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -302,6 +303,8 @@ export function VenuesPanel({
           );
         })}
       </Card>
+
+      <InvitedNotSignedUp show="collective" />
 
       <CollectiveNameSheet
         visible={naming !== null}

@@ -110,7 +110,7 @@ describe('ModifyDateStep', () => {
       setDate: jest.fn(),
       isVisit: false,
       availableDates: null,
-      monthQuery: { isLoading: false },
+      monthQuery: { isLoading: false, isError: false, refetch: jest.fn() },
       timeZone: 'Europe/London',
       setMode: jest.fn(),
       onClose: jest.fn(),
@@ -139,7 +139,7 @@ describe('ModifyTimeStep', () => {
     return {
       date: '2026-11-27',
       effectiveDuration: 45,
-      availability: { isLoading: false },
+      availability: { isLoading: false, isError: false, refetch: jest.fn() },
       slotPeriods: [
         {
           title: 'Morning',

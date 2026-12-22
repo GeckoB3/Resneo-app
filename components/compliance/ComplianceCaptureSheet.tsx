@@ -13,6 +13,7 @@ import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Segmented } from '@/components/ui/Segmented';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -462,6 +463,16 @@ export function ComplianceCaptureSheet({
     onClose();
   }
 
+  const changed = useChangedSinceOpen(seededTypeId, JSON.stringify(responses));
+  const { sheetProps, requestClose } = useDiscardGuard({
+    dirty: changed,
+    onClose: handleClose,
+    busy: capture.isPending,
+    title: 'Discard these answers?',
+    message: 'This record has not been saved.',
+    discardLabel: 'Discard answers',
+  });
+
   function handleSubmit() {
     if (!validate()) {
       hapticWarning();
@@ -517,7 +528,7 @@ export function ComplianceCaptureSheet({
   const introLines = schema?.intro_markdown ? renderInlineMarkdown(schema.intro_markdown) : [];
 
   return (
-    <Sheet visible={visible} onClose={handleClose} fill maxHeight="92%">
+    <Sheet visible={visible} {...sheetProps} fill maxHeight="92%">
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text variant="subheading" numberOfLines={1} style={styles.headerTitle}>
@@ -625,7 +636,7 @@ export function ComplianceCaptureSheet({
           label="Cancel"
           variant="secondary"
           size="md"
-          onPress={handleClose}
+          onPress={requestClose}
           style={styles.footerBtn}
         />
         <Button

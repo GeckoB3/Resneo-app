@@ -45,7 +45,7 @@ describe('keyMeasureTiles', () => {
   it('shows the four figures with their sub-lines, money with thousands separators', () => {
     const tiles = keyMeasureTiles(measures(), measures(), null);
     expect(tiles.map((t) => [t.label, t.value, t.lines])).toEqual([
-      ['Utilisation', '62.5%', ['21.3 of 34.0 hours booked']],
+      ['Time booked', '62.5%', ['21.3 of 34.0 hours booked']],
       ['Rebooking rate', '38.0%', ['15 of 40 visits']],
       ['Average visit value', '£25.85', ['40 visits']],
       ['What no-shows cost', '£60.00', ['£20.00 kept from deposits and fees']],
@@ -139,7 +139,7 @@ describe('the Team tab', () => {
     expect(figures.map((f) => [f.label, f.value, f.change?.label ?? null, f.change?.tone ?? null])).toEqual([
       ['Booked value', '£1,034.00', 'No change', 'neutral'],
       ['Visits', '44', '+10%', 'good'],
-      ['Utilisation', '62.5%', 'No change', 'neutral'],
+      ['Time booked', '62.5%', 'No change', 'neutral'],
       ['Rebooking', '38.0%', 'No change', 'neutral'],
       ['First-visit retention', 'None', null, null],
       ['Average visit value', '£25.85', 'No change', 'neutral'],

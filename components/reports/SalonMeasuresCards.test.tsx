@@ -78,7 +78,7 @@ describe('KeyMeasuresCard', () => {
     expect(screen.getByLabelText('+2.5 pts')).toBeTruthy();
     expect(screen.getByLabelText('+100%')).toBeTruthy();
     expect(screen.getAllByLabelText('No change')).toHaveLength(2);
-    expect(screen.getByText(/^Utilisation: Booked time as a share of working time/)).toBeTruthy();
+    expect(screen.getByText(/^Time booked: Booked time as a share of working time/)).toBeTruthy();
     expect(screen.getByText(/^What no-shows cost: The booked value of no-shows, against the deposits/)).toBeTruthy();
     expect(
       screen.getByText('A visit is a booking on a day that has passed, or today, that was not cancelled or a no-show.'),

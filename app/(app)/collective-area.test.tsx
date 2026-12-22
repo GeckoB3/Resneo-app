@@ -103,6 +103,28 @@ jest.mock('@/lib/queries/useCollectiveLinks', () => ({
 jest.mock('@/lib/queries/useLinkedVenues', () => ({
   useVenueSearch: () => ({ data: undefined, isSuccess: false, isFetching: false, isError: false }),
   useVenueLookup: () => ({ data: undefined, isFetching: false }),
+  useIncomingLinks: () => ({ data: mockIncoming, refetch: jest.fn() }),
+}));
+/** A page with two businesses in and nothing on it: the host still has it to set up. */
+let mockIncoming: { collectiveSetup: { collectiveId: string }[] } = { collectiveSetup: [] };
+jest.mock('@/components/linked/setup/CollectiveSetupSheet', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return { CollectiveSetupSheet: ({ visible }: { visible: boolean }) => (visible ? <Text>Setup sheet</Text> : null) };
+});
+// Its own tests cover it.
+jest.mock('@/components/collective-area/BookingPagePanel', () => {
+  const { Text } = jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    BookingPagePanel: (props: { collectiveId: string; isHost: boolean; hostName: string }) => (
+      <Text>{`Page panel ${props.collectiveId} ${props.isHost ? 'host' : `member of ${props.hostName}`}`}</Text>
+    ),
+  };
+});
+jest.mock('@/lib/queries/useBusinessInvitations', () => ({
+  useBusinessInvitations: () => ({ data: { available: false, missing: true, max: 0, collective: null, invitations: [] } }),
+  useCreateBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useResendBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useCancelBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
 }));
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'token' }));
 // Every venue's own services (2026-10-27): undefined while loading, null on an older server.
@@ -653,7 +675,7 @@ describe('CollectiveAreaScreen, 2026-10-28', () => {
     expect(screen.getByText('Host Business (you)')).toBeTruthy();
   });
 
-  it("opens on Businesses from Manage combined page's pointer (tab=businesses)", async () => {
+  it("opens on Businesses from the page's own pointer (tab=businesses)", async () => {
     mockServices = [{ id: 's1', name: 'Balayage', collective: block('master') }];
     mockParams = { tab: 'venues' };
     mockCollectives = [
@@ -669,6 +691,34 @@ describe('CollectiveAreaScreen, 2026-10-28', () => {
     await render(<CollectiveAreaScreen />);
     expect(screen.getByRole('button', { name: 'Invite a business' })).toBeTruthy();
     expect(screen.queryByText('Balayage')).toBeNull();
+  });
+
+  it('opens on Booking page for the host and for a member (tab=page), in place of the services', async () => {
+    mockServices = [{ id: 's1', name: 'Balayage', collective: block('master') }];
+    mockParams = { tab: 'page' };
+    const view = await render(<CollectiveAreaScreen />);
+    expect(screen.getByText('Page panel col-1 host')).toBeTruthy();
+    expect(screen.queryByText('Balayage')).toBeNull();
+    await view.unmount();
+
+    mockGroups = [];
+    mockOwnGroup = ownGroup();
+    mockServices = [{ id: 's1', name: 'Balayage', collective: block('replica') }];
+    await render(<CollectiveAreaScreen />);
+    expect(screen.getByText('Page panel col-1 member of Host Business')).toBeTruthy();
+  });
+
+  it('offers Continue setup to a host whose page has nothing on it yet, and only then', async () => {
+    mockServices = [{ id: 's1', name: 'Balayage', collective: block('master') }];
+    const view = await render(<CollectiveAreaScreen />);
+    expect(screen.queryByTestId('finish-collective-setup')).toBeNull();
+    await view.unmount();
+
+    mockIncoming = { collectiveSetup: [{ collectiveId: 'col-1' }] };
+    await render(<CollectiveAreaScreen />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Continue setup' }));
+    expect(screen.getByText('Setup sheet')).toBeTruthy();
+    mockIncoming = { collectiveSetup: [] };
   });
 
   it("opens a page service's own calendars on this screen when a member taps it, with no page actions", async () => {
@@ -881,7 +931,7 @@ describe('CollectiveAreaScreen, the section control (card-on-file plan §21, D28
     expect(screen.getByTestId('collective-section-picker').props.accessibilityState).toEqual({ expanded: true });
     const names = screen.getAllByRole('menuitem').map((item) => item.props.accessibilityLabel);
     // The host offers shared client lists there, so Clients is listed too.
-    expect(names).toEqual(['Services', 'Classes & more', 'Businesses', 'Clients', 'History', 'Settings']);
+    expect(names).toEqual(['Services', 'Booking page', 'Classes & more', 'Businesses', 'Clients', 'History', 'Settings']);
     expect(screen.getByRole('menuitem', { name: 'Services' }).props.accessibilityState).toEqual({ selected: true });
   });
 

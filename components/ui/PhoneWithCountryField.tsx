@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
+import { FlatList, Pressable, StyleSheet, View, type TextInput } from 'react-native';
 
 import { Input } from '@/components/ui/Input';
 import { SearchBar } from '@/components/ui/SearchBar';
@@ -37,6 +37,8 @@ type PhoneWithCountryFieldProps = {
   required?: boolean;
   editable?: boolean;
   testID?: string;
+  /** The national-number input, so a form can move focus to it. */
+  inputRef?: Ref<TextInput>;
 };
 
 type Row = { kind: 'header'; title: string } | { kind: 'country'; code: CountryCode };
@@ -63,6 +65,7 @@ export function PhoneWithCountryField({
   required,
   editable = true,
   testID = 'phone-with-country',
+  inputRef,
 }: PhoneWithCountryFieldProps) {
   const { colors } = useTheme();
   const initial = useMemo(() => parseStoredPhoneForUi(value, defaultCountry), [value, defaultCountry]);
@@ -182,6 +185,7 @@ export function PhoneWithCountryField({
           </Text>
         </Pressable>
         <Input
+          ref={inputRef}
           autoComplete="tel-national"
           containerStyle={styles.flex1}
           editable={editable}

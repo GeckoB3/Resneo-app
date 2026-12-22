@@ -195,17 +195,17 @@ export function buildReport4Csv(deposit: ReportDeposit, range: ReportRange): Rep
     rows: [
       ['Metric', 'Pence', 'GBP'],
       [
-        'Total collected',
+        'Deposits collected',
         String(deposit.total_collected_pence),
         pounds(deposit.total_collected_pence),
       ],
       [
-        'Total refunded',
+        'Deposits refunded',
         String(deposit.total_refunded_pence),
         pounds(deposit.total_refunded_pence),
       ],
       [
-        'Total forfeited',
+        'Deposits forfeited',
         String(deposit.total_forfeited_pence),
         pounds(deposit.total_forfeited_pence),
       ],

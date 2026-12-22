@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 
+import { BillingLockNotice } from '@/components/billing/BillingLockNotice';
 import { BookingNotesSection } from '@/components/bookings/BookingNotesSection';
 import { ComplianceCard } from '@/components/bookings/ComplianceCard';
 import { DepositSheet, type DepositTarget } from '@/components/bookings/DepositSheet';
@@ -36,6 +37,7 @@ import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 import { ApiError } from '@/lib/api/client';
 import { depositSummaryPart, pendingCardPayments } from '@/lib/payments/payment-display';
 import { usePendingCardClock } from '@/lib/payments/usePendingCardClock';
+import { useVenueToday } from '@/lib/dates/use-venue-today';
 import { calendarDateInTimeZone } from '@/lib/dates/venue-dates';
 import { canMarkNoShowForSlot, clampNoShowGraceMinutes } from '@/lib/booking/no-show-grace';
 import { bookingSourceLabel } from '@/lib/booking/booking-source-label';
@@ -78,7 +80,7 @@ import { BookingActionBar } from '@/components/bookings/detail/BookingActionBar'
 import { BookingHeroCard } from '@/components/bookings/detail/BookingHeroCard';
 import { BookingStatusCard } from '@/components/bookings/detail/BookingStatusCard';
 import { BookingPaymentsCard } from '@/components/bookings/detail/BookingPaymentsCard';
-import { bookingMoreActions } from '@/components/bookings/detail/bookingMoreActions';
+import { MOVE_ACTION_KEY, bookingMoreActions } from '@/components/bookings/detail/bookingMoreActions';
 import { type NextAction } from '@/lib/booking/next-action';
 import { bookingDetailViewModel } from '@/lib/booking/booking-detail-view-model';
 import { visitHistoryCountLabel } from '@/lib/booking/guest-visit-history';
@@ -149,10 +151,13 @@ type BookingDetailContentProps = {
    */
   onOpenedSale?: () => void;
   /**
-   * Called as the treatment record screen opens (web plan §9), so a host that shows this panel in
-   * a sheet can close the sheet rather than leave a Modal over the pushed screen.
+   * Called as this panel opens another screen (the client, another of their bookings, a new booking,
+   * a treatment record), so a host that shows it in a sheet closes the sheet rather than leave a
+   * Modal over the pushed screen (UX audit AD-6: the client opened behind the booking).
    */
-  onOpenedRecord?: () => void;
+  onLeave?: () => void;
+  /** The client was marked arrived from here, so the host can offer Undo. */
+  onArrived?: () => void;
 };
 
 export function BookingDetailContent({
@@ -168,11 +173,17 @@ export function BookingDetailContent({
   detailPending = false,
   linked: linkedProp = null,
   onOpenedSale,
-  onOpenedRecord,
+  onLeave,
+  onArrived,
 }: BookingDetailContentProps) {
   const contactLinks = useContactLinks();
   const { colors } = useTheme();
   const router = useRouter();
+  /** Every way out of the panel to another screen goes through here (see `onLeave`). */
+  const leaveTo = (href: Href) => {
+    router.push(href);
+    onLeave?.();
+  };
   const toast = useToast();
   const { venue, featureFlags } = useVenueContext();
   const contactHidden = useClientContactHidden(booking.contacts_hidden);
@@ -247,6 +258,8 @@ export function BookingDetailContent({
   // disabled until the booking start + the venue's grace window has elapsed.
   // A 60s tick re-evaluates the clock so the action unlocks without a reopen.
   const venueTimeZone = venue?.timezone?.trim() || 'Europe/London';
+  // Arrived and Start are offered on the venue's day of the booking; this moves on at midnight.
+  const venueToday = useVenueToday(venueTimeZone);
   // Web clamps the configured grace to 10–60 (default 15) before gating.
   const noShowGraceMinutes = clampNoShowGraceMinutes(venue?.no_show_grace_minutes);
   const [noShowTick, setNoShowTick] = useState(0);
@@ -317,13 +330,12 @@ export function BookingDetailContent({
   const view = bookingDetailViewModel({
     booking, isAppointmentVenue, isAdmin, showPrimaryAction, fallbackServiceName, fallbackPractitionerName,
     detailPending, linked, policy, diary, groupVisitQuery, visit, managedServices, venue, featureFlags,
-    contactHidden, pendingCardNowMs, cashDecidedLater, venueTimeZone,
+    contactHidden, pendingCardNowMs, cashDecidedLater, venueTimeZone, today: venueToday,
   });
   const {
     guestName, guestProfileId, isTable, shownDepositStatus, tableNames, modelLabel, partyLabel,
-    rowDurationMinutes, guestHistory, guestHistoryBusiness, diaryLocked, visitPartHidden, canChange, canReschedule,
-    durationMinutes, practitionerName, serviceName, staffLocation, isClassBooking, isEventBooking,
-    isResourceBooking, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
+    rowDurationMinutes, guestHistory, guestHistoryBusiness, diaryLocked, visitPartHidden, canChange, moveKind,
+    durationMinutes, practitionerName, serviceName, staffLocation, isAppointmentBooking, canModify, complianceEnabled, treatmentGuestId,
     treatmentRecordsShown, treatmentRecordsOffer, visitEdit, canCancelBooking, timelineEvents, guestEmail, guestPhone,
     cardHoldState, money, paidInFull, depositLabel, cardGuestId, isCancelled, showRefundBanner,
     showCashToSettle, hasNotes, cancelNeedsChoice, next, showActionsCard,
@@ -331,7 +343,7 @@ export function BookingDetailContent({
   // A partner's guest is not in our Contacts (web: no contacts link in a linked context).
   const openGuestContact =
     guestProfileId && policy.showContactsLink
-      ? () => router.push(`/client/${guestProfileId}` as Href)
+      ? () => leaveTo(`/client/${guestProfileId}` as Href)
       : null;
 
   const openModify = () =>
@@ -357,6 +369,9 @@ export function BookingDetailContent({
   const paymentSheetTarget = (initialMode?: 'menu' | 'refund'): TakePaymentTarget => ({
     id: booking.id,
     guestName,
+    // Absent when it is hidden from this person, is a partner's client and may be, or has not loaded (MO-5).
+    guestEmail: guestEmail || (contactHidden || linked || !booking.guest ? undefined : null),
+    guestId: linked || contactHidden ? null : (booking.guest?.id ?? booking.guest_id ?? null),
     ownerVenueName: linked?.venueName ?? null,
     ownerVenueId: linked?.venueId ?? null,
     balanceDuePence: booking.balance_due_pence ?? null,
@@ -379,7 +394,10 @@ export function BookingDetailContent({
       attendance.mutate(
         { [field]: next, ...(acceptUnpaid ? { accept_unpaid: true as const } : {}) },
         {
-          onSuccess: () => hapticSuccess(),
+          onSuccess: () => {
+            hapticSuccess();
+            if (field === 'client_arrived' && next) onArrived?.();
+          },
           onError: (error) => {
             // Confirming attendance on a Pending booking promotes it to
             // Confirmed, so the server runs the same unpaid guard as Accept.
@@ -492,7 +510,15 @@ export function BookingDetailContent({
     if (n.kind === 'arrived') toggleAttendance('client_arrived', true);
     else if (n.kind === 'status') handleActionPress(n.target, n.label);
     else if (n.kind === 'take_payment') openTakePayment();
+    else if (n.kind === 'reschedule') moreActions.find((a) => a.key === MOVE_ACTION_KEY)?.onPress();
   };
+
+  const moreActions = bookingMoreActions({
+    booking, guestName, guestPhone, guestEmail, contactLinks, leaveTo, linked, moveKind, canModify,
+    canRebook: policy.canRebook, isAppointmentBooking,
+    isTable, visit, visitEdit, durationMinutes, rowDurationMinutes, openModify,
+    setClassMoveTarget, setResourceMoveTarget, setRescheduleTarget,
+  });
 
   return (
     <View style={styles.container}>
@@ -546,6 +572,9 @@ export function BookingDetailContent({
         <VisitPartHiddenNote />
       ) : null}
 
+      {/* The bill has paused changes (AS-12): Plan opens through `leaveTo`, so a sheet over it closes. */}
+      <BillingLockNotice onOpenPlan={leaveTo} />
+
       {/* Hero — identity, then the appointment at a glance, then contact + quick actions */}
       <BookingHeroCard
         booking={booking}
@@ -566,12 +595,8 @@ export function BookingDetailContent({
           loading={next?.kind === 'arrived' ? attendance.isPending : actionLoading}
           onNext={runNext}
           onOpenedSale={onOpenedSale}
-          more={bookingMoreActions({
-            booking, guestName, guestPhone, guestEmail, contactLinks, router, linked, canReschedule, canModify,
-            canRebook: policy.canRebook, isClassBooking, isEventBooking, isResourceBooking, isAppointmentBooking,
-            isTable, visit, visitEdit, durationMinutes, rowDurationMinutes, openModify,
-            setClassMoveTarget, setResourceMoveTarget, setRescheduleTarget,
-          })}
+          // Before the day the move is the main button, so the menu does not hold a second copy.
+          more={next?.kind === 'reschedule' ? moreActions.filter((a) => a.key !== MOVE_ACTION_KEY) : moreActions}
         />
       </ActionBarPortal>
 
@@ -725,9 +750,10 @@ export function BookingDetailContent({
               guest={booking.guest}
               linked={linked}
               canRebook={policy.canRebook}
+              leaveTo={leaveTo}
             />
           ) : (
-            <GuestHistoryBody guestId={booking.guest_id} currentBookingId={booking.id} />
+            <GuestHistoryBody guestId={booking.guest_id} currentBookingId={booking.id} leaveTo={leaveTo} />
           )}
         </CollapsibleCard>
       ) : null}
@@ -755,7 +781,7 @@ export function BookingDetailContent({
           bookingId={booking.id}
           guestId={treatmentGuestId}
           linked={Boolean(linked)}
-          onNavigate={onOpenedRecord}
+          onNavigate={onLeave}
         />
       ) : treatmentRecordsOffer ? (
         <TreatmentRecordsOfferCard offer={treatmentRecordsOffer} />
@@ -890,11 +916,11 @@ export function BookingDetailContent({
       {/* Confirming attendance on a Pending booking is a promotion, so it can
           trip the server's unpaid guard exactly like Accept does. */}
       {acceptUnpaidGuard.sheet}
-      {/* Says it saved: the move was silent here (found 2026-11-04 on the phone). */}
+      {/* A move asks whether to tell the client, in the sheet; a new length says it saved. */}
       <RescheduleSheet
         target={rescheduleTarget}
         onClose={() => setRescheduleTarget(null)}
-        onMoved={() => toast.success('Appointment moved.')}
+        onLengthChanged={() => toast.success('Length updated.')}
       />
       <ClassSessionMoveSheet target={classMoveTarget} onClose={() => setClassMoveTarget(null)} />
       <ResourceMoveSheet target={resourceMoveTarget} onClose={() => setResourceMoveTarget(null)} />

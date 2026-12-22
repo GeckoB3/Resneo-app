@@ -22,7 +22,7 @@ import { Text } from '@/components/ui/Text';
 import { ApiError, apiErrorCode } from '@/lib/api/client';
 import { getApiUrl, isBackendConfigured } from '@/lib/env';
 import { newPaymentAttemptId } from '@/lib/payments/attempt-id';
-import { posErrorMessage, posHeaders, posPaths } from '@/lib/pos/api';
+import { keepsRequestId, posErrorMessage, posHeaders, posPaths } from '@/lib/pos/api';
 import { parseMoneyInput, penceToInput } from '@/lib/pos/sale-math';
 import { codeInputProblem, normaliseVoucherCode, tidyCodeInput } from '@/lib/pos/voucher-code';
 import { VOUCHER_BARCODE_TYPES } from '@/lib/retail/scan';
@@ -432,8 +432,8 @@ function useStoredValueSubmit(sale: PosSale, send: Send) {
       requestId.current = newPaymentAttemptId();
       return { balance_left_pence: typeof res.balance_left_pence === 'number' ? res.balance_left_pence : null };
     } catch (e) {
-      // A lost answer (no connection, a timeout) keeps the key, so trying again records it once.
-      const lost = e instanceof ApiError && (e.status === 0 || e.status === 408);
+      // A lost answer (no connection, a timeout, a server error) keeps the key, so trying again records it once.
+      const lost = keepsRequestId(e);
       if (!lost) requestId.current = newPaymentAttemptId();
       const raw = e instanceof ApiError ? (e.body as { balance_pence?: unknown } | undefined) : undefined;
       setError({

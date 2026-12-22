@@ -24,8 +24,7 @@ export function PosCheckoutButton({
   const t = usePosT();
   const boot = usePosBootstrap();
   const { open, openingKey } = useOpenCheckout();
-  // Offline (AP-7): opening a sale needs the server. React Query holds the request until the phone
-  // reconnects, so the button spun and the sale then opened by itself (found on a phone, 3 Dec 2026).
+  // Offline (AP-7): opening a sale needs the server, so the button waits for the connection.
   const offline = useIsOffline();
   if (boot.data && !canPos(boot.data, 'create_sale')) return null;
   const opening = openingKey === bookingId;

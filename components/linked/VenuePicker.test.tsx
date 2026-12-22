@@ -12,6 +12,12 @@ import type { VenueLookupResponse, VenueSearchResponse } from '@/types/linked-ve
 
 let mockSearch: VenueSearchResponse | undefined;
 let mockLookup: VenueLookupResponse | undefined;
+jest.mock('@/lib/queries/useBusinessInvitations', () => ({
+  useBusinessInvitations: () => ({ data: { available: false, missing: true, max: 0, collective: null, invitations: [] } }),
+  useCreateBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useResendBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+  useCancelBusinessInvitation: () => ({ mutate: jest.fn(), isPending: false }),
+}));
 jest.mock('@/lib/queries/useLinkedVenues', () => ({
   useVenueSearch: () => ({
     data: mockSearch,

@@ -104,7 +104,7 @@ type Fix = { kind: 'route'; href: string } | { kind: 'scroll'; section: 'policie
 const CHECKS: { key: CheckKey; label: ShopSetCopyId; fix: Fix }[] = [
   { key: 'legal', label: 'set.shop.check.legal', fix: { kind: 'route', href: '/checkout-settings' } },
   { key: 'policies', label: 'set.shop.check.policies', fix: { kind: 'scroll', section: 'policies' } },
-  { key: 'cards', label: 'set.shop.check.cards', fix: { kind: 'route', href: '/manage/plan' } },
+  { key: 'cards', label: 'set.shop.check.cards', fix: { kind: 'route', href: '/manage/payments' } },
   { key: 'plan', label: 'set.shop.check.plan', fix: { kind: 'route', href: '/manage/plan' } },
   { key: 'products', label: 'set.shop.check.products', fix: { kind: 'route', href: '/stock' } },
   { key: 'fulfilment', label: 'set.shop.check.fulfilment', fix: { kind: 'scroll', section: 'fulfilment' } },

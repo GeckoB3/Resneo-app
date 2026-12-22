@@ -52,8 +52,22 @@ jest.mock('@/components/ui/DatePickerField', () => {
 });
 
 const mockReschedule = jest.fn();
+const mockNotify = jest.fn();
 jest.mock('@/lib/queries/useBookingMutations', () => ({
   useRescheduleBooking: () => ({ mutateAsync: mockReschedule, isPending: false }),
+  useNotifyBookingModification: () => ({ mutate: mockNotify, isPending: false }),
+}));
+const mockToast = { success: jest.fn(), error: jest.fn(), info: jest.fn() };
+jest.mock('@/providers/ToastProvider', () => ({ useToast: () => mockToast }));
+
+/** The free times of the chosen day, and what they were asked for. */
+let mockAvailability: Record<string, unknown> = {};
+const mockAvailabilityAsk = jest.fn();
+jest.mock('@/lib/queries/useAppointmentAvailability', () => ({
+  useAppointmentAvailability: (ask: unknown) => {
+    mockAvailabilityAsk(ask);
+    return mockAvailability;
+  },
 }));
 
 const mockVisitSchedule = jest.fn();
@@ -136,9 +150,11 @@ describe('RescheduleSheet', () => {
 
       expect(mockVisitSchedule).not.toHaveBeenCalled();
       expect(mockReschedule).toHaveBeenCalledWith(
-        expect.objectContaining({ date: '2026-08-10', time: '09:30:00' }),
+        expect.objectContaining({ date: '2026-08-10', time: '09:30:00', deferGuestNotification: true }),
       );
-      expect(onClose).toHaveBeenCalled();
+      // Saved, and the client is not told until staff say (AD-5).
+      expect(screen.getByText('Booking moved')).toBeTruthy();
+      expect(onClose).not.toHaveBeenCalled();
     });
 
     it('sends an appointment’s end, so a move keeps its length', async () => {
@@ -185,9 +201,10 @@ describe('RescheduleSheet', () => {
       expect(mockVisitSchedule).toHaveBeenCalledWith(
         expect.objectContaining({
           shift: { booking_date: '2026-08-10', booking_time: '09:30:00' },
+          defer_modification_guest_notification: true,
         }),
       );
-      expect(onClose).toHaveBeenCalled();
+      expect(screen.getByText('Visit moved')).toBeTruthy();
     });
 
     it('carries the date as well as the time', async () => {
@@ -358,6 +375,7 @@ describe('RescheduleSheet: a visit across businesses (web split-visit plan 7.5)'
       booking_date: '2026-08-10',
       booking_time: '09:30',
       expected,
+      defer_modification_guest_notification: true,
     });
     expect(mockReschedule).not.toHaveBeenCalled();
   });
@@ -373,3 +391,170 @@ describe('RescheduleSheet: a visit across businesses (web split-visit plan 7.5)'
   });
 });
 
+describe('RescheduleSheet: telling the client (AD-5)', () => {
+  beforeEach(() => {
+    mockNotify.mockReset();
+    mockMoveWholeVisit.mockReset();
+    mockMoveWholeVisit.mockResolvedValue({ ok: true });
+    Object.values(mockToast).forEach((f) => f.mockClear());
+  });
+
+  async function move(target: RescheduleTarget, button = 'Confirm move') {
+    await render(<RescheduleSheet target={target} onClose={onClose} />);
+    await press('TIME_PICKER');
+    await press(button);
+  }
+
+  it('sends the held message on Notify, and says what the server says went', async () => {
+    mockNotify.mockImplementation((_input, { onSuccess }) => onSuccess({ emailSent: true, smsSent: false }));
+    await move(TARGET);
+    await press('Notify Alex Rivera');
+    expect(mockNotify).toHaveBeenCalledWith({ bookingId: 'bk-1' }, expect.anything());
+    expect(mockToast.success).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('never claims a message that was not sent', async () => {
+    mockNotify.mockImplementation((_input, { onSuccess }) => onSuccess({ skipped: true, skippedReason: 'Off.' }));
+    await move(TARGET);
+    await press('Notify Alex Rivera');
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(mockToast.info).toHaveBeenCalledWith('Off.');
+  });
+
+  it('tells a visit once, against its first service', async () => {
+    await move(VISIT_TARGET, 'Move whole visit');
+    await press('Notify Alex Rivera');
+    expect(mockNotify.mock.calls.map((c) => c[0])).toEqual([{ bookingId: 'bk-lead' }]);
+  });
+
+  it('tells nobody on "Don\'t notify"', async () => {
+    await move(TARGET);
+    await press("Don't notify");
+    expect(mockNotify).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('puts the booking back where it was on Undo, and tells nobody', async () => {
+    await move({ ...TARGET, keepLength: true });
+    await press('Undo change');
+    expect(mockReschedule).toHaveBeenLastCalledWith({
+      date: '2026-08-10',
+      time: '14:00:00',
+      endTime: '15:00:00',
+      skipGuestNotification: true,
+    });
+    expect(mockNotify).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('puts a visit whose length also changed back row by row', async () => {
+    await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
+    await press('TIME_PICKER');
+    await step('Visit length', 'increment');
+    await press('Move whole visit');
+    await press('Undo change');
+    const body = mockVisitSchedule.mock.calls[1][0];
+    expect(body.services.map((x: Record<string, unknown>) => [x.booking_id, x.booking_time, x.duration_minutes])).toEqual([
+      ['bk-lead', '14:00:00', 45],
+      ['bk-1', '14:45:00', 60],
+      ['bk-3', '16:00:00', 15],
+    ]);
+    expect(body.skip_booking_modification_guest_notification).toBe(true);
+  });
+
+  it('asks nothing when only the length changed: the client is due when they were', async () => {
+    const onLengthChanged = jest.fn();
+    await render(<RescheduleSheet target={TARGET} onClose={onClose} onLengthChanged={onLengthChanged} />);
+    await step('Duration', 'increment');
+    await press('Confirm move');
+    expect(mockReschedule).toHaveBeenCalledWith(expect.objectContaining({ skipGuestNotification: true }));
+    expect(screen.queryByTestId('reschedule-notify')).toBeNull();
+    expect(onLengthChanged).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('stays on the question when Undo is refused', async () => {
+    await move(TARGET);
+    mockReschedule.mockRejectedValueOnce(new Error('taken'));
+    await press('Undo change');
+    expect(mockToast.error).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Booking moved')).toBeTruthy();
+  });
+});
+
+describe('RescheduleSheet: free times (AD-5)', () => {
+  const FREE = { serviceId: 'svc', practitionerId: 'cal-1', variantId: 'opt', ownerVenueId: null };
+  const slot = (start_time: string) => ({ practitioner_id: 'cal-1', practitioner_name: 'Bea', service_id: 'svc', start_time });
+  const refetch = jest.fn();
+
+  beforeEach(() => {
+    mockAvailabilityAsk.mockClear();
+    refetch.mockClear();
+    mockAvailability = {
+      isLoading: false,
+      isError: false,
+      refetch,
+      data: { practitioners: [{ id: 'cal-1', slots: [slot('11:15:00'), slot('14:00:00')] }] },
+    };
+  });
+
+  it('books the free time that was tapped, and marks where the booking is now', async () => {
+    await render(<RescheduleSheet target={{ ...TARGET, freeTimes: FREE }} onClose={onClose} />);
+    expect(screen.getByText('14:00 · now')).toBeTruthy();
+    await press('11:15');
+    await press('Confirm move');
+    expect(mockReschedule).toHaveBeenCalledWith(expect.objectContaining({ time: '11:15:00' }));
+  });
+
+  it('asks for the length booked, on the day chosen, leaving the booking itself out', async () => {
+    await render(<RescheduleSheet target={{ ...TARGET, freeTimes: FREE }} onClose={onClose} />);
+    await press('DATE_PICKER');
+    expect(mockAvailabilityAsk).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        date: '2026-08-11',
+        serviceId: 'svc',
+        practitionerId: 'cal-1',
+        variantId: 'opt',
+        durationMinutes: 60,
+        excludeBookingId: 'bk-1',
+      }),
+    );
+  });
+
+  it('leaves every service of a visit out of its own way', async () => {
+    await render(<RescheduleSheet target={{ ...VISIT_TARGET, freeTimes: FREE }} onClose={onClose} />);
+    expect(mockAvailabilityAsk).toHaveBeenLastCalledWith(
+      expect.objectContaining({ durationMinutes: 135, excludeBookingIds: ['bk-lead', 'bk-1', 'bk-3'] }),
+    );
+  });
+
+  it('offers a way on when the times cannot be read', async () => {
+    mockAvailability = { isLoading: false, isError: true, refetch };
+    await render(<RescheduleSheet target={{ ...TARGET, freeTimes: FREE }} onClose={onClose} />);
+    await press('Try again');
+    expect(refetch).toHaveBeenCalled();
+    await press('TIME_PICKER');
+    await press('Confirm move');
+    expect(mockReschedule).toHaveBeenCalled();
+  });
+
+  it('does not call a day full when there is no connection to ask', async () => {
+    mockAvailability = { isLoading: false, isError: false, isPaused: true, refetch, data: undefined };
+    await render(<RescheduleSheet target={{ ...TARGET, freeTimes: FREE }} onClose={onClose} />);
+    expect(screen.getByText(/You seem to be offline/)).toBeTruthy();
+    expect(screen.queryByText(/No free times/)).toBeNull();
+  });
+
+  it('gives the server’s reason for a day with none', async () => {
+    mockAvailability = { isLoading: false, isError: false, refetch, data: { practitioners: [], unavailable_reason: 'Closed that day.' } };
+    await render(<RescheduleSheet target={{ ...TARGET, freeTimes: FREE }} onClose={onClose} />);
+    expect(screen.getByText(/^Closed that day\./)).toBeTruthy();
+  });
+
+  it('asks for none where one list cannot answer', async () => {
+    await render(<RescheduleSheet target={{ ...TARGET, freeTimes: null }} onClose={onClose} />);
+    expect(mockAvailabilityAsk).not.toHaveBeenCalled();
+  });
+});

@@ -93,7 +93,8 @@ type TreeNode = {
 
 /** The nearest ancestor of the Save button that carries a `position`. */
 function barStyle(): Record<string, unknown> {
-  let node = screen.getByText('Save changes') as unknown as TreeNode | null;
+  // The bar is hidden from screen readers while there is nothing to save.
+  let node = screen.getByText('Save changes', { includeHiddenElements: true }) as unknown as TreeNode | null;
   for (let i = 0; node && i < 8; i += 1) {
     const flat = flatten(node.props?.style);
     if (flat.position !== undefined || flat.borderTopWidth !== undefined) return flat;

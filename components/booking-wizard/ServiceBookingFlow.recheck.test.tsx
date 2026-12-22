@@ -150,18 +150,6 @@ jest.mock('@/components/booking-wizard/TimeSlotStep', () => {
   };
 });
 
-/** Guest step stub: the real one validates fields we do not care about here. */
-jest.mock('@/components/booking-wizard/GuestDetailsStep', () => {
-  const { Pressable: P, Text: T } = require('react-native');
-  return {
-    GuestDetailsStep: ({ onContinue }: { onContinue: () => void }) => (
-      <P accessibilityRole="button" onPress={() => onContinue()}>
-        <T>__guest_continue__</T>
-      </P>
-    ),
-  };
-});
-
 /** Records the duration the final step would book at. */
 const confirmProps: { durationOverride: number | null; segments: unknown }[] = [];
 jest.mock('@/components/booking-wizard/ConfirmStep', () => {

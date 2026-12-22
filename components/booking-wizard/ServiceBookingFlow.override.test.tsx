@@ -6,8 +6,8 @@
  *
  * Pinned here: the catalogue is asked with the override, the pooled option
  * goes away, the date step opens every date, the time step is a typed time
- * whose Continue runs the dry run and lands on the review with "What this
- * overrides", the confirm step carries the flag, and unticking clears the
+ * whose Continue runs the dry run and lands on the confirm step with "What this
+ * overrides" and the flag, and unticking clears the
  * choices. jest hoists mock factories above imports, so closed-over vars are
  * `mock*`.
  */
@@ -138,20 +138,12 @@ jest.mock('@/components/ui/TimePickerField', () => {
       ReactLib.createElement(Pressable, { onPress: () => onChange(19 * 60 + 30) }, ReactLib.createElement(T, null, 'TIME_PICKER')),
   };
 });
-/** The guest step stands in as a button: its own validation is pinned in its own suite. */
-jest.mock('@/components/booking-wizard/GuestDetailsStep', () => {
-  const ReactLib = require('react');
-  const { Text: T, Pressable } = require('react-native');
-  return {
-    GuestDetailsStep: ({ onContinue }: { onContinue: () => void }) =>
-      ReactLib.createElement(Pressable, { onPress: onContinue }, ReactLib.createElement(T, null, '__guest_continue__')),
-  };
-});
 const mockConfirmProps: Record<string, unknown>[] = [];
 jest.mock('@/components/booking-wizard/ConfirmStep', () => ({
   ConfirmStep: (props: Record<string, unknown>) => {
     mockConfirmProps.push(props);
-    return null;
+    // What the flow puts under the summary: the override's warnings are its own.
+    return props.belowSummary as React.ReactElement;
   },
 }));
 
@@ -229,7 +221,7 @@ describe('ServiceBookingFlow — override availability', () => {
     expect(screen.getByText(/Not usually offered by Sam/)).toBeTruthy();
   });
 
-  it('opens every date without asking availability, then takes a typed time to the review', async () => {
+  it('opens every date without asking availability, then takes a typed time to the confirm step', async () => {
     await tickAndChoose();
 
     // The date step: no availability call (the hook is rendered disabled).
@@ -279,9 +271,6 @@ describe('ServiceBookingFlow — override availability', () => {
     await waitFor(() => expect(screen.getByText('What time?')).toBeTruthy());
     await press(() => screen.getByText('Continue'));
     await waitFor(() => expect(screen.getByText('What this overrides')).toBeTruthy());
-    await press(() => screen.getByText('Continue to details'));
-    await waitFor(() => expect(screen.getByText('__guest_continue__')).toBeTruthy());
-    await press(() => screen.getByText('__guest_continue__'));
 
     await waitFor(() => expect(mockConfirmProps.length).toBeGreaterThan(0));
     expect(mockConfirmProps.at(-1)).toEqual(expect.objectContaining({ overrideAvailability: true }));

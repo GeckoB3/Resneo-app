@@ -761,6 +761,8 @@ export function ServicesGridList({ grid, currencySymbol }: { grid: ServicesGridS
         const selected = grid.selectedServices.has(service.id);
         // A staged page change is the whole row's news, so every venue's line says it (CQ-03).
         const pageChange = pageStaged(grid.staged, service.id);
+        // Off the page it is parked, or still takes bookings until the page does (CO-1).
+        const offPagePill = service.collective?.held_back === false ? 'common.pill.notOnPage' : 'common.pill.parked';
         return (
           <Pressable
             key={service.id}
@@ -800,8 +802,8 @@ export function ServicesGridList({ grid, currencySymbol }: { grid: ServicesGridS
                   <Badge
                     label={
                       service.is_active === false
-                        ? `${areaCopy('common.pill.parked')}, ${areaCopy('ov.grid.row.off')}`
-                        : areaCopy('common.pill.parked')
+                        ? `${areaCopy(offPagePill)}, ${areaCopy('ov.grid.row.off')}`
+                        : areaCopy(offPagePill)
                     }
                   />
                 ) : null}
@@ -1092,6 +1094,7 @@ function ServiceSheet({ grid, currencySymbol }: { grid: ServicesGridState; curre
           defaults={calendarValueDefaults(service)}
           currencySymbol={currencySymbol}
           hasOptions={(service.variants ?? []).some((v) => v.is_active !== false)}
+          hostName={service.collective?.host_venue_name}
           onSaved={() => setValuesTarget(null)}
           onBack={() => setValuesTarget(null)}
         />

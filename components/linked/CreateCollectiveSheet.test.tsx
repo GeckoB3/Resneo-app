@@ -217,9 +217,9 @@ describe('CreateCollectiveSheet', () => {
     await press('Put services on the page');
     expect(onOpen).toHaveBeenLastCalledWith('/collective-area?view=venues');
     await press('Design the page');
-    expect(onOpen).toHaveBeenLastCalledWith('/manage/booking-page');
+    expect(onOpen).toHaveBeenLastCalledWith('/collective-area?tab=page');
     // The app's place names, not the web's.
-    expect(screen.getByText('Choose how the Riverside page looks, under More, Booking page.')).toBeTruthy();
+    expect(screen.getByText('Choose how the Riverside page looks in Manage Collective, under Booking page.')).toBeTruthy();
     await press('Go to Manage Collective');
     expect(onOpen).toHaveBeenLastCalledWith('/collective-area');
   });

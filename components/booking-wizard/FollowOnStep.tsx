@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { hapticSelect } from '@/lib/haptics';
-import { DEFAULT_FOLLOW_ON_QUESTION, FOLLOW_ON_VISIT_LIMIT, type FollowOnQuestion } from '@/lib/follow-ons/rules';
+import { FOLLOW_ON_VISIT_LIMIT, type FollowOnQuestion } from '@/lib/follow-ons/rules';
 import { fonts, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
@@ -123,7 +123,10 @@ export function FollowOnStep({
                   {`Question ${at + 1} of ${sections.length}`}
                 </Text>
               ) : null}
-              <Text variant="heading">{g.prompt ?? DEFAULT_FOLLOW_ON_QUESTION}</Text>
+              {/* Staff are told what goes with it, never asked as the client is (web LV-7). */}
+              <Text variant="heading">
+                {`Add a service that goes with ${serviceCard(section.question.afterServiceId).name || 'this one'}`}
+              </Text>
               {section.askedBecause ? (
                 <Text variant="caption" tone="muted">
                   {`Asked because you added a ${section.askedBecause}.`}

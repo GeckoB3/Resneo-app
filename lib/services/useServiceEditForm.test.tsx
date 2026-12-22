@@ -25,7 +25,7 @@ describe('useServiceEditForm', () => {
     const { result } = await renderHook(() => useServiceEditForm());
     const form = formFromService(SERVICE, ['cal-a']);
     await act(async () => result.current.applyForm(form));
-    const { applyForm: _a, handleDurationChange: _h, ...state } = result.current;
+    const { applyForm: _a, handleDurationChange: _h, isChanged: _c, ...state } = result.current;
     const values = Object.fromEntries(Object.entries(state).filter(([key]) => !/^set[A-Z]/.test(key)));
     expect(values).toEqual(form);
   });
@@ -41,6 +41,31 @@ describe('useServiceEditForm', () => {
     expect(result.current.processingFitDuration).toBe(150);
     // A tail keeps its distance from the end.
     expect(result.current.processingDrafts.map((d) => [d.start, d.duration])).toEqual([['120', '30']]);
+  });
+
+  it('knows whether anything changed since it opened, whatever order the calendars are in', async () => {
+    const { result } = await renderHook(() => useServiceEditForm());
+    expect(result.current.isChanged).toBe(false);
+    await act(async () => result.current.applyForm(formFromService(SERVICE, ['cal-a', 'cal-b'])));
+    expect(result.current.isChanged).toBe(false);
+
+    await act(async () => result.current.setName('Balayage and toner'));
+    expect(result.current.isChanged).toBe(true);
+    await act(async () => result.current.setName('Balayage'));
+    expect(result.current.isChanged).toBe(false);
+
+    // Off and on again: the same calendars in another order.
+    await act(async () => result.current.setPractitionerIds(['cal-b', 'cal-a']));
+    expect(result.current.isChanged).toBe(false);
+    // Opening an option's card is not a change.
+    await act(async () => result.current.setExpandedVariantKey('v1'));
+    expect(result.current.isChanged).toBe(false);
+
+    await act(async () => result.current.setPractitionerIds(['cal-b']));
+    expect(result.current.isChanged).toBe(true);
+    // Filled again, as after a save elsewhere: nothing typed yet.
+    await act(async () => result.current.applyForm(formFromService(SERVICE, ['cal-b'])));
+    expect(result.current.isChanged).toBe(false);
   });
 
   it('starts a new service from blankForm', async () => {

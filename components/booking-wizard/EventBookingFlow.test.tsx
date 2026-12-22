@@ -200,12 +200,12 @@ describe('EventBookingFlow: Sold out (E-9)', () => {
     await press(() => screen.getByLabelText(`${dateCellLabel('2030-01-05')}, available`));
     await press(() => screen.getByText('Continue'));
 
-    const late = screen.getByLabelText('9:00pm – 10:00pm, sold out');
+    const late = screen.getByLabelText('21:00 – 22:00, sold out');
     expect(late.props.accessibilityState).toMatchObject({ disabled: true });
     // No time is chosen for you while a sold-out one shares the date.
     expect(screen.queryByLabelText(/^Adult/)).toBeNull();
 
-    await press(() => screen.getByLabelText('6:00pm – 8:00pm'));
+    await press(() => screen.getByLabelText('18:00 – 20:00'));
     // The chosen time and its Adult tier both have five left.
     expect(screen.getAllByText('5 tickets left')).toHaveLength(2);
     expect(screen.getByLabelText(/^VIP/)).toBeTruthy();

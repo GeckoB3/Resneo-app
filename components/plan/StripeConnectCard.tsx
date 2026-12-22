@@ -1,59 +1,56 @@
 import { StyleSheet, View } from 'react-native';
 
+import { StripeFeeLine } from '@/components/payments/StripeFeeLine';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
-import { spacing } from '@/theme/index';
+import {
+  canCarryOnWithStripe,
+  CARRY_ON_WITH_STRIPE_LABEL,
+  CONNECT_STRIPE_INTRO,
+  PAYOUTS_HELD_BODY,
+  PAYOUTS_HELD_TITLE,
+  type StripeCardStatus,
+  stripeStateCopy,
+} from '@/lib/payments/stripe-connect-copy';
+import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
 type StripeConnectCardProps = {
   isAdmin: boolean;
-  hasAccountId: boolean;
-  chargesEnabled: boolean;
-  detailsSubmitted: boolean;
+  /** Where Stripe is up to; null when the business has not connected an account. */
+  status: StripeCardStatus | null;
   connecting: boolean;
   /** Inline failure message from the connect-link mutation (no Alert on web). */
   errorText?: string | null;
   onConnect: () => void;
-  /** Opens the Stripe Express dashboard; offered to admins once payments are active. */
+  /** Opens the Stripe Express dashboard; offered to admins once payments are active, or stopped. */
   onOpenDashboard?: () => void;
   openingDashboard?: boolean;
   dashboardErrorText?: string | null;
   /** The connected account id, shown once Stripe has one (web: "Account: acct_..."). */
   accountId?: string | null;
-  /** True while the account's status is being read; the steps are not guessed meanwhile. */
+  /** True while the account's status is being read; nothing is guessed meanwhile. */
   loading?: boolean;
   /** The status read failed (web: the message and a Retry button). */
   statusError?: string | null;
   onRetry?: () => void;
   /**
    * For an admin without "Billing, payouts and admins" (web roles plan §5.3), who sees the card read
-   * only (`isAdmin` false): said in place of "Ask an admin..." when there is a step to finish.
+   * only (`isAdmin` false): said in place of "Ask the owner..." when there is a step to finish.
    */
   restrictedNote?: string | null;
 };
 
-type ConnectState = 'not_connected' | 'step1_pending' | 'step2_pending' | 'active';
-
-/** What a team member who is not an admin is told at each step (web StripeConnectSection). */
-const STAFF_LINE: Record<ConnectState, string | null> = {
-  not_connected: 'Ask an admin to connect Stripe.',
-  step1_pending: 'Ask an admin to complete Stripe setup.',
-  step2_pending: 'Ask an admin to complete identity verification.',
-  active: null,
-};
-
 /**
- * Stripe Connect onboarding status + CTA — mirrors the web Settings → Payments
- * tab (StripeConnectSection): not connected → business/bank details →
- * identity verification → active.
+ * Where the business's Stripe account is up to, and the one thing to do about it: the web's Stripe
+ * payments card (StripeConnectSection), in the same words. Stripe needs something, Stripe is
+ * checking (nothing to do), or ready; with a warning while money is held (UX audit MO-7).
  */
 export function StripeConnectCard({
   isAdmin,
-  hasAccountId,
-  chargesEnabled,
-  detailsSubmitted,
+  status,
   connecting,
   errorText,
   onConnect,
@@ -68,47 +65,7 @@ export function StripeConnectCard({
 }: StripeConnectCardProps) {
   const { colors } = useTheme();
 
-  const state: ConnectState = !hasAccountId
-    ? 'not_connected'
-    : chargesEnabled && detailsSubmitted
-      ? 'active'
-      : !detailsSubmitted
-        ? 'step1_pending'
-        : 'step2_pending';
-
-  const statusCopy: Record<
-    ConnectState,
-    { badge: string; tone: 'success' | 'warning' | 'neutral'; desc: string; cta: string | null }
-  > = {
-    not_connected: {
-      badge: 'Not connected',
-      tone: 'warning',
-      desc: 'Connect Stripe to accept online deposits and payments from clients.',
-      cta: 'Connect Stripe',
-    },
-    step1_pending: {
-      badge: 'Setup incomplete',
-      tone: 'warning',
-      desc: 'Step 1 of 2: Add your business and bank details in Stripe to activate payments.',
-      cta: 'Continue setup',
-    },
-    step2_pending: {
-      badge: 'Verification pending',
-      tone: 'warning',
-      desc: 'Step 2 of 2: Complete Stripe identity verification to finish activating payments.',
-      cta: 'Complete verification',
-    },
-    active: {
-      badge: 'Active',
-      tone: 'success',
-      desc: 'Online deposits and card payments are enabled.',
-      cta: null,
-    },
-  };
-
-  const s = statusCopy[state];
-
-  if (hasAccountId && (loading || statusError)) {
+  if (loading || statusError) {
     return (
       <Card>
         <View style={styles.cardHeader}>
@@ -130,37 +87,50 @@ export function StripeConnectCard({
     );
   }
 
-  const staffLine = STAFF_LINE[state] ? (restrictedNote ?? STAFF_LINE[state]) : null;
+  const copy = status
+    ? stripeStateCopy(status)
+    : { badge: 'Not connected', tone: 'warning' as const, title: null, body: CONNECT_STRIPE_INTRO };
+  const button = !status ? 'Connect Stripe' : canCarryOnWithStripe(status) ? CARRY_ON_WITH_STRIPE_LABEL : null;
+  const staffLine = !status
+    ? 'Ask the owner to connect Stripe.'
+    : status.state === 'needs_details' && !status.stopped
+      ? 'Ask the owner to carry on with Stripe.'
+      : null;
+  const canOpenDashboard = Boolean(status?.detailsSubmitted && (status.state === 'ready' || status.stopped));
 
   return (
     <Card>
       <View style={styles.cardHeader}>
         <Text variant="label">Stripe payments</Text>
-        <Badge label={s.badge} tone={s.tone} />
+        <Badge label={copy.badge} tone={copy.tone} />
       </View>
 
-      {/* Step indicator for partial onboarding */}
-      {(state === 'step1_pending' || state === 'step2_pending') && (
-        <View style={styles.stepIndicator}>
-          <StepDot active done={state === 'step2_pending'} label="Business & bank" />
-          <View style={[styles.stepLine, { backgroundColor: colors.border }]} />
-          <StepDot active={state === 'step2_pending'} done={false} label="Identity check" />
+      <View style={styles.help}>
+        {copy.title ? <Text variant="bodyMedium">{copy.title}</Text> : null}
+        <Text variant="bodySmall" tone="secondary">
+          {copy.body}
+        </Text>
+      </View>
+
+      {status?.state === 'ready' && status.payoutsEnabled === false ? (
+        <View
+          testID="stripe-payouts-held"
+          style={[styles.held, { backgroundColor: colors.warningSurface, borderColor: colors.warning }]}>
+          <Text variant="bodyMedium">{PAYOUTS_HELD_TITLE}</Text>
+          <Text variant="bodySmall">{PAYOUTS_HELD_BODY}</Text>
         </View>
-      )}
+      ) : null}
 
-      <Text variant="bodySmall" tone="secondary" style={styles.help}>
-        {s.desc}
-      </Text>
-
-      {isAdmin && s.cta && (
+      {isAdmin && button ? (
         <Button
-          label={connecting ? 'Opening Stripe…' : s.cta}
-          variant="primary"
+          label={connecting ? 'Opening Stripe…' : button}
+          // Only a look, while Stripe is probably checking (an older server does not say).
+          variant={status?.state === 'unsure' ? 'secondary' : 'primary'}
           fullWidth
           loading={connecting}
           onPress={onConnect}
         />
-      )}
+      ) : null}
 
       {errorText ? (
         <Text variant="caption" tone="danger" style={styles.errorText}>
@@ -168,7 +138,7 @@ export function StripeConnectCard({
         </Text>
       ) : null}
 
-      {isAdmin && hasAccountId && state === 'active' && onOpenDashboard ? (
+      {isAdmin && canOpenDashboard && onOpenDashboard ? (
         <View style={styles.dashboard}>
           <Button
             label={openingDashboard ? 'Opening Stripe…' : 'Open Stripe dashboard'}
@@ -190,41 +160,20 @@ export function StripeConnectCard({
 
       {!isAdmin && staffLine ? (
         <Text variant="caption" tone="muted">
-          {staffLine}
+          {restrictedNote ?? staffLine}
         </Text>
       ) : null}
 
-      {hasAccountId && accountId && state !== 'not_connected' ? (
+      <View style={styles.fee}>
+        <StripeFeeLine />
+      </View>
+
+      {status && accountId ? (
         <Text variant="caption" tone="muted" style={styles.account} selectable>
           {`Account: ${accountId}`}
         </Text>
       ) : null}
     </Card>
-  );
-}
-
-function StepDot({ active, done, label }: { active: boolean; done: boolean; label: string }) {
-  const { colors } = useTheme();
-  const bg = done ? colors.success : active ? colors.brand : colors.border;
-
-  return (
-    <View style={styles.stepDotContainer}>
-      <View style={[styles.stepDot, { backgroundColor: bg }]}>
-        {done && (
-          <Text variant="caption" color={colors.onColor}>
-            ✓
-          </Text>
-        )}
-        {!done && active && (
-          <Text variant="caption" color={colors.onColor}>
-            1
-          </Text>
-        )}
-      </View>
-      <Text variant="caption" tone={active ? 'default' : 'muted'} style={styles.stepLabel}>
-        {label}
-      </Text>
-    </View>
   );
 }
 
@@ -238,8 +187,19 @@ const styles = StyleSheet.create({
   },
   help: {
     marginVertical: spacing.sm,
+    gap: spacing.xs,
+  },
+  held: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.sm,
+    padding: spacing.md,
+    gap: spacing.xs,
+    marginBottom: spacing.sm,
   },
   errorText: {
+    marginTop: spacing.sm,
+  },
+  fee: {
     marginTop: spacing.sm,
   },
   account: {
@@ -250,32 +210,5 @@ const styles = StyleSheet.create({
   },
   dashboardHelp: {
     marginTop: spacing.xs,
-  },
-  stepIndicator: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginVertical: spacing.sm,
-    gap: 0,
-  },
-  stepDotContainer: {
-    alignItems: 'center',
-    flex: 1,
-    gap: spacing.xs,
-  },
-  stepDot: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepLabel: {
-    textAlign: 'center',
-  },
-  stepLine: {
-    height: 2,
-    flex: 0.3,
-    marginTop: 11,
-    alignSelf: 'flex-start',
   },
 });

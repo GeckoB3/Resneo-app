@@ -26,7 +26,7 @@ function HeldCountdown({ expiresAt, color }: { expiresAt: number; color: string 
 }
 
 /**
- * The bar the booking sheet shows after Cancel, No-show or Complete (DD-3): what happened, Undo,
+ * The bar the booking sheet shows after Cancel, No-show, Complete (DD-3) or Arrived (AD-9): what happened, Undo,
  * and for a cancel whose message the server is holding, "Send now" and when the client will be
  * told. Announced to screen readers as it appears.
  */

@@ -1,5 +1,5 @@
 /**
- * "SMS segments this period" at the top of Reports: web parity with
+ * "Texts used this period" at the top of Reports (the web's "SMS segments this period"): web parity with
  * `src/app/dashboard/reports/SmsUsageBanner.tsx` (Settings, Reports tab, admins only).
  *
  * Reads `GET /api/venue/sms-usage-display` through `useSmsUsage`. While it loads, a placeholder
@@ -30,7 +30,7 @@ export function SmsUsageBanner({ enabled = true, onShowTexts }: { enabled?: bool
         <Text variant="overline" tone="muted">
           Usage
         </Text>
-        <Text variant="subheading">SMS segments this period</Text>
+        <Text variant="subheading">Texts used this period</Text>
         <View style={[styles.placeholder, { backgroundColor: colors.skeleton }]} />
       </Card>
     );
@@ -44,7 +44,7 @@ export function SmsUsageBanner({ enabled = true, onShowTexts }: { enabled?: bool
       <Text variant="overline" tone="muted">
         Usage
       </Text>
-      <Text variant="subheading">SMS segments this period</Text>
+      <Text variant="subheading">Texts used this period</Text>
       {onShowTexts ? (
         <Button label="See each text" variant="ghost" size="sm" onPress={onShowTexts} style={styles.link} />
       ) : null}
@@ -67,6 +67,9 @@ export function SmsUsageBanner({ enabled = true, onShowTexts }: { enabled?: bool
         </Text>
         {` / ${usage.messages_included} included`}
         <Text variant="bodySmall" tone="muted">{` (${usage.remaining} left)`}</Text>
+      </Text>
+      <Text variant="caption" tone="muted">
+        A long text can count as two or three.
       </Text>
       {overage ? (
         <View

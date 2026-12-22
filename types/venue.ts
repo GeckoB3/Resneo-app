@@ -207,6 +207,8 @@ export interface VenueBootstrap {
    * authoritative capability check.
    */
   card_present_ready?: boolean;
+  /** What stops card payments in person, or null when nothing does. Absent on a server before 21 Dec 2026. */
+  card_present_block?: 'switched_off' | 'no_stripe_account' | 'stripe_not_ready' | null;
   no_show_grace_minutes?: number | null;
   cover_photo_url?: string | null;
   cuisine_type?: string | null;

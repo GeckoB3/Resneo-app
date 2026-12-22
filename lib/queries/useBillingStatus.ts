@@ -87,6 +87,13 @@ export interface StripeConnectStatus {
   connected: true;
   charges_enabled: boolean;
   details_submitted: boolean;
+  /** Where the account is up to, and what Stripe is asking for (web 21 Dec 2026). Absent on an older server. */
+  state?: 'ready' | 'checking' | 'needs_details';
+  payouts_enabled?: boolean;
+  /** When Stripe wants what it is asking for (ISO). */
+  needs_by?: string | null;
+  /** Stripe or ResNeo has stopped the account. */
+  stopped?: boolean;
 }
 
 export interface AppointmentsPlanPreview {

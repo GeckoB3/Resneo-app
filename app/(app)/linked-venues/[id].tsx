@@ -39,6 +39,7 @@ import {
   useUnlinkVenue,
 } from '@/lib/queries/useLinkedVenues';
 import { useStaffMe } from '@/lib/queries/useStaffMe';
+import { MODAL_SWAP_DELAY_MS } from '@/lib/ui/modal-swap';
 import { useToast } from '@/providers/ToastProvider';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -425,6 +426,11 @@ export default function LinkedVenueDetailScreen() {
         venueName={query.data?.venue.name ?? 'Your business'}
         myCalendars={myCalendars}
         collective={query.data?.proposedCollectives?.[link.id] ?? null}
+        inviteOnAccept={query.data?.inviteOnAccept?.[link.id] ?? null}
+        onChangeLink={() => {
+          setReviewOpen(false);
+          setTimeout(() => setEditOpen(true), MODAL_SWAP_DELAY_MS);
+        }}
         onClose={() => setReviewOpen(false)}
         onDone={(outcome) => {
           if (outcome.declined) router.back();

@@ -10,6 +10,7 @@
  * neutral information, never as a blocking error or required-action callout.
  */
 
+import { serviceWithOption } from '@/lib/booking/service-with-option';
 import { formatPence, parsePoundsToPence } from '@/lib/format';
 import {
   failedCardAttempts,
@@ -188,7 +189,10 @@ export function buildPriceSummary(booking: BookingDetail): PriceSummaryRow[] {
 
   // The price agreed at booking time, else the option's live price (older bookings), as on the web.
   const variantPence = booking.service_price_snapshot_pence ?? booking.service_variant_price_pence ?? null;
-  const serviceLabel = booking.service_variant_name?.trim() || null;
+  // The service with its option, "Haircut – Short Hair" (LV-3). A booking with no option keeps to the
+  // total alone, as before.
+  const option = booking.service_variant_name?.trim() || null;
+  const serviceLabel = option ? serviceWithOption(booking.service_name_snapshot, option) : null;
   const addons = booking.addons ?? [];
 
   const visit = booking.visit_payment ?? null;

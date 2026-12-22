@@ -505,7 +505,7 @@ export function BookedRevenueSection({
             {linkedVenues.names.length > 0 ? (
               <Text variant="bodySmall" tone="muted" style={styles.venueNote}>
                 Includes calendars from {linkedVenues.fromColumns ? linkedVenues.names.join(', ') : listVenueNames(linkedVenues.names)},
-                shared with you through a linked account.
+                shared with you by linked businesses.
               </Text>
             ) : null}
 

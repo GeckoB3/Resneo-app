@@ -21,6 +21,7 @@ const APP_ROUTES: Record<NonNullable<WhatNextStep['appTarget']>, Href> = {
   diary: '/' as Href,
   services: '/manage/services' as Href,
   booking_page: '/manage/booking-page' as Href,
+  collective: '/collective-area' as Href,
 };
 
 /**

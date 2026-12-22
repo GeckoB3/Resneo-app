@@ -256,3 +256,29 @@ describe('useBookingStatusFlow: an older server, No-show and Complete', () => {
     expect(result.current.pendingUndo).toBeNull();
   });
 });
+
+describe('useBookingStatusFlow: Arrived (AD-9)', () => {
+  beforeEach(() => {
+    mockApiFetch.mockImplementation((_path: string, init?: { body?: string }) =>
+      Promise.resolve(row((JSON.parse(init?.body ?? '{}') as { status?: string }).status ?? 'Booked')),
+    );
+  });
+
+  it('offers Undo, which clears the arrival and touches no status', async () => {
+    const { result } = await setup();
+    await act(async () => result.current.handleArrived());
+    expect(result.current.pendingUndo?.kind).toBe('arrived');
+    await act(async () => result.current.undo());
+    await flush();
+    expect(requests()).toEqual(['PATCH /api/venue/bookings/b1 {"client_arrived":false}']);
+    expect(result.current.pendingUndo).toBeNull();
+  });
+
+  it('withdraws the offer once the visit is started', async () => {
+    const { result } = await setup();
+    await act(async () => result.current.handleArrived());
+    await act(async () => result.current.handleStatusChange('Seated'));
+    await flush();
+    expect(result.current.pendingUndo).toBeNull();
+  });
+});

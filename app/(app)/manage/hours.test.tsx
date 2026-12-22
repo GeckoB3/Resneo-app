@@ -30,6 +30,9 @@ jest.mock('@/components/manage/OpeningHoursEditor', () => {
           <Pressable onPress={() => onChange({ ...value, '1': { periods: [{ open: '10:00', close: '17:00' }] } })}>
             <Text>edit-hours</Text>
           </Pressable>
+          <Pressable onPress={() => onChange({ ...value, '1': { periods: [{ open: '09:00', close: '20:00' }] } })}>
+            <Text>open-late</Text>
+          </Pressable>
           {/* Every day unticked (QA SCH-F4). */}
           <Pressable
             onPress={() =>
@@ -58,7 +61,12 @@ jest.mock('expo-router', () => ({
 
 // The roster behind the after-save advice (R33-5); empty here.
 jest.mock('@/lib/queries/usePractitioners', () => ({
-  usePractitioners: () => ({ data: undefined }),
+  usePractitioners: () => ({ data: mockRoster }),
+}));
+let mockRoster: { practitioners: unknown[] } | undefined;
+const mockOpenCalendars = jest.fn();
+jest.mock('@/lib/queries/useOpenCalendarsForLonger', () => ({
+  useOpenCalendarsForLonger: () => ({ mutateAsync: mockOpenCalendars, isPending: false }),
 }));
 
 // Render Sheet children inline (avoids gesture-handler/Modal) when visible.
@@ -109,6 +117,8 @@ async function press(getEl: () => Parameters<typeof fireEvent.press>[0]) {
 beforeEach(() => {
   mockUpdateMutateAsync.mockReset();
   mockSeededDrafts.length = 0;
+  mockRoster = undefined;
+  mockOpenCalendars.mockReset();
 });
 
 describe('Business hours — the week the editor is given', () => {
@@ -126,6 +136,64 @@ describe('Business hours — the week the editor is given', () => {
     expect(Object.keys(seeded).sort()).toEqual(['0', '1', '2', '3', '4', '5', '6']);
     expect(seeded['1']).toEqual({ periods: [{ open: '09:00', close: '17:00' }] });
     expect(seeded['0']).toEqual({ closed: true });
+  });
+});
+
+/** Clients book only where the business and a calendar are both open (UX audit AS-4). */
+describe('Business hours — opened for longer', () => {
+  const hannah = {
+    id: 'cal-1',
+    name: 'Hannah',
+    is_active: true,
+    sort_order: 0,
+    working_hours: { '1': [{ start: '09:00', end: '17:00' }] },
+  };
+  const sam = { ...hannah, id: 'cal-2', name: 'Sam', working_hours: { '1': [{ start: '09:00', end: '15:00' }] } };
+
+  async function openLate() {
+    mockUpdateMutateAsync.mockResolvedValue({});
+    await render(<BusinessHoursScreen />);
+    await press(() => screen.getByText('open-late'));
+    await press(() => screen.getByText('Save opening hours'));
+  }
+
+  it('says clients cannot book the longer hours yet, and opens the calendar on one tap', async () => {
+    mockRoster = { practitioners: [hannah] };
+    mockOpenCalendars.mockResolvedValue({ saved: ['cal-1'], failed: [] });
+    await openLate();
+    expect(
+      screen.getByText('Your calendar is still open 09:00 to 17:00 on Monday, so clients cannot book your longer hours.'),
+    ).toBeTruthy();
+    expect(mockOpenCalendars).not.toHaveBeenCalled();
+    await press(() => screen.getByText('Also open my calendar until 20:00'));
+    expect(mockOpenCalendars).toHaveBeenCalledWith([expect.objectContaining({ id: 'cal-1' })]);
+    expect(screen.getByText('Done. Your calendar is open for your longer hours, so clients can book them.')).toBeTruthy();
+  });
+
+  it('leaves a calendar that already finished early unticked', async () => {
+    mockRoster = { practitioners: [hannah, sam] };
+    await openLate();
+    const checked = screen.getAllByRole('checkbox').map((c) => c.props.accessibilityState.checked);
+    expect(checked).toEqual([true, false]);
+    expect(screen.getByText('Also open Hannah until 20:00')).toBeTruthy();
+  });
+
+  it('says which calendar was not changed, and offers to try again', async () => {
+    mockRoster = { practitioners: [hannah] };
+    mockOpenCalendars.mockResolvedValue({ saved: [], failed: [{ id: 'cal-1', name: 'Hannah', message: 'No signal.' }] });
+    await openLate();
+    await press(() => screen.getByText('Also open my calendar until 20:00'));
+    expect(screen.getByText('Hannah: No signal.')).toBeTruthy();
+    expect(screen.getByText('Try again')).toBeTruthy();
+  });
+
+  it('offers nothing when the hours got shorter', async () => {
+    mockRoster = { practitioners: [hannah] };
+    mockUpdateMutateAsync.mockResolvedValue({});
+    await render(<BusinessHoursScreen />);
+    await press(() => screen.getByText('edit-hours'));
+    await press(() => screen.getByText('Save opening hours'));
+    expect(screen.queryByText('Leave as they are')).toBeNull();
   });
 });
 

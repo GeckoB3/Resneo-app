@@ -15,6 +15,7 @@ import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { newPaymentAttemptId } from '@/lib/payments/attempt-id';
 import { posErrorMessage, posFetch } from '@/lib/pos/api';
+import { usePreventLeave } from '@/lib/navigation/usePreventLeave';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { useSaveProduct } from '@/lib/queries/useRetail';
 import { useAddNamed, useNamedList } from '@/lib/queries/useStockSetup';
@@ -153,7 +154,8 @@ export function ProductsAiImport({ onAdded, onClose }: ProductsAiImportProps) {
   const [filter, setFilter] = useState<Filter>('all');
   const [editing, setEditing] = useState<ProductDraftState | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
-  const [leaving, setLeaving] = useState<Parameters<typeof navigation.dispatch>[0] | null>(null);
+  /** Closes the screen after all, once the person has said to leave. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const painterRef = useRef<ImagePainter | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const photoSeq = useRef(0);
@@ -215,17 +217,19 @@ export function ProductsAiImport({ onAdded, onClose }: ProductsAiImportProps) {
     onClose();
   }
 
-  // Leaving with products still to check asks first (the web's `ai.leave.*`). The listener reads
-  // the latest drafts and step through refs, so it is added once.
+  // Leaving with products still to check asks first (the web's `ai.leave.*`), an iOS swipe back too.
+  usePreventLeave(step !== 'done' && drafts.some((d) => d.status === 'pending'), (leave) => {
+    if (leavingOk.current) leave();
+    else setLeaving(() => leave);
+  });
+
+  // Leaving with nothing to ask about still says how many were added. The listener reads the latest
+  // drafts and step through refs, so it is added once.
   useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
+    const unsubscribe = navigation.addListener('beforeRemove', () => {
       if (leavingOk.current) return;
       const pending = draftsRef.current.filter((d) => d.status === 'pending').length;
-      if (stepRef.current !== 'done' && pending > 0) {
-        e.preventDefault();
-        setLeaving(e.data.action);
-        return;
-      }
+      if (stepRef.current !== 'done' && pending > 0) return;
       const added = draftsRef.current.filter((d) => d.status === 'added').length;
       if (added > reported.current) {
         reported.current = added;
@@ -868,11 +872,10 @@ export function ProductsAiImport({ onAdded, onClose }: ProductsAiImportProps) {
         cancelLabel={aiT('ai.leave.cancel')}
         onClose={() => setLeaving(null)}
         onConfirm={() => {
-          const action = leaving;
           setLeaving(null);
           reportAdded();
           leavingOk.current = true;
-          if (action) navigation.dispatch(action);
+          leaving?.();
         }}
       />
     </View>

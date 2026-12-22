@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -386,9 +387,25 @@ export function AddonGroupEditorSheet({
   const saving = createMutation.isPending || updateMutation.isPending;
   const deleting = deleteMutation.isPending;
   const seeded = target && seededId === (target.mode === 'create' ? '__create__' : (target as Extract<AddonGroupEditorTarget, {mode:'edit'}>).group?.id);
+  const changed = useChangedSinceOpen(
+    seededId,
+    JSON.stringify([
+      name,
+      prompt,
+      description,
+      selectionType,
+      minSelect,
+      maxSelect,
+      hiddenFromOnline,
+      isActive,
+      [...linkedIds].sort(),
+      addons,
+    ]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving || deleting });
 
   return (
-    <Sheet visible={!!target} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={!!target} {...sheetProps} maxHeight="92%" fill>
       {seeded ? (
         <View style={styles.body}>
           <View style={styles.header}>
@@ -765,7 +782,7 @@ export function AddonGroupEditorSheet({
           </ScrollView>
 
           <View style={styles.actions}>
-            <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
+            <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={requestClose} />
             <Button
               label={target.mode === 'create' ? 'Create group' : 'Save group'}
               style={styles.flex1}

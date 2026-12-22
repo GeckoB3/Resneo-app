@@ -122,7 +122,7 @@ export function DiaryAddSheet({
           with the linked slot sheet: the destination is said out loud). */}
       {addSheetCollective ? (
         <Text variant="caption" tone="muted" style={styles.addSheetSectionLabel}>
-          {`For ${addSheetCollective.name}: every member business's calendars and the combined services`}
+          {`For ${addSheetCollective.name}: every business's calendars and the services you share`}
         </Text>
       ) : null}
       <View style={styles.addSheetActions}>

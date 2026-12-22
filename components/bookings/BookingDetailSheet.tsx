@@ -200,9 +200,10 @@ export function BookingDetailSheet({
                 isAdmin={isAdmin}
                 isAppointmentVenue={isAppointmentVenue}
                 onStatusChange={flow.handleStatusChange}
+                onArrived={flow.handleArrived}
                 onDeleted={onClose}
                 onOpenedSale={onClose}
-                onOpenedRecord={onClose}
+                onLeave={onClose}
                 fallbackServiceName={fallbackServiceName}
                 fallbackPractitionerName={fallbackPractitionerName}
                 linked={linked}

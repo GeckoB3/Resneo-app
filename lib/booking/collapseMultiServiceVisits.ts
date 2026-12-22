@@ -17,6 +17,7 @@
  * opening the same `BookingDetailSheet`.
  */
 
+import { bookedServiceName } from '@/lib/booking/service-with-option';
 import { visitLifecycleStatus } from '@/lib/booking/visit-status';
 
 /** Minimal row shape the collapse logic reads — the list row is a superset. */
@@ -30,6 +31,8 @@ export interface MultiServiceCollapseRow {
   status?: string;
   /** The list row's resolved service label, so a visit line can name every service. */
   booking_item_name?: string | null;
+  /** The option chosen, named with its service. */
+  service_variant_name?: string | null;
 }
 
 /** Marks on a list line that stands for part of a visit. */
@@ -152,7 +155,7 @@ export function collapseMultiServiceVisits<T extends MultiServiceCollapseRow>(
     const names = [...group]
       .filter((r) => r.status !== 'Cancelled')
       .sort(compareStart)
-      .map((r) => r.booking_item_name?.trim() ?? '')
+      .map((r) => bookedServiceName(r) ?? '')
       .filter(Boolean);
     return [
       {

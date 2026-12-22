@@ -144,18 +144,6 @@ jest.mock('@/components/booking-wizard/TimeSlotStep', () => {
   };
 });
 
-/** Guest step stub — the real one validates fields we do not care about here. */
-jest.mock('@/components/booking-wizard/GuestDetailsStep', () => {
-  const { Pressable: P, Text: T } = require('react-native');
-  return {
-    GuestDetailsStep: ({ onContinue }: { onContinue: () => void }) => (
-      <P accessibilityRole="button" onPress={() => onContinue()}>
-        <T>__guest_continue__</T>
-      </P>
-    ),
-  };
-});
-
 /** Records the duration the final step would book at. */
 const confirmProps: { durationOverride: number | null; segments: unknown }[] = [];
 jest.mock('@/components/booking-wizard/ConfirmStep', () => {
@@ -207,7 +195,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-/** Service step → custom duration → date → time → review → guest → confirm. */
+/** Service step → custom duration → date → time → confirm: one service has no review to get past. */
 async function bookWithCustomDuration() {
   await act(async () => {
     renderFlow();
@@ -224,10 +212,8 @@ async function bookWithCustomDuration() {
   await press(() => screen.getByText('__pick_slot__'));
   await press(() => screen.getByText('__time_continue__'));
 
-  await waitFor(() => expect(screen.getByText('Review the services')).toBeTruthy());
-  await press(() => screen.getByText('Continue to details'));
-  await press(() => screen.getByText('__guest_continue__'));
   await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
+  expect(screen.queryByText('Review the services')).toBeNull();
 }
 
 describe('ServiceBookingFlow — staff custom duration', () => {
@@ -245,28 +231,6 @@ describe('ServiceBookingFlow — staff custom duration', () => {
     // no per-service duration field, so the override would be dropped.
     expect(last.segments).toBeNull();
     expect(last.durationOverride).toBe(90);
-  });
-});
-
-describe('ServiceBookingFlow — what the review step shows', () => {
-  it('shows the chosen duration on the review step, not the natural one', async () => {
-    await act(async () => {
-      renderFlow();
-    });
-
-    await waitFor(() => expect(screen.getByText('Cut')).toBeTruthy());
-    await press(() => screen.getByLabelText('Duration, 30 minutes'));
-    await press(() => screen.getByText('90m'));
-    await press(() => screen.getByText('Done'));
-    await press(() => screen.getByText('Cut'));
-    await press(() => screen.getByText('Continue'));
-    await press(() => screen.getByText('Continue'));
-    await press(() => screen.getByText('__pick_slot__'));
-    await press(() => screen.getByText('__time_continue__'));
-
-    await waitFor(() => expect(screen.getByText('Review the services')).toBeTruthy());
-    // 09:00 + 90 min = 10:30. The natural 30 min would read 9:00am–9:30am.
-    expect(screen.getByText(/9:00am–10:30am/)).toBeTruthy();
   });
 });
 
@@ -296,7 +260,7 @@ describe('ServiceBookingFlow — a second service in the visit', () => {
     await press(() => screen.getByText('__time_continue__'));
 
     // Segment 1 keeps its 90 min, so segment 2 chains from 10:30.
-    await waitFor(() => expect(screen.getByText(/9:00am–10:30am/)).toBeTruthy());
-    expect(screen.getByText(/10:30am–10:50am/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/09:00–10:30/)).toBeTruthy());
+    expect(screen.getByText(/10:30–10:50/)).toBeTruthy();
   });
 });

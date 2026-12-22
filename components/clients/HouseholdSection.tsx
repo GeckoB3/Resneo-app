@@ -8,6 +8,7 @@ import { CollapsibleCard } from '@/components/ui/CollapsibleCard';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
@@ -167,7 +168,8 @@ export function HouseholdSection({
   const unlinkCopy = unlinkTarget ? unlinkConfirmCopy(unlinkTarget, guestId, clientLower) : null;
 
   const memberCount = households.reduce((sum, h) => sum + h.members.length, 0);
-  const summary = householdQuery.isLoading
+  const unread = householdQuery.isError && !householdQuery.data;
+  const summary = householdQuery.isLoading || unread
     ? null
     : households.length === 0
       ? 'Not linked'
@@ -178,6 +180,8 @@ export function HouseholdSection({
       <Text variant="caption" tone="muted">
         Loading…
       </Text>
+    ) : unread ? (
+      <InlineLoadError onRetry={() => void householdQuery.refetch()} />
     ) : households.length === 0 ? (
       <Text variant="bodySmall" tone="muted" style={styles.emptyText}>
         Not linked to a household yet. Tap &ldquo;Link member&rdquo; to connect this contact with another.
@@ -298,6 +302,11 @@ export function HouseholdSection({
               <Text variant="bodySmall" tone="muted" style={styles.emptyHint}>
                 Type at least 2 characters.
               </Text>
+            ) : searchQuery.isError ? (
+              <InlineLoadError
+                message="We could not search. Check your connection and try again."
+                onRetry={() => void searchQuery.refetch()}
+              />
             ) : matches.length === 0 ? (
               <Text variant="bodySmall" tone="muted" style={styles.emptyHint}>
                 No matches found.

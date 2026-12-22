@@ -14,6 +14,7 @@ import {
 } from '@/components/services/ProcessingTimeBlocksEditor';
 import { DEFAULT_BOOKING_INTERVAL_MINUTES, bookingStartFingerprint } from '@/lib/appointments/booking-interval';
 import type { ServiceFormState, ServiceFormValues } from '@/lib/services/service-form';
+import { serviceFormKey } from '@/lib/services/service-form-changed';
 import {
   COLOUR_OPTIONS,
   DEFAULT_STAFF_MAY,
@@ -29,6 +30,8 @@ import type {
 export function useServiceEditForm(): ServiceFormState & {
   applyForm: (form: ServiceFormValues) => void;
   handleDurationChange: (text: string) => void;
+  /** Something differs from what the form was last filled with, so closing it would lose work. */
+  isChanged: boolean;
 } {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -104,8 +107,11 @@ export function useServiceEditForm(): ServiceFormState & {
   const [addonLinks, setAddonLinks] = useState<AddonLink[]>([]);
   /** The follow-on groups asked after this service; null until changed, so a save leaves them alone. */
   const [followOnIds, setFollowOnIds] = useState<string[] | null>(null);
+  /** What the form was last filled with, for `isChanged`. */
+  const [openedKey, setOpenedKey] = useState<string | null>(null);
   /** Fill the whole form at once: a saved service's values, or a new one's (`lib/services/service-form`). */
   const applyForm = useCallback((form: ServiceFormValues) => {
+    setOpenedKey(serviceFormKey(form));
     setName(form.name);
     setDescription(form.description);
     setRecordTemplate(form.recordTemplate);
@@ -146,6 +152,48 @@ export function useServiceEditForm(): ServiceFormState & {
     setAddonLinks(form.addonLinks);
     setFollowOnIds(form.followOnIds);
   }, []);
+
+  const isChanged = openedKey !== null && openedKey !== serviceFormKey({
+    name,
+    description,
+    recordTemplate,
+    duration,
+    buffer,
+    price,
+    deposit,
+    paymentReq,
+    holdFeeMode,
+    holdFeePercent,
+    colour,
+    categoryId,
+    advanceDays,
+    noticeHours,
+    cancelHours,
+    sameDay,
+    bookingInterval,
+    bookingMinuteMarks,
+    bookingStartTimes,
+    initialBookingStartKey,
+    practitionerIds,
+    isActive,
+    staffOnly,
+    staffMay,
+    locationType,
+    meetingUrl,
+    meetingInfo,
+    urlError,
+    processingDrafts,
+    initialProcessingKey,
+    processingFitDuration,
+    initialDurationMinutes,
+    customAvailEnabled,
+    customSchedule,
+    initialCustomKey,
+    variantDrafts,
+    expandedVariantKey,
+    addonLinks,
+    followOnIds,
+  });
 
   return {
     name,
@@ -228,5 +276,6 @@ export function useServiceEditForm(): ServiceFormState & {
     setFollowOnIds,
     applyForm,
     handleDurationChange,
+    isChanged,
   };
 }

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { type Href, Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
+import { useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -269,7 +270,6 @@ function ProductEditor({
 }) {
   const t = useStockT();
   const router = useRouter();
-  const navigation = useNavigation();
   const toast = useToast();
   const accessToken = useAccessToken();
   const trackStock = isTrackStockOn(bootstrap);
@@ -305,12 +305,10 @@ function ProductEditor({
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
-  const [leaving, setLeaving] = useState<Parameters<typeof navigation.dispatch>[0] | null>(null);
   const [photos, setPhotos] = useState<ProductPhoto[]>(product?.photos ?? []);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const requestId = useRef(newPaymentAttemptId());
-  const leavingOk = useRef(false);
   const dirty = !readOnly && !sameDraft(draft, initial);
 
   // A fresh read of the product (after a save here, a photo, or someone else's change) resets the
@@ -328,15 +326,8 @@ function ProductEditor({
     }
   }
 
-  // The unsaved-changes guard (§6.2 `common.unsaved`).
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
-      if (!dirty || leavingOk.current) return;
-      e.preventDefault();
-      setLeaving(e.data.action);
-    });
-    return unsubscribe;
-  }, [navigation, dirty]);
+  // The unsaved-changes guard (§6.2).
+  const guard = useLeaveGuard({ dirty });
 
   const set = <K extends keyof ProductDraft>(key: K, value: ProductDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const setOption = (key: string, patch: Partial<OptionDraft>) =>
@@ -384,8 +375,7 @@ function ProductEditor({
             isFirst = false;
           }
         }
-        leavingOk.current = true;
-        router.replace(`/stock/product/${saved.id}${isFirst ? '?first=1' : ''}` as Href);
+        guard.leave(() => router.replace(`/stock/product/${saved.id}${isFirst ? '?first=1' : ''}` as Href));
       }
     } catch (e) {
       if (e instanceof ProductStaleError) {
@@ -492,8 +482,7 @@ function ProductEditor({
       setConfirm(null);
       if (res.deleted) {
         toast.success(t('x.deleted'));
-        leavingOk.current = true;
-        router.back();
+        guard.leave(() => router.back());
         return;
       }
       // It has a history, so the server archived it instead: the product stays on screen.
@@ -889,19 +878,7 @@ function ProductEditor({
         onConfirm={() => void onDelete()}
         onClose={() => setConfirm(null)}
       />
-      <ConfirmSheet
-        visible={leaving !== null}
-        title={t('common.unsaved')}
-        confirmLabel={t('x.leave')}
-        cancelLabel={t('x.stay')}
-        onConfirm={() => {
-          const action = leaving;
-          setLeaving(null);
-          leavingOk.current = true;
-          if (action) navigation.dispatch(action);
-        }}
-        onClose={() => setLeaving(null)}
-      />
+      {guard.dialog}
     </Screen>
   );
 }

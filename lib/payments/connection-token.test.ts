@@ -16,6 +16,8 @@ jest.mock('@/lib/api/client', () => ({
   apiFetch: (...args: unknown[]) => mockApiFetch(...args),
 }));
 
+import { queryClient } from '@/lib/queries/queryClient';
+import { queryKeys } from '@/lib/queries/keys';
 import {
   clearTerminalLocationCache,
   ensureTerminalLocationId,
@@ -135,5 +137,23 @@ describe('the reason a token fetch failed', () => {
     mockApiFetch.mockResolvedValueOnce({ secret: 's1', location_id: 'loc_own' });
     await fetchConnectionToken({ accessToken: 'tok', ownerVenueId: null });
     expect(getConnectionTokenFailure()).toBeNull();
+  });
+});
+
+describe('Stripe is not ready to take cards (UX audit MO-6)', () => {
+  const refuse = (code: string) => Object.assign(new Error('Stripe is not ready to take cards for your business yet.'), { body: { code } });
+
+  it('reads the business again, so card buttons stop being offered', async () => {
+    const read = jest.spyOn(queryClient, 'invalidateQueries').mockResolvedValue(undefined);
+    mockApiFetch.mockRejectedValueOnce(refuse('STRIPE_NOT_READY'));
+    await expect(fetchConnectionToken({ accessToken: 'tok', ownerVenueId: null })).rejects.toThrow();
+    expect(read).toHaveBeenCalledWith({ queryKey: queryKeys.venue.all() });
+    expect(getConnectionTokenFailure()).toBe('Stripe is not ready to take cards for your business yet.');
+
+    read.mockClear();
+    mockApiFetch.mockRejectedValueOnce(refuse('SOMETHING_ELSE'));
+    await expect(fetchConnectionToken({ accessToken: 'tok', ownerVenueId: null })).rejects.toThrow();
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
   });
 });

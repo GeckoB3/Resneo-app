@@ -5,6 +5,7 @@ import { GuestMessageChannelPicker } from '@/components/messaging/GuestMessageCh
 import { GuestMessageComposerHint } from '@/components/messaging/GuestMessageComposerHint';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import {
@@ -55,6 +56,15 @@ export function GuestMessageSheet({ target, onSend, sending = false, onClose }: 
     }
   }, [target?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const { sheetProps, requestClose } = useDiscardGuard({
+    dirty: message.trim() !== '',
+    onClose,
+    busy: sending,
+    title: 'Discard this message?',
+    message: 'It has not been sent.',
+    discardLabel: 'Discard message',
+  });
+
   async function handleSend() {
     if (!message.trim()) return;
     setError(null);
@@ -76,7 +86,7 @@ export function GuestMessageSheet({ target, onSend, sending = false, onClose }: 
   }
 
   return (
-    <Sheet visible={!!target} onClose={onClose}>
+    <Sheet visible={!!target} {...sheetProps}>
       {target ? (
         <View style={styles.body}>
           <View style={styles.headerBlock}>
@@ -112,7 +122,7 @@ export function GuestMessageSheet({ target, onSend, sending = false, onClose }: 
           ) : null}
 
           <View style={styles.actions}>
-            <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.actionButton} />
+            <Button label="Cancel" variant="secondary" onPress={requestClose} style={styles.actionButton} />
             <Button
               label="Send"
               onPress={() => void handleSend()}

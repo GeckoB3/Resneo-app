@@ -10,7 +10,7 @@ import { useCollectives } from '@/lib/queries/useCollectives';
 import { useLinkedVenues } from '@/lib/queries/useLinkedVenues';
 
 /**
- * The combined scope of the Booking page screen (web `CombinedPageScopeContent`):
+ * The shared booking page, in Manage Collective (web `CombinedPageScopeContent`):
  * the host's manager inline, or the member's read-only summary. Loads the one
  * collective and the invitable links itself (web `useCollectiveManagement`),
  * so the screen only has to know which collective it is.
@@ -22,6 +22,7 @@ export function CombinedPageScopeContent({
   onDissolved,
   peopleEditedBelow = false,
   onEditPeople,
+  inManageCollective = false,
 }: {
   collectiveId: string;
   /** Opens this venue's people (Team profiles) from the member's summary. */
@@ -32,6 +33,8 @@ export function CombinedPageScopeContent({
   onOpenManageCollective: () => void;
   /** A member of an older collective: Linked venues, as before. */
   onOpenLinkedVenues: () => void;
+  /** Shown inside Manage Collective, so nothing needs to point there. */
+  inManageCollective?: boolean;
   /** The host dissolved the collective from the Members tab. */
   onDissolved: () => void;
 }) {
@@ -50,7 +53,7 @@ export function CombinedPageScopeContent({
   if (query.isError) {
     return (
       <ErrorState
-        message={query.error instanceof ApiError ? query.error.message : 'Could not load the combined page.'}
+        message={query.error instanceof ApiError ? query.error.message : 'Could not load the shared booking page.'}
         onRetry={() => void query.refetch()}
       />
     );
@@ -75,6 +78,7 @@ export function CombinedPageScopeContent({
       eligibleLinks={eligibleLinks}
       onChanged={() => void query.refetch()}
       onDissolved={onDissolved}
+      inManageCollective={inManageCollective}
     />
   );
 }

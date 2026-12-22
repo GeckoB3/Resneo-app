@@ -9,6 +9,7 @@ import { DatePickerField } from '@/components/ui/DatePickerField';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { Segmented } from '@/components/ui/Segmented';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { TimePickerField } from '@/components/ui/TimePickerField';
@@ -312,6 +313,11 @@ export function EventEditorSheet({ target, onClose, onSaved }: EventEditorSheetP
   }, [target]);
 
   const saving = create.isPending || update.isPending;
+  const changed = useChangedSinceOpen(
+    target,
+    JSON.stringify([name, description, eventDate, startMinutes, endMinutes, capacity, imageUrl, tickets, calendarId, advanceDays, noticeHours, cancelHours, sameDay, paymentReq, deposit, isActive, scheduleMode, weeklyUntil, customDates, newCalendarName]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: saving });
 
   const setTicket = (key: string, patch: Partial<TicketDraft>) =>
     setTickets((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -403,7 +409,7 @@ export function EventEditorSheet({ target, onClose, onSaved }: EventEditorSheetP
     // rejects an unassigned create with a 400 (experience-events/route.ts), so
     // catch it inline. Admins may leave it unassigned.
     if (!editing && !isAdmin && !calendarId) {
-      setError('Choose a calendar column for this event.'); return;
+      setError('Choose a calendar for this event.'); return;
     }
 
     // Create-time schedule (edit is always single-date). Build + validate the
@@ -500,7 +506,7 @@ export function EventEditorSheet({ target, onClose, onSaved }: EventEditorSheetP
   }
 
   return (
-    <Sheet visible={target !== null} onClose={onClose} maxHeight="92%" fill>
+    <Sheet visible={target !== null} {...sheetProps} maxHeight="92%" fill>
       <View style={styles.bodyWrap}>
         <Text variant="overline" tone="muted">
           {editing ? 'Edit event' : 'New event'}
@@ -906,7 +912,7 @@ export function EventEditorSheet({ target, onClose, onSaved }: EventEditorSheetP
 
         <BillingLockSaveNote />
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
+          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={requestClose} />
           <Button
             label="Save"
             style={styles.flex1}

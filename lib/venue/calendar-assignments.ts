@@ -42,7 +42,7 @@ export interface AssignmentPlan {
 }
 
 export const RESOURCE_NEEDS_ANOTHER_CALENDAR =
-  'Add another calendar column before moving a resource off this calendar.';
+  'Add another calendar before moving a resource off this calendar.';
 
 function movesFor(
   items: readonly AssignableItem[],

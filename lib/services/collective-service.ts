@@ -9,8 +9,10 @@
  *              member's calendars offer it; the server refuses any other change
  *              (409 `COLLECTIVE_MANAGED_SERVICE`).
  * - `retired`  a copy of a service the host took off the page. It takes no new bookings.
- * - `parked`   the venue's own service, not on the page: nobody can book it while the collective
- *              is live (409 `COLLECTIVE_SERVICE_PARKED` on create). It stays the venue's to edit.
+ * - `parked`   the venue's own service, not on the page. Nobody can book it (409
+ *              `COLLECTIVE_SERVICE_PARKED` on create), unless the block says `held_back: false`:
+ *              until clients can book the venue on the page, it takes bookings as usual (web CO-1,
+ *              2026-12-21). It stays the venue's to edit.
  *
  * Absent at a venue outside a shared-services collective, which keeps today's behaviour.
  * @see Docs/MOBILE_API.md (web), "Venue collectives: what changes for the app"
@@ -29,8 +31,14 @@ export function isManagedByHost(service: Pick<ManagedService, 'collective'>): bo
   return role === 'replica' || role === 'retired';
 }
 
+/** The venue's own service, not on the page, whether or not it still takes bookings. */
 export function isParked(service: Pick<ManagedService, 'collective'>): boolean {
   return service.collective?.role === 'parked';
+}
+
+/** Parked and refusing bookings. A server from before `held_back` holds every parked service back. */
+export function isHeldBack(service: Pick<ManagedService, 'collective'>): boolean {
+  return isParked(service) && service.collective?.held_back !== false;
 }
 
 export interface CollectiveBadge {
@@ -50,7 +58,9 @@ export function collectiveBadge(service: Pick<ManagedService, 'collective'>): Co
     case 'retired':
       return { label: 'Retired', tone: 'neutral' };
     case 'parked':
-      return { label: 'Parked', tone: 'warning' };
+      return isHeldBack(service)
+        ? { label: areaCopy('common.pill.parked'), tone: 'warning' }
+        : { label: areaCopy('common.pill.notOnPage'), tone: 'neutral' };
     default:
       return null;
   }
@@ -123,6 +133,10 @@ export function collectiveServiceLines(
     case 'parked':
       // The host's own parked service is a service it has not put on the page yet; a member's is
       // parked until it leaves (web `svc.card.parked`, read from `venue_role`, 2026-09-19).
+      if (!isHeldBack(service)) {
+        lines.push(areaCopy('svc.card.notOnPageYet', { collective }));
+        break;
+      }
       lines.push(
         block.venue_role === 'host'
           ? `Parked while ${collective} is live. Put it on the page to take bookings for it.`
@@ -151,6 +165,8 @@ export interface VenueCollective {
   name: string;
   hostVenueName: string;
   isHost: boolean;
+  /** Services off the page are parked already, not only once clients can book the venue on it. */
+  heldBack: boolean;
 }
 
 /**
@@ -167,6 +183,7 @@ export function venueCollectiveOf(services: readonly Pick<ManagedService, 'colle
     name: block.collective_name,
     hostVenueName: block.host_venue_name,
     isHost: block.venue_role ? block.venue_role === 'host' : roles.has('master') || !roles.has('replica'),
+    heldBack: block.held_back !== false,
   };
 }
 

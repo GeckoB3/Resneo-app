@@ -9,7 +9,7 @@
  */
 import type { ComponentProps } from 'react';
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 
 import { ComplianceChooseServicesSheet } from '@/components/compliance/ComplianceChooseServicesSheet';
 import type { ComplianceRequirementRow } from '@/lib/queries/useComplianceRequirements';
@@ -29,17 +29,18 @@ jest.mock('@/lib/queries/useServicesManage', () => ({
   useManagedServices: () => ({
     data: mockServices.loading ? undefined : { services: mockServices.rows },
     isLoading: mockServices.loading,
+    refetch: mockRefetch,
   }),
 }));
 
-const mockReqs: { rows: ComplianceRequirementRow[] } = { rows: [] };
+const mockReqs: { rows: ComplianceRequirementRow[]; failed: boolean } = { rows: [], failed: false };
 const mockAdd = jest.fn();
 const mockDelete = jest.fn();
 const mockRefetch = jest.fn();
 jest.mock('@/lib/queries/useComplianceRequirements', () => ({
   ...jest.requireActual('@/lib/queries/useComplianceRequirements'),
   useAllComplianceRequirements: () => ({
-    data: { requirements: mockReqs.rows },
+    data: mockReqs.failed ? undefined : { requirements: mockReqs.rows },
     isLoading: false,
     refetch: mockRefetch,
   }),
@@ -65,6 +66,7 @@ const FORM = { id: 'patch', name: 'PPD Patch Test', clientOnline: true };
 
 beforeEach(() => {
   mockServices.loading = false;
+  mockReqs.failed = false;
   mockServices.rows = [
     { id: 'cut', name: 'Cut' },
     { id: 'colour', name: 'Colour', is_active: true },
@@ -123,6 +125,15 @@ describe('ComplianceChooseServicesSheet: what it shows', () => {
     expect(screen.getByText('Loading services…')).toBeTruthy();
     expect(screen.queryByRole('checkbox', { name: 'All bookings' })).toBeNull();
     expect(save()).toBeDisabled();
+  });
+
+  it('shows no unticked list, and nothing to save, when what is asked for now could not be read', async () => {
+    mockReqs.failed = true;
+    await open();
+    expect(screen.queryByRole('checkbox', { name: 'Cut' })).toBeNull();
+    expect(save()).toBeDisabled();
+    await act(async () => fireEvent.press(screen.getByText('Try again')));
+    expect(mockRefetch).toHaveBeenCalled();
   });
 
   it('says what to do when there are no services', async () => {

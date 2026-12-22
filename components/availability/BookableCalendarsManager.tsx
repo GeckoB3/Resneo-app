@@ -77,6 +77,7 @@ import {
 } from '@/lib/venue/calendar-upcoming-bookings';
 import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
+import { isHeldBack } from '@/lib/services/collective-service';
 import { calendarSetupSections, type CalendarSetupSections } from '@/lib/booking/venue-models';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -441,14 +442,14 @@ function CalendarCard({
               {`${webOrigin().replace(/^https?:\/\//, '')}/book/${venueSlug}/`}
             </Text>
             <Input
-              label="URL segment (optional)"
-              helper="For example a staff name. It gives this calendar a direct booking URL."
+              label="Page address (optional)"
+              helper="The end of the link above, for example a staff name. It gives this calendar its own booking page."
               value={slugDraft}
               onChangeText={setSlugDraft}
               autoCapitalize="none"
               autoCorrect={false}
               maxLength={64}
-              placeholder="segment"
+              placeholder="anna"
               error={slugLiveErr ?? undefined}
             />
             <View style={styles.slugActions}>
@@ -462,7 +463,7 @@ function CalendarCard({
                 onPress={() => void handleSaveSlug()}
               />
               <Button
-                label={copied ? 'Copied' : 'Copy URL'}
+                label={copied ? 'Copied' : 'Copy link'}
                 variant="ghost"
                 size="sm"
                 style={styles.flex1}
@@ -682,7 +683,7 @@ export function BookableCalendarsManager() {
     for (const link of servicesQuery.data?.practitioner_services ?? []) {
       const svc = svcById.get(link.service_id);
       if (!svc) continue;
-      const parked = svc.collective?.role === 'parked' || (inCollective && !svc.collective);
+      const parked = isHeldBack(svc) || (inCollective && !svc.collective);
       push(parked ? parkedServices : services, link.practitioner_id, svc.name);
     }
     for (const ct of classesQuery.data?.class_types ?? []) {
@@ -1029,7 +1030,7 @@ export function BookableCalendarsManager() {
       {calendars.length === 0 ? (
         <EmptyState
           title="No calendars yet"
-          message="Add your first bookable calendar column below."
+          message="Add your first bookable calendar below."
         />
       ) : (
         calendars.map((c, idx) => (

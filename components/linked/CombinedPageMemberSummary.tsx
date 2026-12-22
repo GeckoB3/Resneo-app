@@ -151,12 +151,12 @@ export function CombinedPageMemberSummary({
       <CombinedPageAboutSection collective={collective} />
 
       <Card style={styles.card}>
-        <Text variant="label">Your calendars on the combined page</Text>
+        <Text variant="label">Your calendars on the shared booking page</Text>
         {catalogueQuery.isError ? (
           <Text variant="bodySmall" tone="danger">
             {catalogueQuery.error instanceof ApiError
               ? catalogueQuery.error.message
-              : 'Failed to load the combined page.'}
+              : 'Could not load the shared booking page.'}
           </Text>
         ) : catalogueQuery.isLoading ? (
           <Text variant="bodySmall" tone="muted">
@@ -166,7 +166,7 @@ export function CombinedPageMemberSummary({
           <Text variant="bodySmall" tone="secondary">
             {shared
               ? areaCopy('bp.member.calendarsNone', { collective: collective.name, host })
-              : `None of your calendars is offered on the combined page yet. ${host} chooses which calendars take part.`}
+              : `None of your calendars is offered on the shared booking page yet. ${host} chooses which calendars take part.`}
           </Text>
         ) : (
           <View style={styles.list}>

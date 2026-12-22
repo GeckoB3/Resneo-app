@@ -5,7 +5,9 @@ import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Segmented } from '@/components/ui/Segmented';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { TimePickerField } from '@/components/ui/TimePickerField';
 import { minutesToTime, timeToMinutes } from '@/components/calendar/grid-layout';
@@ -149,6 +151,28 @@ export function WaitlistJoinSheet({
     onClose();
   }
 
+  const changed = useChangedSinceOpen(
+    open,
+    JSON.stringify([
+      firstName,
+      lastName,
+      email,
+      phone,
+      notes,
+      preferredWindow,
+      startMinutes,
+      endMinutes,
+      pickedServiceId,
+      pickedPractitionerId,
+      pickedDate,
+    ]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({
+    dirty: changed && !joined,
+    onClose: handleClose,
+    busy: join.isPending,
+  });
+
   async function handleJoin() {
     setError(null);
 
@@ -212,7 +236,7 @@ export function WaitlistJoinSheet({
   }
 
   return (
-    <Sheet visible={open} onClose={handleClose} fill maxHeight="92%">
+    <Sheet visible={open} {...sheetProps} fill maxHeight="92%">
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
@@ -229,6 +253,8 @@ export function WaitlistJoinSheet({
               <Text variant="caption" tone="muted">
                 Loading services…
               </Text>
+            ) : catalog.isError && !catalog.data ? (
+              <InlineLoadError onRetry={() => void catalog.refetch()} />
             ) : services.length === 0 ? (
               <Text variant="caption" tone="muted">
                 No bookable services found for this business.
@@ -385,7 +411,7 @@ export function WaitlistJoinSheet({
         ) : null}
 
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" style={styles.actionBtn} onPress={handleClose} />
+          <Button label="Cancel" variant="secondary" style={styles.actionBtn} onPress={requestClose} />
           <Button
             label="Add to waitlist"
             style={styles.actionBtn}

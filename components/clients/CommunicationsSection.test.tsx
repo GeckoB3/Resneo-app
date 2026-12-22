@@ -38,7 +38,7 @@ describe('CommunicationsSection', () => {
     );
 
     expect(screen.getByText('Booking confirmation')).toBeTruthy();
-    expect(screen.getByText('Pre-visit reminder')).toBeTruthy();
+    expect(screen.getByText('Reminder')).toBeTruthy();
     expect(screen.getByText('To ada@example.com')).toBeTruthy();
     expect(screen.getByText('To +447700900000')).toBeTruthy();
     expect(screen.queryByText('booking confirmation email')).toBeNull();

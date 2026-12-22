@@ -47,8 +47,8 @@ export const MESSAGE_DEFS: MessageDef[] = [
   },
   {
     key: 'confirm_or_cancel_prompt',
-    label: 'Confirm or cancel prompt',
-    description: 'Ask the client to confirm or cancel before the visit',
+    label: 'Ask them to confirm',
+    description: 'Asks the client to confirm or cancel before their booking',
     allowedChannels: ['email', 'sms'],
     timing: { field: 'hoursBefore', label: 'before the visit', default: 24 },
     defaultEnabled: true,
@@ -59,8 +59,8 @@ export const MESSAGE_DEFS: MessageDef[] = [
   },
   {
     key: 'pre_visit_reminder',
-    label: 'Pre-visit reminder',
-    description: 'Reminder shortly before the booking starts',
+    label: 'Reminder',
+    description: 'Reminds the client when and where their booking is',
     allowedChannels: ['email', 'sms'],
     timing: { field: 'hoursBefore', label: 'before the visit', default: 2 },
     defaultEnabled: true,
@@ -204,7 +204,7 @@ export const MESSAGE_DEFS: MessageDef[] = [
   {
     key: 'custom_message',
     label: 'Custom message',
-    description: 'Staff-composed message sent directly to the client',
+    description: 'A message you or your team write to a client',
     allowedChannels: ['email', 'sms'],
     defaultEnabled: true,
     defaultChannels: ['email', 'sms'],

@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useCreatingBooking } from '@/components/booking-wizard/booking-form-shell';
 import { Text } from '@/components/ui/Text';
 import { spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -25,15 +26,18 @@ type BookingWizardHeaderProps = {
  */
 export function BookingWizardHeader({ canGoBack, onBack }: BookingWizardHeaderProps) {
   const { colors } = useTheme();
+  const creating = useCreatingBooking();
   if (!canGoBack) return null;
   return (
     <View style={styles.row}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Back"
+        accessibilityState={{ disabled: creating }}
+        disabled={creating}
         onPress={onBack}
         hitSlop={8}
-        style={({ pressed }) => [styles.back, { opacity: pressed ? 0.6 : 1 }]}>
+        style={({ pressed }) => [styles.back, { opacity: creating ? 0.4 : pressed ? 0.6 : 1 }]}>
         <Text variant="label" color={colors.brand}>
           ‹ Back
         </Text>

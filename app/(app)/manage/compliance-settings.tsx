@@ -2,10 +2,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl, StyleSheet, Switch, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ComplianceServiceRequirementsPanel } from '@/components/compliance/ComplianceServiceRequirementsPanel';
 import { ComplianceTemplatesPanel } from '@/components/compliance/ComplianceTemplatesPanel';
-import { Button } from '@/components/ui/Button';
+import { useJustSaved, useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -13,6 +14,7 @@ import { Screen } from '@/components/ui/Screen';
 import { SectionCard } from '@/components/ui/SectionCard';
 import { Segmented } from '@/components/ui/Segmented';
 import { DetailSkeleton } from '@/components/ui/Skeletons';
+import { StickySaveBar } from '@/components/ui/StickySaveBar';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
@@ -101,6 +103,24 @@ export default function ComplianceSettingsScreen() {
     setHydratedKey('loaded');
   }
 
+  // Work out what is stored in the same shape as the form, so an untouched form is never "changed".
+  const storedConfig = { ...DEFAULT_COMPLIANCE_CONFIG, ...(flags.data?.raw.compliance ?? {}) };
+  const form = JSON.stringify([recordsEnabled, linkChannel, reminderDays.trim(), expiryDays.trim()]);
+  const hasChanges =
+    hydratedKey === 'loaded' &&
+    form !==
+      JSON.stringify([
+        savedEnabled,
+        storedConfig.default_form_link_channel,
+        String(storedConfig.reminder_cadence_days),
+        String(storedConfig.form_link_expiry_days),
+      ]);
+  const [justSaved, markSaved] = useJustSaved(form);
+  const leaveGuard = useLeaveGuard({ dirty: isAdmin && hasChanges && !justSaved });
+  const insets = useSafeAreaInsets();
+  const [barHeight, setBarHeight] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const header = <Stack.Screen options={{ headerShown: true, title: 'Compliance settings' }} />;
 
   if (!isAdmin) {
@@ -150,16 +170,21 @@ export default function ComplianceSettingsScreen() {
       reminder_cadence_days: clampInt(reminderDays, 0, 90, DEFAULT_COMPLIANCE_CONFIG.reminder_cadence_days),
       form_link_expiry_days: clampInt(expiryDays, 1, 90, DEFAULT_COMPLIANCE_CONFIG.form_link_expiry_days),
     };
+    setSaveError(null);
     update.mutate(
       { compliance_records_enabled: recordsEnabled, compliance: config },
       {
         onSuccess: () => {
           hapticSuccess();
+          markSaved();
+          // The days as saved: a blank or out-of-range number is brought into range.
+          setReminderDays(String(config.reminder_cadence_days));
+          setExpiryDays(String(config.form_link_expiry_days));
           toast.success('Compliance settings saved.');
         },
         onError: (error) => {
           hapticWarning();
-          toast.error(error instanceof ApiError ? error.message : 'Could not save settings.');
+          setSaveError(error instanceof ApiError ? error.message : 'Could not save settings.');
         },
       },
     );
@@ -177,7 +202,19 @@ export default function ComplianceSettingsScreen() {
     <Screen
       scroll
       keyboardAvoiding
+      bottomInset={false}
       contentContainerStyle={styles.content}
+      contentBottomPadding={hasChanges ? barHeight : insets.bottom}
+      footer={
+        <StickySaveBar
+          hasChanges={hasChanges}
+          isSaving={update.isPending}
+          label="Save settings"
+          error={saveError}
+          onSave={handleSave}
+          onHeight={setBarHeight}
+        />
+      }
       refreshControl={<RefreshControl refreshing={flags.isRefetching} onRefresh={handleRefresh} />}>
       {header}
       <Segmented options={TAB_OPTIONS} value={tab} onChange={setTab} />
@@ -217,13 +254,13 @@ export default function ComplianceSettingsScreen() {
           <SectionCard>
             <SectionCard.Header
               eyebrow="Form links"
-              title="Sending, reminders & expiry"
+              title="Sending and reminders"
               description="How form links are sent, how long they last and when clients are nudged."
             />
             <SectionCard.Body style={styles.cardBody}>
               <View style={styles.field}>
                 <Text variant="label" tone="secondary">
-                  Default form-link channel
+                  Send form links by
                 </Text>
                 <Segmented options={LINK_CHANNEL_OPTIONS} value={linkChannel} onChange={setLinkChannel} />
                 {linkChannel !== 'email' ? (
@@ -233,14 +270,14 @@ export default function ComplianceSettingsScreen() {
                 ) : null}
               </View>
               <Input
-                label="Reminder cadence (days before expiry)"
+                label="Remind clients before a form runs out (days)"
                 value={reminderDays}
                 onChangeText={setReminderDays}
                 keyboardType="number-pad"
-                helper="How many days before a record expires we remind the client to renew it. Set 0 to turn expiry reminders off."
+                helper="How many days before a form runs out we ask the client to fill it in again. Set 0 to turn these reminders off."
               />
               <Input
-                label="Form-link expiry (days)"
+                label="How long a form link works (days)"
                 value={expiryDays}
                 onChangeText={setExpiryDays}
                 keyboardType="number-pad"
@@ -250,17 +287,11 @@ export default function ComplianceSettingsScreen() {
               />
             </SectionCard.Body>
           </SectionCard>
-
-          <Button
-            label="Save settings"
-            fullWidth
-            loading={update.isPending}
-            onPress={handleSave}
-          />
         </>
       ) : null}
 
       <View style={styles.spacer} />
+      {leaveGuard.dialog}
     </Screen>
   );
 }

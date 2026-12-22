@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
-import { Sheet } from '@/components/ui/Sheet';
+import { Sheet, type SheetDiscardPrompt } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { formatPence } from '@/lib/format';
 import { posErrorMessage } from '@/lib/pos/api';
@@ -92,6 +92,7 @@ export function PosSheet({
   children,
   footer,
   takeover = false,
+  discardPrompt,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -105,11 +106,13 @@ export function PosSheet({
   footer?: ReactNode;
   /** Client mode: the sheet fills the screen and the children draw everything (`Sheet` takeover). */
   takeover?: boolean;
+  /** Asked before the sheet closes over something unfinished (`useDiscardGuard`). */
+  discardPrompt?: SheetDiscardPrompt;
 }) {
   // One tree in both modes: the header and footer come and go around a body that stays put, so the
   // body is never remounted when client mode starts or ends (it holds a card payment in progress).
   return (
-    <Sheet visible={visible} onClose={onClose} fill={!takeover} maxHeight="92%" takeover={takeover}>
+    <Sheet visible={visible} onClose={onClose} fill={!takeover} maxHeight="92%" takeover={takeover} discardPrompt={discardPrompt}>
       {takeover ? null : (
         <View style={styles.sheetHeader}>
           {eyebrow ? (

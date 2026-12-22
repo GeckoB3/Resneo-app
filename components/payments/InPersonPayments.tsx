@@ -3,6 +3,8 @@ import { StyleSheet, Switch, View } from 'react-native';
 
 import { ReaderSettingsSheet } from '@/components/bookings/ReaderSettingsSheet';
 import { MoreRow } from '@/components/more/MoreRow';
+import { StripeFeeLine } from '@/components/payments/StripeFeeLine';
+import { StripeNotReadyNote } from '@/components/payments/StripeNotReadyNote';
 import { TapToPaySettings } from '@/components/payments/TapToPaySettings';
 import { StaffCardRequestCard } from '@/components/payments/StaffCardRequestCard';
 import { CheckoutSwitchCard } from '@/components/pos/switches/CheckoutSwitchCard';
@@ -10,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { TILE } from '@/lib/navigation/more-destinations';
+import { cardsWaitOnStripe } from '@/lib/payments/cards-not-ready';
 import { isPosEnabled } from '@/lib/pos/pos-enabled';
 import { useUpdateVenue } from '@/lib/queries/useVenueSettings';
 import { isAppointmentPlanTier } from '@/lib/venue/venue-experience';
@@ -31,7 +34,7 @@ export function inPersonPaymentsInBookingSettings(input: { isAdmin: boolean; pri
 
 /**
  * The words for "Card payments in person", word for word the web's (`InPersonPaymentsSection`;
- * owner, 2026-10-22), except that the Stripe line points to the app's own Plan & payments. The
+ * owner, 2026-10-22), except that the Stripe line points to the app's own screen for it. The
  * description says what the switch really gates, which depends on Checkout: with it off, taking cards on an
  * appointment in the app (recording cash or another way never needs it; owner, 2026-11-04); with it
  * on, the till's cards in person.
@@ -50,9 +53,10 @@ export const CARD_PAYMENTS_COPY = {
     "While this is off, your team can't take cards in the ResNeo app. They can still record cash, or a payment taken another way such as your own card machine, on any appointment, on the web or in the app.",
   offCheckoutOn:
     "Checkout is on, but it can't take cards in person until you turn this on. It can still take cash, pay links and gift vouchers.",
-  // The web's sentence, pointing to the app's Plan & payments, where Stripe is connected too.
+  // The web's sentence, pointing to the app's own screen for Stripe.
   stripe:
-    "Connect Stripe first, in More, then Plan & payments. Card payments go into your own Stripe account, so cards can't be taken until that is set up. Recording cash or other payments doesn't need Stripe.",
+    "Connect Stripe first, in More, then Getting paid by clients. Card payments go into your own Stripe account, so cards can't be taken until that is set up. Recording cash or other payments doesn't need Stripe.",
+  recordingNeedsNoStripe: "Recording cash or other payments doesn't need Stripe.",
   phones:
     'Your team also needs the latest ResNeo app on a supported phone: iPhone XS or newer (iOS 16.4+), or an Android phone with contactless (NFC) running Android 13 or newer.',
   choice:
@@ -157,13 +161,20 @@ export function InPersonPaymentsSwitch() {
       ) : null}
 
       {/* The flag alone does nothing without a connected account: `card_present_ready` is
-          `enabled && stripe_connected_account_id`. Connecting opens Stripe's own pages from Plan &
-          payments (`openStripeOnboarding`). */}
+          `enabled && stripe_connected_account_id`. Connecting opens Stripe's own pages from Getting
+          paid by clients (`openStripeOnboarding`). */}
       {enabled && !stripeConnected ? (
         <View style={styles.noticeRow}>
           <Text variant="caption" color={colors.warning}>
             {CARD_PAYMENTS_COPY.stripe}
           </Text>
+        </View>
+      ) : null}
+
+      {/* Set-up with Stripe was started and not finished: the switch is on and no card can be taken. */}
+      {enabled && stripeConnected && cardsWaitOnStripe(venue) ? (
+        <View style={styles.noticeRow}>
+          <StripeNotReadyNote>{posOn ? null : CARD_PAYMENTS_COPY.recordingNeedsNoStripe}</StripeNotReadyNote>
         </View>
       ) : null}
 
@@ -174,6 +185,10 @@ export function InPersonPaymentsSwitch() {
           </Text>
         </View>
       ) : null}
+
+      <View style={styles.noticeRow}>
+        <StripeFeeLine />
+      </View>
     </>
   );
 }

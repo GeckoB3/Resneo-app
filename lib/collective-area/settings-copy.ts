@@ -20,7 +20,7 @@ export const SETTINGS_COPY = {
   'set.rules.waitlistMode': 'When a slot opens: {mode}',
   'set.rules.anyPriority': 'Who gets the booking: the first free person in your priority order',
   'set.rules.anyRandom': 'Who gets the booking: a free person, chosen at random',
-  'set.page.title': 'Collective page',
+  'set.page.title': 'Shared booking page',
   'set.page.edit': 'Edit the page',
   'set.page.summary': 'See the page summary',
   'set.page.copy': 'Copy link',

@@ -11,6 +11,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import type { ReactNode } from 'react';
 
 import { ApiError } from '@/lib/api/client';
+import { TR_COPY } from '@/lib/treatment-records/copy';
 import type { TreatmentEditorContext, TreatmentRecordDetail, TreatmentVersionsResponse } from '@/types/treatment-records';
 
 jest.mock('expo-symbols', () => ({ SymbolView: 'SymbolView' }));
@@ -321,6 +322,44 @@ describe('TreatmentRecordScreen', () => {
       onlineManager.setOnline(true);
     }
   }, 10_000);
+
+  it('saves first when leaving, and asks only while it still cannot', async () => {
+    mockParams = { id: 'r-1', guestId: 'g-1' };
+    mockDetail = detail();
+    mockSave.mockResolvedValue({ version: 4 });
+    mockNavigation.addListener.mockClear();
+    mockNavigation.dispatch.mockClear();
+    onlineManager.setOnline(false);
+    try {
+      await renderScreen();
+      const listeners = mockNavigation.addListener.mock.calls as unknown as [string, (e: unknown) => void][];
+      const leave = async (action: string) => {
+        const event = { preventDefault: jest.fn(), data: { action } };
+        await act(async () => listeners[0]![1](event));
+        return event;
+      };
+      // Nothing changed: it just closes.
+      expect((await leave('back-0')).preventDefault).not.toHaveBeenCalled();
+
+      await act(async () => {
+        fireEvent.changeText(screen.getByDisplayValue('Areas treated: top lip'), 'Areas treated: chin');
+      });
+      expect((await leave('back-1')).preventDefault).toHaveBeenCalled();
+      expect(screen.getByText(TR_COPY.leaveTitle)).toBeTruthy();
+      expect(mockNavigation.dispatch).not.toHaveBeenCalled();
+      await act(async () => {
+        fireEvent.press(screen.getByText(TR_COPY.leaveCancel));
+      });
+
+      // Back in signal: it saves, then closes without a question.
+      onlineManager.setOnline(true);
+      await leave('back-2');
+      await waitFor(() => expect(mockNavigation.dispatch).toHaveBeenCalledWith('back-2'));
+      expect(mockSave).toHaveBeenCalledWith('tok', 'r-1', expect.objectContaining({ note: 'Areas treated: chin' }));
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
 
   it('deletes with a reason, then goes back', async () => {
     mockParams = { id: 'r-1', guestId: 'g-1' };

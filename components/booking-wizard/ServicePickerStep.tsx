@@ -4,6 +4,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import { NoServicesEmptyState } from '@/components/booking-wizard/NoServicesEmptyState';
 import { StaffDurationControl } from '@/components/booking-wizard/StaffDurationControl';
+import { FollowOnOffer } from '@/components/booking-wizard/ConfirmExtras';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -90,6 +91,10 @@ type ServicePickerStepProps = {
   onAddSomeoneElse?: (
     picks: { option: AppointmentServiceOption; durationOverride: number | null }[],
   ) => void;
+  /** Multi: what goes with the ticked services, offered in the bar and never in the way (AD-2). */
+  followOnOffer?: (
+    picks: { option: AppointmentServiceOption; durationOverride: number | null }[],
+  ) => { text: string; onOpen: () => void } | null;
 };
 
 /** One line of the picker bar: what is ticked, at the length it will be booked. */
@@ -314,6 +319,7 @@ export function ServicePickerStep({
   onToggleService,
   onClearSelection,
   onContinueSelection,
+  followOnOffer,
   initialDurationOverrides,
   overrideToggle,
   overrideAvailability = false,
@@ -396,6 +402,7 @@ export function ServicePickerStep({
   );
   const pickerFull = picks.length >= maxPicks;
   const bar = pickerBarSummary(picks);
+  const offer = followOnOffer?.(picks.map((p) => ({ option: p.row.option, durationOverride: p.durationOverride }))) ?? null;
 
   if (isLoading) {
     return <LoadingState message="Loading services…" />;
@@ -589,6 +596,7 @@ export function ServicePickerStep({
               }
             />
           </View>
+          {offer ? <FollowOnOffer {...offer} /> : null}
           {onAddSomeoneElse ? (
             <Button
               label="Add a service with someone else"

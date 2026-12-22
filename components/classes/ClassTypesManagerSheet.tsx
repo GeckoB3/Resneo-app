@@ -340,7 +340,7 @@ export function ClassTypesManagerSheet({ visible, onClose }: ClassTypesManagerSh
                         </Text>
                       ) : (
                         <Text variant="caption" tone="danger">
-                          No calendar column
+                          No calendar
                         </Text>
                       )}
                       <Text variant="caption" tone="muted">

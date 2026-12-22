@@ -13,6 +13,10 @@ describe('keepsRequestId', () => {
     expect(keepsRequestId(new ApiError('Something went wrong.', 500, { error: 'Something went wrong.' }))).toBe(true);
     expect(keepsRequestId(new ApiError('Busy', 503, {}))).toBe(true);
     expect(keepsRequestId(new ApiError('The card question failed.', 502, {}))).toBe(false);
+    // How `apiFetch` reports a dropped connection, a timeout and an answer it could not read.
+    expect(keepsRequestId(new ApiError('You seem to be offline.', 0))).toBe(true);
+    expect(keepsRequestId(new ApiError('That took too long.', 408))).toBe(true);
+    expect(keepsRequestId(new ApiError('Something went wrong.', 502))).toBe(true);
     expect(keepsRequestId(new ApiError('Declined', 402, { code: 'CARD_DECLINED' }))).toBe(false);
     expect(keepsRequestId(new ApiError('Too much', 409, { code: 'POS_PAYMENT_TOO_LARGE' }))).toBe(false);
   });

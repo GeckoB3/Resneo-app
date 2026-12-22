@@ -14,6 +14,7 @@ function status(partial: Partial<Parameters<typeof goLiveState>[0] & object> = {
     onboarding_completed: false,
     profile_complete: true,
     availability_set: true,
+    guest_booking_ready: true,
     ...partial,
   };
 }
@@ -30,7 +31,7 @@ describe('hasOpeningHours', () => {
 
 describe('goLiveState (the web bar: profile, opening hours, one calendar)', () => {
   it('is ready when all three are done', () => {
-    expect(goLiveState(status(), OPEN_MONDAY)).toEqual({ show: true, missing: [], ready: true });
+    expect(goLiveState(status(), OPEN_MONDAY)).toEqual({ show: true, missing: [], ready: true, bookable: true });
   });
 
   it('lists what is missing, each with the app screen that does it', () => {
@@ -41,6 +42,21 @@ describe('goLiveState (the web bar: profile, opening hours, one calendar)', () =
       ['Set your opening hours', '/manage/hours'],
       ['Add a calendar', '/availability?tab=team'],
     ]);
+  });
+
+  it('asks for something to book, in the business\'s own terms, without holding Go live back (AS-1)', () => {
+    const empty = goLiveState(status({ guest_booking_ready: false }), OPEN_MONDAY);
+    expect(empty).toMatchObject({ ready: true, bookable: false });
+    expect(empty.missing.map((m) => [m.label, m.route])).toEqual([
+      ['Add your first service', '/manage/services?setup=ai'],
+    ]);
+    const classes = goLiveState(status({ guest_booking_ready: false, booking_model: 'class_session' }), OPEN_MONDAY);
+    expect(classes.missing.map((m) => [m.label, m.route])).toEqual([['Add your first class', '/classes']]);
+    // An older server that does not say is not accused of an empty page.
+    expect(goLiveState(status({ guest_booking_ready: undefined }), OPEN_MONDAY)).toMatchObject({
+      bookable: true,
+      missing: [],
+    });
   });
 
   it('is hidden once set-up is finished, for team members, and before the status loads', () => {

@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
@@ -104,6 +105,12 @@ export function StaffServiceOverrideSheet({
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [visible, merged]);
 
+  const changed = useChangedSinceOpen(
+    visible ? merged : null,
+    JSON.stringify([name, description, duration, buffer, price, requireDeposit, deposit, colour]),
+  );
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: updateOverride.isPending });
+
   if (!service || !flags || !merged) return null;
 
   const multipleCalendars = calendarChoices.length > 1;
@@ -158,7 +165,7 @@ export function StaffServiceOverrideSheet({
   }
 
   return (
-    <Sheet visible={visible} onClose={onClose} maxHeight="90%" fill>
+    <Sheet visible={visible} {...sheetProps} maxHeight="90%" fill>
       <View style={styles.bodyWrap}>
         <Text variant="overline" tone="muted">
           Your settings
@@ -333,7 +340,7 @@ export function StaffServiceOverrideSheet({
         </ScrollView>
 
         <View style={styles.actions}>
-          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={onClose} />
+          <Button label="Cancel" variant="secondary" style={styles.flex1} onPress={requestClose} />
           <Button
             label="Save changes"
             style={styles.flex1}

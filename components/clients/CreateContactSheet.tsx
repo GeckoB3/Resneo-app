@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import {
@@ -31,16 +32,25 @@ type CreateContactSheetProps = {
  * exists returns their existing record instead of a duplicate.
  */
 export function CreateContactSheet({ visible, onClose, onCreated, clientNoun = 'client' }: CreateContactSheetProps) {
+  const [typed, setTyped] = useState(false);
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: typed, onClose });
   return (
-    <Sheet visible={visible} onClose={onClose} maxHeight="88%">
-      <CreateContactForm onCancel={onClose} onCreated={onCreated} clientNoun={clientNoun} />
+    <Sheet visible={visible} {...sheetProps} maxHeight="88%">
+      <CreateContactForm
+        onCancel={requestClose}
+        onCreated={onCreated}
+        onTypedChange={setTyped}
+        clientNoun={clientNoun}
+      />
     </Sheet>
   );
 }
 
 type CreateContactFormProps = {
-  /** Cancel, after the form has cleared itself. */
+  /** Cancel. The form is not cleared first, so a sheet can ask before it closes. */
   onCancel: () => void;
+  /** Whether anything is typed in the form, for the sheet's question before it closes. */
+  onTypedChange?: (typed: boolean) => void;
   /** Called after successful creation with the new guest's id. */
   onCreated: (guestId: string) => void;
   clientNoun?: string;
@@ -59,6 +69,7 @@ type CreateContactFormProps = {
 export function CreateContactForm({
   onCancel,
   onCreated,
+  onTypedChange,
   clientNoun = 'client',
   initialName = '',
   intro,
@@ -92,6 +103,12 @@ export function CreateContactForm({
     email.trim() !== '' ||
     phone.trim() !== '';
 
+  // Gone from the screen, saved or discarded: nothing typed any more.
+  useEffect(() => {
+    onTypedChange?.(hasIdentity);
+    return () => onTypedChange?.(false);
+  }, [hasIdentity, onTypedChange]);
+
   const hasReachableDetail = email.trim() !== '' || phone.trim() !== '';
 
   function resetForm() {
@@ -101,11 +118,6 @@ export function CreateContactForm({
     setPhone('');
     setError(null);
     setFieldErrors({});
-  }
-
-  function handleClose() {
-    resetForm();
-    onCancel();
   }
 
   async function handleSave() {
@@ -202,7 +214,7 @@ export function CreateContactForm({
           label="Cancel"
           variant="secondary"
           style={styles.flex1}
-          onPress={handleClose}
+          onPress={onCancel}
           disabled={mutation.isPending}
         />
         <Button

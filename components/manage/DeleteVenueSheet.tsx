@@ -144,7 +144,7 @@ export function DeleteVenueSheet({ visible, venueName, canAct = true, onClose }:
         <Text variant="subheading">Delete this business</Text>
         <Text variant="caption" tone="muted">
           Permanently removes this business and all of its data: bookings, contacts, staff, services,
-          uploaded files, and linked-account connections. This cannot be undone once the grace
+          uploaded files, and links with other businesses. This cannot be undone once the grace
           period ends.
         </Text>
       </View>

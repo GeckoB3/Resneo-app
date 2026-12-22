@@ -72,6 +72,34 @@ export interface TakingsDispute {
   movement_pence: number;
 }
 
+/** One period, or the whole range, of "What you took" (UX audit MO-1). Signed pence, after refunds. */
+export interface SimpleTakingsFigures {
+  cash_pence: number;
+  card_pence: number;
+  online_pence: number;
+  other_pence: number;
+  total_pence: number;
+  /** What was given back, already taken off the figures above: zero or negative. */
+  refunds_pence: number;
+  /** On top of the total. */
+  tips_pence: number;
+}
+
+/** `GET /api/venue/reports/takings?view=simple`: the parts the short Takings tab shows. */
+export interface SimpleTakingsPayload {
+  from: string;
+  to: string;
+  grain: ReportGrain;
+  today: string;
+  currency: string;
+  estimated?: { note: string | null };
+  simple: {
+    totals: SimpleTakingsFigures;
+    by_period: ({ period_start: string; period_end: string } & SimpleTakingsFigures)[];
+  };
+  can_export?: boolean;
+}
+
 export interface TakingsPayload {
   from: string;
   to: string;

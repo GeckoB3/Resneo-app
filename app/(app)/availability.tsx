@@ -1,5 +1,5 @@
 /**
- * Availability Settings — the web's four tabs, one screen:
+ * Calendar availability — the web's four tabs, one screen:
  *
  *   Calendars (admin only) · Availability · Breaks · Closures & amended hours
  *
@@ -33,6 +33,7 @@ import {
 } from '@/components/availability/BreaksEditor';
 import { ScheduleTimelineSheet } from '@/components/availability/ScheduleTimelineSheet';
 import { HoursMismatchAdvice } from '@/components/availability/HoursMismatchAdvice';
+import { useBusinessHoursOffer } from '@/components/availability/useBusinessHoursOffer';
 import { TeamLeaveCalendar } from '@/components/availability/TeamLeaveCalendar';
 import {
   WORKING_HOURS_READ_ONLY_HINT,
@@ -42,9 +43,11 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { ConfirmPanel } from '@/components/ui/ConfirmPanel';
+import { AvailabilityTabStrip } from '@/components/availability/AvailabilityTabStrip';
 import { LeaveClashesPanel } from '@/components/availability/LeaveClashesPanel';
 import { leaveClashesFrom, leaveOverBookings, type LeaveClashList } from '@/lib/availability/leave-clashes';
 import { DatePickerField } from '@/components/ui/DatePickerField';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -74,6 +77,7 @@ import {
   visibleAvailabilityTabs,
   type AvailabilityTab,
 } from '@/lib/availability/availability-tabs';
+import { LEAVE_REASONS, leaveFromReason, leaveReasonLabel, reasonFromLeave, type LeaveReason } from '@/lib/calendar/leave-reasons';
 import { appointmentCalendarsOf, isResourceCalendar } from '@/lib/calendar/schedule-calendars';
 import { addDaysToDateStr } from '@/lib/dates/venue-dates';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
@@ -95,9 +99,9 @@ import { useStaffMe } from '@/lib/queries/useStaffMe';
 import { useToast } from '@/providers/ToastProvider';
 import { useVenueContext } from '@/providers/VenueProvider';
 import { calendarSetupSections } from '@/lib/booking/venue-models';
-import { fonts, minTouchTarget, radius, spacing } from '@/theme/index';
+import { minTouchTarget, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
-import type { LeavePeriod, LeaveType } from '@/types/availability-manage';
+import type { LeavePeriod } from '@/types/availability-manage';
 import type { Practitioner } from '@/types/practitioner';
 import { CONFIRM_ARM_MS } from '@/lib/ui/confirm-arm';
 
@@ -105,17 +109,6 @@ type Tab = AvailabilityTab;
 
 /** How far the Upcoming and Past lists reach either side of today. */
 const RANGE_DAYS = 90;
-
-// ---- Leave type display labels (web parity) --------------------------------
-const LEAVE_TYPE_LABELS: Record<string, string> = {
-  annual: 'Closed',
-  sick: 'Unavailable',
-  other: 'Other',
-};
-
-function leaveTypeLabel(t: string): string {
-  return LEAVE_TYPE_LABELS[t] ?? t;
-}
 
 /** One line of the closures list: a leave period, or a run of amended hours (web #187). */
 type ClosureItem = { key: string; sort: string; ended: boolean } & (
@@ -147,50 +140,6 @@ function pickScheduleCalendarId(
   const staff = calendars.filter((c) => !isResourceCalendar(c));
   return (
     staff.find((c) => ownIds.has(c.id))?.id ?? staff[0]?.id ?? calendars[0]?.id ?? null
-  );
-}
-
-// ---- The tab strip -------------------------------------------------------------
-function TabStrip({
-  tabs,
-  value,
-  onChange,
-}: {
-  tabs: { key: Tab; label: string }[];
-  value: Tab;
-  onChange: (tab: Tab) => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.tabStrip, { borderBottomColor: colors.border }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.tabStripContent}>
-        {tabs.map((t) => {
-          const selected = t.key === value;
-          return (
-            <Pressable
-              key={t.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              onPress={() => onChange(t.key)}
-              style={({ pressed }) => [
-                styles.tab,
-                { borderBottomColor: selected ? colors.brand : 'transparent' },
-                pressed ? { opacity: 0.7 } : null,
-              ]}>
-              <Text
-                variant="bodyMedium"
-                color={selected ? colors.text : colors.textSecondary}
-                style={selected ? styles.tabLabelSelected : null}>
-                {t.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-    </View>
   );
 }
 
@@ -329,6 +278,9 @@ export default function AvailabilityScreen() {
    * which wiped an editor-local banner the moment it appeared.
    */
   const [hoursAdvice, setHoursAdvice] = useState<string | null>(null);
+  /** The offers to open the business for longer too (AS-4), held here for the same reason. */
+  const weekly = useBusinessHoursOffer({ canChange: isAdmin });
+  const dated = useBusinessHoursOffer({ canChange: isAdmin });
   // Past entries are real (web lists the displayed month either way), so the
   // lists reach back as far as they reach forward.
   const listFrom = addDaysToDateStr(today, -RANGE_DAYS);
@@ -387,7 +339,7 @@ export default function AvailabilityScreen() {
   const [startMinutes, setStartMinutes] = useState(12 * 60);
   const [endMinutes, setEndMinutes] = useState(13 * 60);
   const [reason, setReason] = useState('');
-  const [leaveType, setLeaveType] = useState<LeaveType>('annual');
+  const [leaveReason, setLeaveReason] = useState<LeaveReason>('annual');
   const [sheetError, setSheetError] = useState<string | null>(null);
   /**
    * The sheet's two kinds of entry (web #187): a closure (leave, hard) or
@@ -404,6 +356,22 @@ export default function AvailabilityScreen() {
   const [amendedAck, setAmendedAck] = useState<{ message: string } | null>(null);
   // Time off over appointments (DD-19): the list to confirm, or what is still in that time once saved.
   const [leaveClash, setLeaveClash] = useState<{ mode: 'confirm' | 'saved'; list: LeaveClashList } | null>(null);
+
+  const entryChanged = useChangedSinceOpen(
+    sheetOpen,
+    JSON.stringify([
+      entryKind, practitionerId, applyToAll, date, endDate, blockType, startMinutes, endMinutes, reason, leaveReason,
+      hoursPeriods,
+    ]),
+  );
+  // Closing with something filled in asks first (UX audit RE-9), unless the time off has been saved.
+  const entryGuard = useDiscardGuard({
+    dirty: entryChanged && leaveClash?.mode !== 'saved',
+    onClose: () => {
+      setSheetOpen(false);
+      setLeaveClash(null);
+    },
+  });
 
   function defaultPractitionerId(): string | null {
     if (!isAdmin) return selectablePractitioners[0]?.id ?? null;
@@ -427,7 +395,7 @@ export default function AvailabilityScreen() {
     setStartMinutes(12 * 60);
     setEndMinutes(13 * 60);
     setReason('');
-    setLeaveType('annual');
+    setLeaveReason('annual');
     setEntryKind(kind);
     setHoursPeriods([{ start: 9 * 60, end: 17 * 60 }]);
     setAmendedAck(null);
@@ -463,7 +431,7 @@ export default function AvailabilityScreen() {
 
   function openEditLeave(period: LeavePeriod) {
     if (!ownsCalendar(period.practitioner_id)) {
-      toast.error('You can only edit closures on your own calendar.');
+      toast.error('You can only edit time off on your own calendar.');
       return;
     }
     setEditingLeaveId(period.id);
@@ -473,8 +441,9 @@ export default function AvailabilityScreen() {
     setPractitionerId(period.practitioner_id);
     setDate(period.start_date);
     setEndDate(period.end_date);
-    setLeaveType((period.leave_type as LeaveType) || 'annual');
-    setReason(period.notes ?? '');
+    const stored = reasonFromLeave(period);
+    setLeaveReason(stored.reason);
+    setReason(stored.notes);
     if (period.unavailable_start_time && period.unavailable_end_time) {
       setBlockType('window');
       setStartMinutes(timeStringToMinutes(period.unavailable_start_time));
@@ -492,7 +461,7 @@ export default function AvailabilityScreen() {
   /** Load a run of amended hours back into the sheet (web: `editAmended`). */
   function openEditAmended(row: AmendedHoursEntry) {
     if (!ownsCalendar(row.calendar_id)) {
-      toast.error('You can only amend hours on your own calendar.');
+      toast.error('You can only change hours on your own calendar.');
       return;
     }
     setEditingLeaveId(null);
@@ -571,11 +540,12 @@ export default function AvailabilityScreen() {
       return;
     }
     setSheetError(null);
+    dated.clearOffer();
+    const forAll = !editingAmended && applyToAll;
+    const calendarId = editingAmended?.calendar_id ?? practitionerId;
     try {
       await putAmended.mutateAsync({
-        ...(!editingAmended && applyToAll
-          ? { apply_to_all_active: true }
-          : { practitioner_id: editingAmended?.calendar_id ?? practitionerId! }),
+        ...(forAll ? { apply_to_all_active: true } : { practitioner_id: calendarId! }),
         date_start: date,
         date_end: endDate,
         periods: normalised.periods,
@@ -588,7 +558,16 @@ export default function AvailabilityScreen() {
       setAmendedAck(null);
       hapticSuccess();
       setSheetOpen(false);
-      toast.success(editingAmended ? 'Amended hours updated.' : 'Amended hours saved.');
+      toast.success(editingAmended ? 'Different hours updated.' : 'Different hours saved.');
+      // Longer than the business: clients still cannot book the extra time, so offer to open it (AS-4).
+      void dated.offerDates({
+        calendarId: forAll ? null : calendarId,
+        calendarName: forAll ? null : practitionerName(calendarId),
+        periods: normalised.periods,
+        from: date,
+        to: endDate,
+        openingHours: venue?.opening_hours,
+      });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && isRequiresConfirmationBody(e.body)) {
         hapticWarning();
@@ -628,6 +607,7 @@ export default function AvailabilityScreen() {
 
       // CLS-3: the classes this calendar teaches in that time, named back after the save.
       let classWarning: string | null = null;
+      const stored = leaveFromReason(leaveReason, reason);
       const confirm = confirmClashes ? { confirm_clashes: true as const } : {};
       let saved: unknown;
       if (editingLeaveId) {
@@ -636,8 +616,7 @@ export default function AvailabilityScreen() {
           id: editingLeaveId,
           start_date: date,
           end_date: endDate,
-          leave_type: leaveType,
-          notes: reason.trim() || null,
+          ...stored,
           unavailable_start_time: unavailableStart,
           unavailable_end_time: unavailableEnd,
         });
@@ -647,8 +626,8 @@ export default function AvailabilityScreen() {
           ...(applyToAll ? { apply_to_all_active: true } : { practitioner_id: practitionerId! }),
           start_date: date,
           end_date: endDate,
-          leave_type: leaveType,
-          ...(reason.trim() ? { notes: reason.trim() } : {}),
+          leave_type: stored.leave_type,
+          ...(stored.notes ? { notes: stored.notes } : {}),
           unavailable_start_time: unavailableStart,
           unavailable_end_time: unavailableEnd,
         });
@@ -661,7 +640,7 @@ export default function AvailabilityScreen() {
       setLeaveClash(null);
       setSheetOpen(false);
       if (classWarning) toast.info(classWarning, { duration: 12000 });
-      else toast.success(editingLeaveId ? 'Closure updated.' : 'Closure added to the calendar.');
+      else toast.success(editingLeaveId ? 'Time off updated.' : 'Time off added to the calendar.');
     } catch (e) {
       hapticWarning();
       const clashes = leaveOverBookings(e);
@@ -682,7 +661,7 @@ export default function AvailabilityScreen() {
         date_end: row.date_end,
       });
       if (editingAmended && amendedKey(editingAmended) === key) setSheetOpen(false);
-      toast.success('Amended hours removed. The dates go back to the usual hours.');
+      toast.success('Those hours are removed. The dates go back to the usual hours.');
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Could not remove. An error occurred.');
     } finally {
@@ -701,7 +680,7 @@ export default function AvailabilityScreen() {
     try {
       await deleteLeave.mutateAsync(leaveId);
       if (editingLeaveId === leaveId) setSheetOpen(false);
-      toast.success('Closure removed from the calendar.');
+      toast.success('Time off removed. The calendar goes back to its usual hours.');
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : 'Could not remove. An error occurred.');
     } finally {
@@ -775,7 +754,6 @@ export default function AvailabilityScreen() {
   // ---- Rows of the Upcoming / Past lists ---------------------------------------
   function renderClosureItem(item: ClosureItem) {
     const isHours = item.type === 'hours';
-    const row = item.row;
     const calendarId = isHours ? item.row.calendar_id : item.row.practitioner_id;
     const canManage = ownsCalendar(calendarId);
     const key = item.key;
@@ -785,7 +763,7 @@ export default function AvailabilityScreen() {
     const partial =
       !isHours && Boolean(item.row.unavailable_start_time && item.row.unavailable_end_time);
     const chip = isHours
-      ? { label: 'Amended hours', surface: colors.warningSurface, ink: colors.warning }
+      ? { label: 'Different hours', surface: colors.warningSurface, ink: colors.warning }
       : partial
         ? { label: 'Part day', surface: colors.infoSurface, ink: colors.info }
         : { label: 'All day', surface: colors.dangerSurface, ink: colors.danger };
@@ -800,7 +778,7 @@ export default function AvailabilityScreen() {
     const calendarName = isHours
       ? item.row.calendar_name
       : (item.row.practitioner_name ?? practitionerName(item.row.practitioner_id));
-    const note = isHours ? item.row.reason : item.row.notes;
+    const note = isHours ? item.row.reason : reasonFromLeave(item.row).notes;
     const onEdit = () => (isHours ? openEditAmended(item.row) : openEditLeave(item.row));
     const onRemove = () =>
       isHours ? void handleDeleteAmended(item.row) : void handleDeleteLeave(item.row.id);
@@ -830,7 +808,7 @@ export default function AvailabilityScreen() {
           <Text variant="caption" tone="muted" numberOfLines={2}>
             {calendarName}
             {times ? ` · ${times}` : ''}
-            {!isHours ? ` · ${leaveTypeLabel((row as LeavePeriod).leave_type)}` : ''}
+            {!isHours ? ` · ${leaveReasonLabel(item.row)}` : ''}
             {note ? ` · ${note}` : ''}
           </Text>
         </View>
@@ -899,6 +877,7 @@ export default function AvailabilityScreen() {
           actionHref="/manage/hours"
           onDismiss={() => setHoursAdvice(null)}
         />
+        {weekly.offerCard}
         {renderCalendarSelector()}
 
         {/* How calendar hours and business hours work together (web banner). */}
@@ -941,7 +920,15 @@ export default function AvailabilityScreen() {
               venueOpeningHours={venue?.opening_hours}
               readOnly={!canEditSelected}
               readOnlyHint={!isAdmin ? WORKING_HOURS_READ_ONLY_HINT : undefined}
-              onAdvice={setHoursAdvice}
+              onSaved={(workingHours) => {
+                setHoursAdvice(null);
+                void weekly.offerWeekly({
+                  calendarId: selectedCalendar.id,
+                  calendarName: selectedCalendar.name,
+                  workingHours,
+                  openingHours: venue?.opening_hours,
+                });
+              }}
             />
           </Card>
         ) : null}
@@ -1029,24 +1016,26 @@ export default function AvailabilityScreen() {
         <Card>
           <EmptyState
             title="No calendars yet"
-            message="Add calendars first to set full-day closures and unavailability."
+            message="Add a calendar first, then set its time off."
           />
         </Card>
       );
     }
-    if (leaveQuery.isError) {
+    // Paused is no signal: without an answer, "no time off" would be a guess.
+    if (leaveQuery.isError || (!leaveQuery.data && leaveQuery.isPaused)) {
       return (
         <ErrorState
-          title="Could not load calendar unavailability"
+          title="Could not load time off"
           message={
             leaveQuery.error instanceof ApiError
               ? leaveQuery.error.message
-              : 'Could not load closures.'
+              : 'Check your connection and try again.'
           }
           onRetry={() => void leaveQuery.refetch()}
         />
       );
     }
+    const amendedUnread = amendedQuery.isError || (!amendedQuery.data && amendedQuery.isPaused);
     const filterChips = isAdmin ? appointmentCalendars : selectablePractitioners;
     return (
       <>
@@ -1071,7 +1060,7 @@ export default function AvailabilityScreen() {
         {!canManageUnavailability ? (
           <Text variant="caption" tone="muted">
             You cannot manage calendar unavailability until your account is assigned to a
-            calendar. Ask an admin to link your staff profile to the right calendar column.
+            calendar. Ask an admin to link your staff profile to the right calendar.
           </Text>
         ) : null}
 
@@ -1102,8 +1091,9 @@ export default function AvailabilityScreen() {
           </ScrollView>
         ) : null}
 
+        {dated.offerCard}
         {canManageUnavailability ? (
-          <Button label="New entry" onPress={() => openNewEntry()} />
+          <Button label="Add time off or different hours" onPress={() => openNewEntry()} />
         ) : null}
 
         <TeamLeaveCalendar
@@ -1118,10 +1108,10 @@ export default function AvailabilityScreen() {
 
         <Card>
           <Text variant="label">Upcoming</Text>
-          {amendedQuery.isError ? (
+          {amendedUnread ? (
             <View style={styles.inlineError}>
               <Text variant="caption" tone="danger" style={styles.flex1}>
-                Could not load amended hours.
+                Could not load different hours.
               </Text>
               <Button
                 label="Retry"
@@ -1133,8 +1123,11 @@ export default function AvailabilityScreen() {
           ) : null}
           {closureItems.length === 0 ? (
             <Text variant="caption" tone="muted" style={styles.groupHeading}>
-              No closures or amended hours for this calendar. Tap dates on the calendar to add
-              one.
+              {leaveQuery.data && amendedQuery.data
+                ? 'No time off or different hours. Tap dates on the calendar to add some.'
+                : amendedUnread
+                  ? 'No time off to show.'
+                  : 'Loading…'}
             </Text>
           ) : (
             <>
@@ -1142,7 +1135,7 @@ export default function AvailabilityScreen() {
                 <View style={styles.list}>{upcomingItems.map(renderClosureItem)}</View>
               ) : (
                 <Text variant="caption" tone="muted" style={styles.groupHeading}>
-                  No upcoming closures or amended hours.
+                  No upcoming time off or different hours.
                 </Text>
               )}
 
@@ -1186,17 +1179,17 @@ export default function AvailabilityScreen() {
 
   return (
     <Screen scroll={false} padded={false}>
-      <Stack.Screen options={{ headerShown: true, title: 'Availability Settings' }} />
+      <Stack.Screen options={{ headerShown: true, title: 'Calendar availability' }} />
 
       {isLoading ? (
         <DetailSkeleton />
-      ) : practitionersQuery.isError ? (
+      ) : practitionersQuery.isError || (!practitionersQuery.data && practitionersQuery.isPaused) ? (
         <View style={styles.stateWrap}>
           <ErrorState
             message={
               practitionersQuery.error instanceof ApiError
                 ? practitionersQuery.error.message
-                : 'Could not load availability.'
+                : 'We could not load your calendars. Check your connection and try again.'
             }
             onRetry={refetchAll}
           />
@@ -1209,7 +1202,7 @@ export default function AvailabilityScreen() {
               admins can adjust everyone.
             </Text>
           ) : null}
-          <TabStrip tabs={visibleTabs} value={tab} onChange={setTab} />
+          <AvailabilityTabStrip tabs={visibleTabs} value={tab} onChange={setTab} />
 
           {tab === 'team' ? (
             <BookableCalendarsManager />
@@ -1228,13 +1221,13 @@ export default function AvailabilityScreen() {
       )}
 
       {/* One sheet for a closure or a run of amended hours (web: the form). */}
-      <Sheet visible={sheetOpen} onClose={() => (setSheetOpen(false), setLeaveClash(null))} maxHeight="92%">
+      <Sheet visible={sheetOpen} {...entryGuard.sheetProps} maxHeight="92%">
         <ScrollView
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.sheetBody}>
           <Text variant="overline" tone="muted">
-            {editingLeaveId ? 'Edit block' : editingAmended ? 'Edit amended hours' : 'New entry'}
+            {editingLeaveId ? 'Edit time off' : editingAmended ? 'Edit different hours' : 'Add time off or different hours'}
           </Text>
 
           {/* Entry type (web #187): a closure, or working different hours. Create only. */}
@@ -1242,7 +1235,7 @@ export default function AvailabilityScreen() {
             <>
               <Segmented
                 options={[
-                  { value: 'closed', label: 'Closed' },
+                  { value: 'closed', label: 'Time off' },
                   { value: 'hours', label: 'Working different hours' },
                 ]}
                 value={entryKind}
@@ -1255,7 +1248,7 @@ export default function AvailabilityScreen() {
               <Text variant="caption" tone="muted">
                 {entryKind === 'hours'
                   ? 'Open on these dates with these hours.'
-                  : 'All day, or a window each day.'}
+                  : 'All day, or part of each day.'}
               </Text>
             </>
           ) : null}
@@ -1267,8 +1260,8 @@ export default function AvailabilityScreen() {
                 <Text variant="bodyMedium">Apply to all active calendars</Text>
                 <Text variant="caption" tone="muted">
                   {entryKind === 'hours'
-                    ? 'Same dates and hours on every active calendar column at once.'
-                    : 'Same dates and times on every active calendar column at once.'}
+                    ? 'Same dates and hours on every active calendar at once.'
+                    : 'Same dates and times on every active calendar at once.'}
                 </Text>
               </View>
               <Switch
@@ -1401,13 +1394,13 @@ export default function AvailabilityScreen() {
           ) : (
             <>
               <Text variant="caption" tone="muted">
-                All day blocks the whole day. A time window blocks that window on every date in
-                the range.
+                All day takes the whole day off. Part of each day takes the same times off on every
+                date in the range.
               </Text>
               <Segmented
                 options={[
                   { value: 'allday', label: 'All day' },
-                  { value: 'window', label: 'Time window' },
+                  { value: 'window', label: 'Part of each day' },
                 ]}
                 value={blockType}
                 onChange={setBlockType}
@@ -1438,17 +1431,16 @@ export default function AvailabilityScreen() {
               ) : null}
               <View style={styles.field}>
                 <Text variant="label" tone="secondary">
-                  Label (optional)
+                  Reason
                 </Text>
-                <Segmented
-                  options={[
-                    { value: 'annual', label: 'Closed' },
-                    { value: 'sick', label: 'Unavailable' },
-                    { value: 'other', label: 'Other' },
-                  ]}
-                  value={leaveType}
-                  onChange={setLeaveType}
-                />
+                <View style={styles.reasonRow}>
+                  {LEAVE_REASONS.map((r) => (
+                    <Chip key={r.value} label={r.label} selected={leaveReason === r.value} onPress={() => setLeaveReason(r.value)} />
+                  ))}
+                </View>
+                <Text variant="caption" tone="muted">
+                  Clients never see the reason. On the diary the time shows as Closed, Unavailable or On leave.
+                </Text>
               </View>
             </>
           )}
@@ -1460,10 +1452,10 @@ export default function AvailabilityScreen() {
             placeholder={
               entryKind === 'hours'
                 ? 'e.g. Late opening for the fair'
-                : 'e.g. Training day, equipment maintenance'
+                : 'e.g. Back on Monday 14th'
             }
             // The server caps closure notes at 500 characters, an amended-hours note at 200.
-            maxLength={entryKind === 'closed' ? 500 : AMENDED_HOURS_MAX_REASON_LENGTH}
+            maxLength={entryKind === 'closed' ? (leaveReason === 'training' ? 490 : 500) : AMENDED_HOURS_MAX_REASON_LENGTH}
           />
 
           {/* What the hours form is about to do to leave and to the venue's hours (web #187). */}
@@ -1520,10 +1512,10 @@ export default function AvailabilityScreen() {
                   label="Cancel"
                   variant="secondary"
                   style={styles.flex1}
-                  onPress={() => setSheetOpen(false)}
+                  onPress={entryGuard.requestClose}
                 />
                 <Button
-                  label={editing ? 'Save changes' : 'Add to calendar'}
+                  label={editing ? 'Save changes' : entryKind === 'hours' ? 'Add different hours' : 'Add time off'}
                   style={styles.flex1}
                   loading={saving}
                   disabled={
@@ -1541,8 +1533,8 @@ export default function AvailabilityScreen() {
                     pendingConfirm === 'sheet-delete'
                       ? 'Tap to confirm'
                       : editingAmended
-                        ? 'Delete these amended hours'
-                        : 'Delete this closure'
+                        ? 'Remove these hours'
+                        : 'Remove this time off'
                   }
                   variant="ghost"
                   loading={deletingCurrent}
@@ -1578,22 +1570,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.base,
     paddingTop: spacing.sm,
   },
-  tabStrip: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  tabStripContent: {
-    paddingHorizontal: spacing.base,
-    gap: spacing.base,
-  },
-  tab: {
-    minHeight: minTouchTarget,
-    justifyContent: 'center',
-    paddingVertical: spacing.sm,
-    borderBottomWidth: 2,
-  },
-  tabLabelSelected: {
-    fontFamily: fonts.bold,
-  },
   content: {
     padding: spacing.base,
     gap: spacing.base,
@@ -1601,6 +1577,7 @@ const styles = StyleSheet.create({
   selector: {
     gap: spacing.xs,
   },
+  reasonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chipRow: {
     gap: spacing.sm,
     paddingVertical: spacing.xs,

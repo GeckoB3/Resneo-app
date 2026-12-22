@@ -86,6 +86,8 @@ export const posPaths = {
   voucherPdf: (voucherId: string) => `/api/venue/pos/vouchers/${encodeURIComponent(voucherId)}/pdf`,
   guestStoredValue: (guestId: string) => `/api/venue/guests/${encodeURIComponent(guestId)}/stored-value`,
   reportAccess: '/api/venue/reports/pos-access',
+  // "Take an amount" (UX audit MO-2): GET what it offers, POST the amount. Works without Checkout.
+  takeAmount: '/api/venue/pos/take-amount',
   // "Needs your attention" on Checkout (UX spec §2.2), admins only.
   alerts: '/api/venue/pos/alerts',
   takings: (query: string) => `/api/venue/reports/takings?${query}`,
@@ -239,13 +241,19 @@ export function isRequestReused(error: unknown): boolean {
 
 /**
  * Whether a failed money write tries again with the same request id (web `retryKeepsRequestId`): a
- * lost answer or a server error (5xx other than 502, which is a definite refusal) may have been
- * recorded, so the retry must be the same request, which the server replays instead of recording
- * it twice. Any other refusal took nothing, so the next try is a new request.
+ * lost answer or a server error may have been recorded, so the retry must be the same request, which
+ * the server replays instead of recording it twice. Any other refusal took nothing, so the next try
+ * is a new request.
+ *
+ * Here a lost answer is an `ApiError` too (`apiFetch`): status 0 when the connection dropped, 408
+ * when nothing came back in time, and 502 with no body when what came back could not be read. A 502
+ * the server wrote itself has a body, and is a definite refusal.
  */
 export function keepsRequestId(error: unknown): boolean {
   if (!(error instanceof ApiError)) return true;
-  return error.status >= 500 && error.status !== 502;
+  if (error.status === 0 || error.status === 408) return true;
+  if (error.status === 502) return error.body === undefined;
+  return error.status >= 500;
 }
 
 /** `POS_BOOKING_ON_OTHER_SALE` names the other sale. */

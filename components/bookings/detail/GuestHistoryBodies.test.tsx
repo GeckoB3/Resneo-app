@@ -1,9 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush }),
-}));
 
 let mockGuestDetail: { isLoading: boolean; data?: unknown } = { isLoading: false };
 jest.mock('@/lib/queries/useGuestDetail', () => ({
@@ -53,7 +50,7 @@ describe('GuestHistoryBody', () => {
         ],
       },
     };
-    await render(<GuestHistoryBody guestId="g1" currentBookingId="b1" />);
+    await render(<GuestHistoryBody guestId="g1" currentBookingId="b1" leaveTo={mockPush} />);
     expect(screen.queryByText('This visit')).toBeNull();
     expect(screen.getByText('Cut')).toBeTruthy();
     await fireEvent.press(screen.getByText('Cut'));
@@ -61,7 +58,7 @@ describe('GuestHistoryBody', () => {
   });
 
   it('rebooks a past visit with its service and person', async () => {
-    await render(<GuestHistoryBody guestId="g1" currentBookingId="b1" />);
+    await render(<GuestHistoryBody guestId="g1" currentBookingId="b1" leaveTo={mockPush} />);
     await fireEvent.press(screen.getByText('Rebook'));
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith({ pathname: '/booking/new' }));
     expect(mockWriteRebook).toHaveBeenCalledWith(
@@ -74,7 +71,7 @@ describe('GuestHistoryBody', () => {
 
   it('says when there is nothing else, and opens the contact', async () => {
     mockGuestDetail = { isLoading: false, data: { guest: null, booking_history: [] } };
-    await render(<GuestHistoryBody guestId="g1" currentBookingId="b1" />);
+    await render(<GuestHistoryBody guestId="g1" currentBookingId="b1" leaveTo={mockPush} />);
     expect(screen.getByText('No other bookings for this client.')).toBeTruthy();
     await fireEvent.press(screen.getByText('View client'));
     expect(mockPush).toHaveBeenCalledWith('/client/g1');
@@ -96,7 +93,7 @@ describe('LinkedGuestHistoryBody', () => {
       },
     };
     await render(
-      <LinkedGuestHistoryBody guestId="g1" currentBookingId="b1" guest={null} linked={linked} canRebook={false} />,
+      <LinkedGuestHistoryBody guestId="g1" currentBookingId="b1" guest={null} linked={linked} canRebook={false} leaveTo={mockPush} />,
     );
     const names = screen.getAllByText(/Older|Newer/).map((n) => n.props.children);
     expect(names).toEqual(['Newer', 'Older']);
@@ -117,7 +114,7 @@ describe('LinkedGuestHistoryBody', () => {
   it('says when the partner history could not load', async () => {
     mockLinkedHistory = { isLoading: false, isError: true };
     await render(
-      <LinkedGuestHistoryBody guestId="g1" currentBookingId="b1" guest={null} linked={linked} canRebook />,
+      <LinkedGuestHistoryBody guestId="g1" currentBookingId="b1" guest={null} linked={linked} canRebook leaveTo={mockPush} />,
     );
     expect(screen.getByText("Could not load the client's bookings at Partner Studio.")).toBeTruthy();
   });

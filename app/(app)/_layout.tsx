@@ -297,10 +297,24 @@ export default function AppLayout() {
         }}
       />
       <Stack.Screen
+        name="work-together/index"
+        options={{
+          headerShown: true,
+          title: 'Work together',
+        }}
+      />
+      <Stack.Screen
+        name="work-together/start"
+        options={{
+          headerShown: true,
+          title: 'Share one booking page',
+        }}
+      />
+      <Stack.Screen
         name="collectives/index"
         options={{
           headerShown: true,
-          title: 'Business collectives',
+          title: 'Collectives',
         }}
       />
       <Stack.Screen

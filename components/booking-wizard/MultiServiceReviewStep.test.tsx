@@ -58,8 +58,8 @@ describe('MultiServiceReviewStep', () => {
     expect(screen.getByText('Cut')).toBeTruthy();
     expect(screen.getByText('Colour')).toBeTruthy();
     // First segment starts at 9:00, second chained to 9:30.
-    expect(screen.getByText(/9:00am–9:30am/)).toBeTruthy();
-    expect(screen.getByText(/9:30am–10:30am/)).toBeTruthy();
+    expect(screen.getByText(/09:00–09:30/)).toBeTruthy();
+    expect(screen.getByText(/09:30–10:30/)).toBeTruthy();
   });
 
   it('offers "Change services" back to the picker instead of appending here', async () => {

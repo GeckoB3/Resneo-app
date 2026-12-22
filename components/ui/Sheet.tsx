@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Keyboard,
   Modal,
@@ -20,6 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DiscardQuestion, type DiscardCopy } from '@/components/ui/DiscardQuestion';
 import { useKeyboardInset } from '@/components/ui/useKeyboardInset';
 import { useReduceMotion } from '@/lib/motion';
 import { requestClientBack } from '@/lib/ui/client-facing';
@@ -35,6 +36,15 @@ const DISMISS_DISTANCE = 96;
 /** …or fling it down faster than this (pt/s) for a shorter drag. */
 const DISMISS_VELOCITY = 800;
 const DRAG_SPRING = { damping: 24, stiffness: 320, mass: 0.7 };
+/** How long a dragged-down sheet waits for its caller to close it before it comes back up. */
+const DRAG_CLOSE_WAIT_MS = 150;
+
+/** "Discard your changes?", drawn over the sheet. Made by `useDiscardGuard`, not by hand. */
+export type SheetDiscardPrompt = DiscardCopy & {
+  visible: boolean;
+  onKeep: () => void;
+  onDiscard: () => void;
+};
 
 type SheetProps = {
   visible: boolean;
@@ -66,9 +76,13 @@ type SheetProps = {
    * accident. The content draws its own safe areas.
    */
   takeover?: boolean;
+  /**
+   * The unsaved-changes question (`useDiscardGuard(...).sheetProps`). It is drawn inside this
+   * sheet's own window: a second Modal over an open one is silently dropped on iOS.
+   */
+  discardPrompt?: SheetDiscardPrompt;
   children: ReactNode;
 };
-
 
 /**
  * Bottom sheet — the one Modal-based sheet used across the app. Theme-aware
@@ -82,6 +96,7 @@ export function Sheet({
   fill = false,
   keyboardAvoidance = 'reserve',
   takeover = false,
+  discardPrompt,
   children,
 }: SheetProps) {
   const { colors } = useTheme();
@@ -93,6 +108,7 @@ export function Sheet({
   const sheetMaxWidth = useContentMaxWidth(SHEET_MAX_WIDTH);
   // Counted while open, so an in-app prompt knows it cannot appear over this window.
   useOverlayOpen(visible);
+  const asking = Boolean(discardPrompt?.visible) && !takeover;
 
   // How the sheet yields to the keyboard. A `fill` sheet keeps its fixed height and shrinks its
   // body (SheetContent). A content-sized sheet lifts whole: padding it instead counted the keyboard
@@ -128,6 +144,17 @@ export function Sheet({
     if (visible) dragY.set(0);
   }, [visible, dragY]);
 
+  // A drag that did not close the sheet (it asked about unsaved changes, or its caller was busy
+  // saving) leaves it pulled down, so it comes back up. When it is closing it slides on from there.
+  const [dragsToClose, setDragsToClose] = useState(0);
+  useEffect(() => {
+    if (!visible || dragsToClose === 0) return;
+    const timer = setTimeout(() => {
+      dragY.set(reduceMotion ? 0 : withSpring(0, DRAG_SPRING));
+    }, DRAG_CLOSE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [visible, dragsToClose, dragY, reduceMotion]);
+
   // Android hands Back to the Modal even while the keyboard is up, so one press used to hide the
   // keyboard AND close the sheet, throwing away what was typed (found on a Samsung, 2026-10-11).
   // With the keyboard up, Back only puts the keyboard away; the next Back closes the sheet.
@@ -141,12 +168,22 @@ export function Sheet({
       requestClientBack();
       return;
     }
+    // Back on the question itself goes back to the form, never past it.
+    if (asking) {
+      discardPrompt?.onKeep();
+      return;
+    }
     onClose();
   };
 
   const settleBack = () => {
     'worklet';
     dragY.set(reduceMotion ? 0 : withSpring(0, DRAG_SPRING));
+  };
+
+  const closeFromDrag = () => {
+    onClose();
+    setDragsToClose((n) => n + 1);
   };
 
   const panGesture = Gesture.Pan()
@@ -161,7 +198,7 @@ export function Sheet({
     })
     .onEnd((event) => {
       if (event.translationY > DISMISS_DISTANCE || event.velocityY > DISMISS_VELOCITY) {
-        runOnJS(onClose)();
+        runOnJS(closeFromDrag)();
       } else {
         settleBack();
       }
@@ -210,6 +247,9 @@ export function Sheet({
               remounted it: a card payment waiting on the client's tip was thrown away the moment the
               phone was handed over, so with tips on no card payment could start (2026-10-12). */}
           <Animated.View
+            // While the question is up, a screen reader stays on it.
+            accessibilityElementsHidden={asking}
+            importantForAccessibility={asking ? 'no-hide-descendants' : 'auto'}
             style={[
               ...(takeover
                 ? [styles.takeover, { backgroundColor: clientColors.bg }]
@@ -240,6 +280,19 @@ export function Sheet({
               {children}
             </SheetContent>
           </Animated.View>
+          {asking && discardPrompt ? (
+            <View style={styles.question} accessibilityViewIsModal>
+              <Pressable
+                style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
+                onPress={discardPrompt.onKeep}
+                accessible={false}
+                testID="discard-scrim"
+              />
+              <QuestionCard maxWidth={sheetMaxWidth} backgroundColor={colors.surfaceRaised}>
+                <DiscardQuestion {...discardPrompt} />
+              </QuestionCard>
+            </View>
+          ) : null}
           {/* Toasts raised while the sheet is open, drawn in its own window (the root host is behind it). */}
           <SheetToastHost />
         </ModalWindowInsets>
@@ -327,6 +380,30 @@ function SheetContent({
   );
 }
 
+/** The question's card. A component of its own so its bottom inset is the Modal window's. */
+function QuestionCard({
+  maxWidth,
+  backgroundColor,
+  children,
+}: {
+  maxWidth: number | undefined;
+  backgroundColor: string;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.sheet,
+        styles.questionCard,
+        { backgroundColor, paddingBottom: spacing.lg + insets.bottom },
+        maxWidth ? { maxWidth } : null,
+      ]}>
+      {children}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -340,6 +417,17 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     borderTopLeftRadius: radius.surface,
     borderTopRightRadius: radius.surface,
+  },
+  question: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    justifyContent: 'flex-end',
+  },
+  questionCard: {
+    padding: spacing.lg,
   },
   takeover: {
     position: 'absolute',

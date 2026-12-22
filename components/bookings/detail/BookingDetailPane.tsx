@@ -83,6 +83,7 @@ export function BookingDetailPane({ bookingId, linked = null, onDeleted }: Props
             isAdmin={isAdmin}
             isAppointmentVenue={isAppointmentVenue}
             onStatusChange={flow.handleStatusChange}
+            onArrived={flow.handleArrived}
             onDeleted={onDeleted}
             fallbackPractitionerName={linked?.practitionerName}
             linked={linked}

@@ -69,6 +69,8 @@ interface VenueChoice extends PickedVenue {
   link: VenueLookupLink | null;
   requesterCollective: RequesterCollective | null;
   sameCollective: boolean;
+  /** The collective that business hosts, when this one could ask to join it (CO-2). */
+  askToJoin: { name: string } | null;
 }
 
 /** Why this venue cannot be picked, and what to do about it (CQ-17.2, CQ-17.6). */
@@ -90,6 +92,9 @@ function venueNotice(venue: VenueChoice): { text: string; plain: boolean; review
   if (venue.link?.state === 'not_full') return line(setupCopy('setup.venue.alreadyLinked.notFull', params), { edit: true });
   return line(setupCopy('setup.venue.alreadyLinked', params));
 }
+
+/** The longest note a link request takes. */
+const MESSAGE_MAX = 1000;
 
 export function LinkSetupSheet({
   visible,
@@ -175,9 +180,10 @@ export function LinkSetupSheet({
         link: data.link ?? null,
         requesterCollective: data.requester_collective ?? null,
         sameCollective: Boolean(data.same_collective),
+        askToJoin: data.ask_to_join ?? null,
       };
     }
-    return { ...picked, alreadyLinked: false, collective: null, link: null, requesterCollective: null, sameCollective: false };
+    return { ...picked, alreadyLinked: false, collective: null, link: null, requesterCollective: null, sameCollective: false, askToJoin: null };
   }, [picked, lookup.data]);
 
   const otherName = venue?.name ?? 'the other business';
@@ -200,11 +206,27 @@ export function LinkSetupSheet({
   const inviteTarget = invitePossible && wantCollective === true ? requesterCollective : null;
   const collectiveWords = { venue: otherName, collective: requesterCollective?.name };
 
+  // Asking to join the collective the other business hosts goes in the note, which the host reads
+  // beside "Also invite them" as it accepts (CO-2, CO-14).
+  const askToJoin = venue?.askToJoin ?? null;
+  const askWords = { venue: otherName, collective: askToJoin?.name };
+  const askNote = askToJoin ? setupCopy('setup.collective.ask.note', askWords) : null;
+  const asking = askNote !== null && message.includes(askNote);
+  /** Put the question in the note, or take it out, leaving anything else they wrote. */
+  const ask = (on: boolean) => {
+    if (!askNote || on === asking) return;
+    // The question always fits: a note over the limit would be refused after the last step.
+    const room = MESSAGE_MAX - askNote.length - 1;
+    setMessage(on ? [message.trim().slice(0, room).trim(), askNote].filter(Boolean).join(' ') : message.replace(askNote, '').trim());
+  };
+
   // What the full card says about a shared page (CQ-17.4). The step itself is left out when there is none.
   const levelNote: { note: string; reason: string | null } = (() => {
     if (requesterCollective?.role === 'member') return { note: setupCopy('setup.collective.member', collectiveWords), reason: null };
     // Not part of it yet, so the sentence for a member would not be true.
     if (requesterCollective?.role === 'invited') return { note: setupCopy('create.refused.invited', collectiveWords), reason: null };
+    // They host one this business could join: ask them, rather than say it is not possible (CO-2).
+    if (askToJoin) return { note: setupCopy('setup.level.askToJoin', askWords), reason: setupCopy('setup.collective.ask.body', askWords) };
     if (collectiveBlocked) return { note: setupCopy('setup.level.collectiveNotPossible', { venue: otherName }), reason: collectiveStanding?.reason ?? null };
     if (requesterCollective?.role === 'host') return { note: setupCopy('setup.collective.hosts', collectiveWords), reason: null };
     return { note: setupCopy('setup.level.collectiveReady'), reason: null };
@@ -308,6 +330,8 @@ export function LinkSetupSheet({
         <VenuePicker
           onBack={() => setMode('form')}
           onPick={(v) => {
+            // The note may ask to join the last business's collective.
+            ask(false);
             setPicked(v);
             setWantCollective(null);
             setError(null);
@@ -412,6 +436,8 @@ export function LinkSetupSheet({
                   onPress={() => {
                     setLevelId(level.id);
                     setError(null);
+                    // Full access is what a collective needs, so it asks unless they say not to.
+                    ask(level.unlocksCollective);
                   }}>
                   {level.unlocksCollective && levelNote.reason ? (
                     <Text variant="caption" tone="secondary">
@@ -420,6 +446,14 @@ export function LinkSetupSheet({
                   ) : null}
                 </ChoiceRow>
               ))}
+              {fullAccess && askToJoin ? (
+                <ChoiceRow
+                  kind="checkbox"
+                  selected={asking}
+                  title={setupCopy('setup.collective.ask.option', askWords)}
+                  onPress={() => ask(!asking)}
+                />
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -526,6 +560,7 @@ export function LinkSetupSheet({
           }}
           slug={effectiveSlug}
           addressState={addressState}
+          onRecheckAddress={address.recheck}
           onChangeAddress={(v) => {
             address.change(v);
             setError(null);
@@ -591,7 +626,7 @@ export function LinkSetupSheet({
             optional
             value={message}
             onChangeText={setMessage}
-            maxLength={1000}
+            maxLength={MESSAGE_MAX}
             multiline
             numberOfLines={2}
             placeholder={setupCopy('setup.note.placeholder')}

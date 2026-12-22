@@ -11,6 +11,8 @@ import {
   visitHistoryCaption,
   type GuestVisitHistory,
 } from '@/lib/booking/guest-visit-history';
+import { bookingDay, type BookingDay } from '@/lib/booking/booking-day';
+import { bookedServiceName } from '@/lib/booking/service-with-option';
 import { isTerminalVisitStatus } from '@/lib/booking/visit-status';
 import { formatShortDay } from '@/lib/dates/venue-dates';
 import { ACTION_COLORS } from '@/lib/booking/booking-action-colors';
@@ -85,6 +87,8 @@ type VisitSummaryProps = {
   canChangeRow?: (row: GroupVisitBookingRow) => boolean;
   /** The money picture is still arriving (summary placeholder shown). */
   detailHydrating: boolean;
+  /** The venue's day: a service is started on the day it is booked for, not before (AD-9). */
+  today: string;
 };
 
 function fmtDuration(total: number): string {
@@ -109,10 +113,7 @@ function timeRange(row: { booking_time: string | null; booking_end_time?: string
 
 /** "Massage – Deep tissue + Hot stones" — web `expandedBookingOfferingLine`. */
 function offeringLine(row: { booking_item_name?: string | null; service_variant_name?: string | null; booking_addon_labels?: string[] }): string {
-  const parts: string[] = [];
-  if (row.booking_item_name) parts.push(row.booking_item_name);
-  if (row.service_variant_name) parts.push(row.service_variant_name);
-  let line = parts.join(' – ') || 'Service';
+  let line = bookedServiceName(row) ?? 'Service';
   if (row.booking_addon_labels && row.booking_addon_labels.length > 0) {
     line += ` + ${row.booking_addon_labels.join(' + ')}`;
   }
@@ -134,11 +135,13 @@ function offeringLine(row: { booking_item_name?: string | null; service_variant_
 function serviceActions(
   status: string,
   wasConfirmed: boolean,
+  day: BookingDay,
 ): { label: string; target: BookingStatus; colors?: { background: string; text: string } }[] {
   switch (status) {
     case 'Booked':
     case 'Confirmed':
-      return [{ label: 'Start', target: 'Seated', colors: ACTION_COLORS.start }];
+      // Not before the service's own day; after it, Start is still the way to Complete.
+      return day === 'before' ? [] : [{ label: 'Start', target: 'Seated', colors: ACTION_COLORS.start }];
     case 'Seated':
       return [
         { label: 'Complete', target: 'Completed', colors: ACTION_COLORS.complete },
@@ -152,13 +155,13 @@ function serviceActions(
 }
 
 /** One service of a multi-service visit, with its own Start / Complete. */
-function ServiceRowActions({ row, disabledAll }: { row: GroupVisitBookingRow; disabledAll: boolean }) {
+function ServiceRowActions({ row, day, disabledAll }: { row: GroupVisitBookingRow; day: BookingDay; disabledAll: boolean }) {
   const toast = useToast();
   // PATCHes THIS row only: the server writes Seated and Completed to one
   // service (web #187), and the cache helpers invalidate the visit query.
   const update = useUpdateBookingStatus(row.id);
   const wasConfirmed = Boolean(row.staff_attendance_confirmed_at || row.guest_attendance_confirmed_at);
-  const actions = isTerminalVisitStatus(row.status) ? [] : serviceActions(row.status, wasConfirmed);
+  const actions = isTerminalVisitStatus(row.status) ? [] : serviceActions(row.status, wasConfirmed, day);
   if (actions.length === 0) return null;
   return (
     <View style={styles.rowActions}>
@@ -206,6 +209,7 @@ export function VisitSummary({
   canChangeServiceStatus,
   canChangeRow,
   detailHydrating,
+  today,
 }: VisitSummaryProps) {
   const { colors } = useTheme();
   /**
@@ -584,7 +588,11 @@ export function VisitSummary({
                   </View>
                 </View>
                 {isServiceVisit && canChangeServiceStatus && (canChangeRow?.(row) ?? true) ? (
-                  <ServiceRowActions row={row} disabledAll={false} />
+                  <ServiceRowActions
+                    row={row}
+                    day={bookingDay(row.booking_date ?? booking.booking_date, today)}
+                    disabledAll={false}
+                  />
                 ) : null}
               </View>
             );

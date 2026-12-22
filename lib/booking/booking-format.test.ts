@@ -32,16 +32,16 @@ describe('time math', () => {
 });
 
 describe('formatBookingTime', () => {
-  it('renders 12-hour times with am/pm', () => {
-    expect(formatBookingTime('09:30')).toBe('9:30am');
-    expect(formatBookingTime('14:05')).toBe('2:05pm');
-    expect(formatBookingTime('00:15')).toBe('12:15am');
-    expect(formatBookingTime('12:00')).toBe('12:00pm');
-    expect(formatBookingTime('17:00:00')).toBe('5:00pm');
+  it("writes times on the diary's 24-hour clock", () => {
+    expect(formatBookingTime('09:30')).toBe('09:30');
+    expect(formatBookingTime('14:05')).toBe('14:05');
+    expect(formatBookingTime('00:15')).toBe('00:15');
+    expect(formatBookingTime('12:00')).toBe('12:00');
+    expect(formatBookingTime('17:00:00')).toBe('17:00');
   });
 
   it('formatTimeRange joins start and end', () => {
-    expect(formatTimeRange('09:00', '10:30')).toBe('9:00am – 10:30am');
+    expect(formatTimeRange('09:00', '10:30')).toBe('09:00 – 10:30');
   });
 });
 

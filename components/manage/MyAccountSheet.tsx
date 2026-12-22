@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
+import { useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { PhoneInput } from '@/components/ui/PhoneInput';
@@ -66,6 +67,12 @@ export function MyAccountSheet({ visible, staff, onClose }: MyAccountSheetProps)
     onClose();
   }
 
+  const guard = useDiscardGuard({
+    dirty: form.hasUnsavedInput,
+    onClose: handleClose,
+    busy: form.patchMe.isPending || form.changePassword.isPending,
+  });
+
   async function handleSaveProfile() {
     const result = await form.saveProfile();
     if (result.status === 'saved') {
@@ -97,7 +104,7 @@ export function MyAccountSheet({ visible, staff, onClose }: MyAccountSheetProps)
   if (!staff) return null;
 
   return (
-    <Sheet visible={visible} onClose={handleClose} maxHeight="90%" fill>
+    <Sheet visible={visible} {...guard.sheetProps} maxHeight="90%" fill>
       <View style={styles.header}>
         <Text variant="subheading">My account</Text>
         <Text variant="caption" tone="muted">

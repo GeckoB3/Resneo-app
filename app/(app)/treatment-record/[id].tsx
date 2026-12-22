@@ -1,6 +1,6 @@
 import { onlineManager, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Keyboard, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
@@ -19,6 +19,7 @@ import { Text } from '@/components/ui/Text';
 import { ApiError, apiErrorCode } from '@/lib/api/client';
 import { hapticSuccess, hapticWarning } from '@/lib/haptics';
 import { queryKeys } from '@/lib/queries/keys';
+import { usePreventLeave } from '@/lib/navigation/usePreventLeave';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import {
   createTreatmentRecord,
@@ -130,7 +131,6 @@ function TreatmentRecordEditor({
   const { colors } = useTheme();
   const toast = useToast();
   const router = useRouter();
-  const navigation = useNavigation();
   const queryClient = useQueryClient();
   const accessToken = useAccessToken();
   const { venue } = useVenueContext();
@@ -162,7 +162,8 @@ function TreatmentRecordEditor({
   // Shown in the delete sheet: a toast raised while a sheet is open is drawn behind it.
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'copy' | 'delete' | 'print' | 'close' | null>(null);
-  const [leaving, setLeaving] = useState<Parameters<typeof navigation.dispatch>[0] | null>(null);
+  /** Closes the screen after all, once the person has said to leave without saving. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
 
   const readOnly = saveState === 'deleted' || saveState === 'conflict' || Boolean(detail && !detail.can_edit);
 
@@ -297,22 +298,19 @@ function TreatmentRecordEditor({
   }, [readOnly]);
 
   // Leaving with a save pending or failed: save first, and ask if it still is not saved.
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (e) => {
-      if (leavingOk.current || !hasUnsaved()) return;
-      e.preventDefault();
-      void (async () => {
-        await flush();
-        if (!hasUnsaved()) {
-          leavingOk.current = true;
-          navigation.dispatch(e.data.action);
-        } else {
-          setLeaving(e.data.action);
-        }
-      })();
-    });
-    return unsubscribe;
-  }, [navigation, hasUnsaved, flush]);
+  // Held for any record that was changed, so an iOS swipe back is caught too (UX audit RE-9).
+  usePreventLeave(touched && !readOnly, (leave) => {
+    if (leavingOk.current || !hasUnsaved()) return leave();
+    void (async () => {
+      await flush();
+      if (!hasUnsaved()) {
+        leavingOk.current = true;
+        leave();
+      } else {
+        setLeaving(() => leave);
+      }
+    })();
+  });
 
   const edit = (patch: Partial<TreatmentDraft>) => {
     if (readOnly) return;
@@ -775,10 +773,9 @@ function TreatmentRecordEditor({
         confirmLabel={TR_COPY.leaveConfirm}
         cancelLabel={TR_COPY.leaveCancel}
         onConfirm={() => {
-          const action = leaving;
           setLeaving(null);
           leavingOk.current = true;
-          if (action) navigation.dispatch(action);
+          leaving?.();
         }}
         onClose={() => setLeaving(null)}
       />

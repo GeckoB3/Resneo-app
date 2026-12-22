@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -55,6 +55,8 @@ export interface CalendarValuesEditorInput {
    * buffer, so only the deposit is offered here, and a server refusal says why.
    */
   hasOptions: boolean;
+  /** The host, for a member on a service with options: how it can have its own option prices (CO-7). */
+  hostName?: string;
   /** Saved, with the settings the host's save turned on for the service (none in own mode). */
   onSaved: (turnedOn: CalendarValueFlag[]) => void;
   /** Nothing changed, so nothing was sent. */
@@ -116,7 +118,11 @@ export type CalendarValuesEditor = ReturnType<typeof useCalendarValuesEditor>;
 /** The help line, the boxes, and the notes that go with them. */
 export function CalendarValuesFields({ editor }: { editor: CalendarValuesEditor }) {
   const { colors } = useTheme();
-  const { mode, target, serviceName, defaults, currencySymbol, hasOptions, shown, turnsOn, text, saving } = editor;
+  const { mode, target, serviceName, defaults, currencySymbol, hasOptions, hostName, shown, turnsOn, text, saving } = editor;
+  const wayRound =
+    mode === 'member' && hasOptions && hostName
+      ? areaCopy('values.optionsWayRound', { service: serviceName, host: hostName })
+      : null;
   return (
     <View style={styles.fields}>
       <Text variant="bodySmall" tone="secondary">
@@ -127,6 +133,7 @@ export function CalendarValuesFields({ editor }: { editor: CalendarValuesEditor 
       {shown.length === 0 ? (
         <Text variant="bodySmall" tone="secondary">
           {hasOptions ? areaCopy('values.noneAllowedOptions', { service: serviceName }) : areaCopy('values.noneAllowed')}
+          {wayRound ? `\n\n${wayRound}` : null}
         </Text>
       ) : (
         <>
@@ -172,6 +179,7 @@ export function CalendarValuesFields({ editor }: { editor: CalendarValuesEditor 
             <View style={[styles.note, { borderColor: colors.warning, backgroundColor: colors.warningSurface }]}>
               <Text variant="caption" color={colors.warning}>
                 {areaCopy('values.optionsNote', { service: serviceName })}
+                {wayRound ? `\n\n${wayRound}` : null}
               </Text>
             </View>
           ) : null}
@@ -182,10 +190,22 @@ export function CalendarValuesFields({ editor }: { editor: CalendarValuesEditor 
 }
 
 /** The step in a sheet that draws its own frame: title, the fields, then Back and Save. */
-export function CalendarValuesStep(props: Omit<CalendarValuesEditorInput, 'onUnchanged'> & { onBack: () => void }) {
+export function CalendarValuesStep(
+  props: Omit<CalendarValuesEditorInput, 'onUnchanged'> & {
+    onBack: () => void;
+    /** Told when the boxes hold something not saved yet, and that they do not once the step closes. */
+    onTyped?: (typed: boolean) => void;
+  },
+) {
   const { colors } = useTheme();
-  const { onBack, ...input } = props;
+  const { onBack, onTyped, ...input } = props;
   const editor = useCalendarValuesEditor({ ...input, onUnchanged: onBack });
+  const typed = JSON.stringify(editor.text) !== JSON.stringify(calendarValuesText(props.target.current));
+  useEffect(() => {
+    if (!typed || !onTyped) return;
+    onTyped(true);
+    return () => onTyped(false);
+  }, [typed, onTyped]);
   return (
     <View style={styles.frame}>
       <Text variant="subheading">

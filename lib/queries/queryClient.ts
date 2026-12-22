@@ -23,13 +23,16 @@ import { getChosenSiteId, getSiteEpoch } from '@/lib/sites/active-site';
  * Make React Query aware of REAL device connectivity via NetInfo (W1.7).
  *
  * Without this, RN has no `navigator.onLine`, so React Query assumes it's always
- * online: a mutation fired during signal loss is sent, stalls, and (with the
- * request timeout from W1.1) fails — the tap is effectively lost. With NetInfo
- * wired, React Query PAUSES mutations while offline and resumes them once
- * connectivity returns — an in-session write queue that pairs with the
- * OfflineBanner. We deliberately do NOT persist the mutation cache across app
- * restarts (that could double-submit a paused booking after a kill); resilience
- * is within-session only.
+ * online. With NetInfo wired, a READ waits while offline and runs once
+ * connectivity returns, IF there is an earlier answer to show meanwhile. With none it asks at once
+ * and fails (`answerNothingSavedAtOnce`), so its screen says so with Try again.
+ *
+ * WRITES do not wait (UX audit RE-7): `networkMode: 'always'` below. They used
+ * to be held and sent later, so Book spun with no words and no way out, and a
+ * booking the person had given up on could be made much later without them
+ * knowing. Now a write with no signal fails at once with "You seem to be
+ * offline", what was typed stays, and they try again. The screens that do send
+ * later (treatment notes, stocktake counts) keep their own line saying so.
  */
 onlineManager.setEventListener((setOnline) =>
   NetInfo.addEventListener((state) => {
@@ -131,8 +134,29 @@ export function siteCheckedPlaceholder(placeholder: PlaceholderFn): PlaceholderF
 }
 
 /**
+ * A read with nothing saved never waits for a signal (UX audit item 5, second round).
+ *
+ * React Query holds a read that starts offline as "paused": not loading, not failed, no data. Over a
+ * hundred screens ask "loading? failed? otherwise list what there is", so each answered "No bookings",
+ * "No clients" or "Not found" when nobody had looked. Asked at once instead, it fails as it does when
+ * the server cannot be reached, and every screen already has words and Try again for that. It is
+ * still asked again by itself when the signal returns (`refetchOnReconnect` was settled before this).
+ *
+ * Once there is an answer the read waits offline as before, so what is on screen stays there.
+ */
+function answerNothingSavedAtOnce<
+  T extends { networkMode?: unknown; queryHash?: string },
+>(client: QueryClient, given: { networkMode?: unknown; _defaulted?: boolean }, defaulted: T): T {
+  if (given._defaulted || given.networkMode !== undefined) return defaulted;
+  const hash = defaulted.queryHash;
+  if (!hash || client.getQueryCache().get(hash)?.state.data !== undefined) return defaulted;
+  return { ...defaulted, networkMode: 'always' };
+}
+
+/**
  * The app's QueryClient: React Query's own, with every query's `placeholderData` checked against
- * the site (`siteCheckedPlaceholder`). `defaultQueryOptions` is where every `useQuery`, `useQueries`
+ * the site (`siteCheckedPlaceholder`), and a read with nothing saved never held back offline
+ * (`answerNothingSavedAtOnce`). `defaultQueryOptions` is where every `useQuery`, `useQueries`
  * and observer turns its options into the ones it runs with, so this one place covers them all.
  */
 export class SiteScopedQueryClient extends QueryClient {
@@ -148,7 +172,7 @@ export class SiteScopedQueryClient extends QueryClient {
       | QueryObserverOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey, TPageParam>
       | DefaultedQueryObserverOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey>,
   ): DefaultedQueryObserverOptions<TQueryFnData, TError, TData, TQueryData, TQueryKey> {
-    const defaulted = super.defaultQueryOptions(options);
+    const defaulted = answerNothingSavedAtOnce(this, options, super.defaultQueryOptions(options));
     const placeholder: unknown = defaulted.placeholderData;
     if (typeof placeholder !== 'function') return defaulted;
     const checked = siteCheckedPlaceholder(placeholder as PlaceholderFn);
@@ -193,15 +217,15 @@ export const queryClient = new SiteScopedQueryClient({
         return failureCount < 1;
       },
     },
+    // Never hold a write to send it later: see the note on `onlineManager` above.
+    mutations: { networkMode: 'always' },
   },
 });
 
 /**
  * Let go of every answer about the old site (web roles plan §6.2c).
  *
- * `clear()` empties the query cache, and with it the mutation cache: the writes
- * React Query holds while the phone is offline go too, rather than being sent
- * later under the new site's header. Screens still on the stack keep their
+ * `clear()` empties the query cache, and with it the mutation cache. Screens still on the stack keep their
  * observers, which point at the queries just removed; each is moved onto the
  * new site's query (its options defaulted again, so the hash is worked out with
  * the new site), which re-renders its screen and fetches. Without that a tab

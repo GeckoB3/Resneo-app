@@ -60,7 +60,7 @@ export const collectiveSettingsCopy = {
   contactMemberListBody:
     'The list is on the page’s About tab when the businesses are at different addresses. Confirmations and emails still include your address, so clients know where to go.',
   appointmentsLocked: (venue: string) =>
-    `You cannot switch appointments off while ${venue} is in a collective, because the collective page needs them.`,
+    `You cannot switch appointments off while ${venue} is in a collective, because the shared booking page needs them.`,
   timezoneLocked: (p: CollectiveSettingsParams) =>
     `You cannot change your timezone while you are part of ${p.collective}, because every business in it uses the same timezone.`,
   ownPartial: (p: CollectiveSettingsParams & { list: string }) =>
@@ -69,7 +69,7 @@ export const collectiveSettingsCopy = {
   peopleMember: (p: CollectiveSettingsParams) =>
     `Your people's photos and a few words about them, under Meet the team, also show on the ${p.collective} page, unless ${p.host} has written its own for someone there.`,
   /** The host's (web `cbs.page.peopleHost`). */
-  peopleHost: (p: CollectiveSettingsParams) => `Your people on the ${p.collective} page are set on the Combined page.`,
+  peopleHost: (p: CollectiveSettingsParams) => `Your people on the ${p.collective} page are set in Manage Collective, under Booking page.`,
   yourPeopleTitle: 'Your people on the page',
   yourPeopleBody: (collective: string) =>
     `Each of your people shows on the ${collective} page with the photo and the few words you give them under Meet the team. If the host business writes its own for someone, that version shows instead.`,

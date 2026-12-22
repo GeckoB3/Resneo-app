@@ -176,11 +176,9 @@ export function useConfirmCreate({ onConfirmed }: { onConfirmed?: (bookingId: st
       depositChoiceApplies,
       depositOutcomeNow,
       depositSent,
-      first_name,
       fullName,
       guest,
       isMultiService,
-      last_name,
       multiServiceSegments,
       partnerVenueId,
       peopleLabel,
@@ -243,13 +241,6 @@ export function useConfirmCreate({ onConfirmed }: { onConfirmed?: (bookingId: st
     resendsRef.current = 0;
 
     if (isMultiService) {
-      // The create-multi-service route requires first + last name (unlike the
-      // single create). Guard so staff get an inline prompt, not a raw 400.
-      if (!first_name || !last_name) {
-        hapticWarning();
-        setSubmitError('Enter a first and last name for a multi-service visit.');
-        return;
-      }
       const multiPayload = buildMultiPayload();
       const sendMulti = (): void => createMultiService.mutate(multiPayload, {
         onSuccess: (res) => {

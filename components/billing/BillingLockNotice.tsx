@@ -27,7 +27,14 @@ export function useVenueBillingLock(): VenueBillingLockView {
   return billingLockOf(venue);
 }
 
-export function BillingLockNotice({ style }: { style?: StyleProp<ViewStyle> }) {
+export function BillingLockNotice({
+  style,
+  onOpenPlan,
+}: {
+  style?: StyleProp<ViewStyle>;
+  /** For a notice inside a sheet: open Plan its own way, closing the sheet over it. */
+  onOpenPlan?: (href: Href) => void;
+}) {
   const { colors } = useTheme();
   const { lock, canFix } = useVenueBillingLock();
   if (!lock) return null;
@@ -42,7 +49,7 @@ export function BillingLockNotice({ style }: { style?: StyleProp<ViewStyle> }) {
           label={billingLockActionLabel(lock)}
           size="sm"
           variant="secondary"
-          onPress={() => router.push('/manage/plan' as Href)}
+          onPress={() => (onOpenPlan ?? router.push)('/manage/plan' as Href)}
         />
       ) : (
         <Text variant="caption" tone="secondary">

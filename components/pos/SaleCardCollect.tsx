@@ -266,7 +266,9 @@ export function CardCollectPanel({
       // Leaving mid-collection must leave nothing waiting on a card; the collector then releases
       // the sale on the server.
       if (stageRef.current === 'collecting') void Promise.resolve(terminal.cancelCollectPaymentMethod()).catch(() => undefined);
-      if (stageRef.current === 'starting') stopRef.current = true;
+      // Closed before the payment started (the reader was still getting ready, or the client was
+      // choosing a tip): never start one with nobody watching.
+      stopRef.current = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount and unmount only
   }, []);

@@ -1,11 +1,12 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 
 import { TapToPayEducationContent } from '@/components/payments/TapToPayEducation';
 import { TapToPayProgress } from '@/components/payments/TapToPayProgress';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { PaymentSuccess, shareCardReceipt, type PaymentSuccessInfo } from '@/components/bookings/PaymentSuccess';
 import { CardAccountScope } from '@/components/bookings/CardAccountScope';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
@@ -19,7 +20,6 @@ import { useBluetoothReader } from '@/lib/payments/bluetoothReader';
 import { READER_STARTING_UP_MESSAGE } from '@/lib/payments/reader-connect-errors';
 import {
   cardOutcomeHeading,
-  cardReceiptText,
   ChargeNotConfirmedError,
   isCardPaymentFailure,
   type CardReceipt,
@@ -47,6 +47,7 @@ import {
   TAP_TO_PAY_SYMBOL,
   tapToPayButtonLabel,
 } from '@/lib/payments/tap-to-pay-copy';
+import { CARDS_NOT_READY_STAFF, cardsWaitOnStripe } from '@/lib/payments/cards-not-ready';
 import { isTerminalSdkAvailable } from '@/lib/payments/terminal-sdk';
 import { useTapToPayReader } from '@/lib/payments/terminal';
 import { usePendingCardClock } from '@/lib/payments/usePendingCardClock';
@@ -100,6 +101,10 @@ export type TakePaymentTarget = {
   balanceDuePence: number | null;
   /** The visit behind that balance, so staff can see what it covers (§5.7). */
   visitPayment?: VisitPayment | null;
+  /** The client's email: null when there is none, absent when this person may not see it (MO-5). */
+  guestEmail?: string | null;
+  /** The client's record, when this person may add an email to it. */
+  guestId?: string | null;
   /** Admin-only actions (refunds) follow the same rule as every money action. */
   isAdmin: boolean;
   /** Ledger rows from the booking GET; drives the refund list. */
@@ -135,29 +140,8 @@ type SheetMode =
 
 /** How long an armed refund stays armed — the app's standard confirm window. */
 
-/** What was just collected, for the success screen (§7.8). */
-type SuccessInfo = {
-  amountPence: number | null;
-  /** Card payments email a receipt from the webhook; cash and refunds do not. */
-  receiptEmailed: boolean;
-  heading: string;
-  /** Left to pay after a partial collection; null when it can't be worked out. */
-  remainingPence: number | null;
-  /** Card payments only: what "Share receipt" sends (Apple 5.10). */
-  receipt?: CardReceipt;
-  /** The line under the heading, where the usual "once the payment is confirmed" does not fit. */
-  note?: string;
-};
-
 /** What a card collection reports back on success, for the receipt. */
 type CardCollected = { paymentIntentId: string | null; card: CardSummary | null };
-
-/** Open the share sheet with a card receipt. Never throws: sharing is optional. */
-function shareCardReceipt(receipt: CardReceipt) {
-  void Share.share({ message: cardReceiptText(receipt) }).catch(() => {
-    // Dismissed, or no share targets. Nothing to recover.
-  });
-}
 
 type TakePaymentSheetProps = {
   target: TakePaymentTarget | null;
@@ -172,7 +156,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
    */
   const handleClose = onClose;
 
-  const [mode, setMode] = useState<SheetMode>('menu');
+  const [step, setMode] = useState<SheetMode>('menu');
   // Offline (AP-7): every way of taking money waits for the connection.
   const offline = useIsOffline();
   const [amountInput, setAmountInput] = useState('');
@@ -181,7 +165,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [seededId, setSeededId] = useState<string | null>(null);
-  const [success, setSuccess] = useState<SuccessInfo | null>(null);
+  const [success, setSuccess] = useState<PaymentSuccessInfo | null>(null);
   const [refundArmedId, setRefundArmedId] = useState<string | null>(null);
   const [readerType, setReaderType] = useState<InPersonReaderType>('tap_to_pay');
   /**
@@ -200,7 +184,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
   const recordExternal = useRecordExternalPayment(target?.id ?? '');
   const refund = useRefundPayment(target?.id ?? '');
   const tapToPay = useTapToPay();
-  const { name: venueName } = useVenueContext();
+  const { name: venueName, venue } = useVenueContext();
 
   /**
    * Clock for the pending-row age check, ticking only while there is a row whose
@@ -301,8 +285,11 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
    * card reader" — a build-configuration problem wearing a hardware error's
    * clothes. Cash and refunds are unaffected; only the card channel disappears.
    */
+  const waitsOnStripe = !target.ownerVenueId && cardsWaitOnStripe(venue);
   const cardAvailable =
-    target.cardPresentReady && isTerminalSdkAvailable() && Boolean(getStripePublishableKey());
+    target.cardPresentReady && !waitsOnStripe && isTerminalSdkAvailable() && Boolean(getStripePublishableKey());
+  /** Cards stopped being possible on the card step (Stripe is not ready): back to the choices, which say so. */
+  const mode: SheetMode = !cardAvailable && (step === 'card' || step === 'pair') ? 'menu' : step;
   /**
    * iOS with Tap to Pay on iPhone available: its button goes straight into the
    * payment options, first in the list, rather than behind "Card payment"
@@ -393,7 +380,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
         result?.balance_due_pence ?? remainingAfterPayment(balancePence, collected);
       setSuccess({
         amountPence: collected,
-        receiptEmailed: false,
+        receiptByEmail: false,
         heading: 'Payment recorded',
         remainingPence: remaining,
       });
@@ -428,7 +415,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
       disarmRefund();
       setSuccess({
         amountPence: null,
-        receiptEmailed: false,
+        receiptByEmail: false,
         heading: recorded ? 'Payment removed' : 'Refund issued',
         remainingPence: null,
         // A removal is bookkeeping and takes effect at once; a card refund waits on Stripe.
@@ -488,41 +475,7 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
 
         {/* ── Success (§7.8) ──────────────────────────────────────────── */}
         {mode === 'success' && success ? (
-          <>
-            <View style={styles.successBlock}>
-              <Text variant="title" tone="success">
-                {success.amountPence != null
-                  ? `${formatPence(success.amountPence)} collected`
-                  : success.heading}
-              </Text>
-              {/* A part payment leaves money on the appointment, and staff are
-                  about to tell the client they are done. Say what is left. */}
-              {success.remainingPence != null && success.remainingPence > 0 ? (
-                <Text variant="bodyMedium">
-                  {formatPence(success.remainingPence)} is still outstanding.
-                </Text>
-              ) : null}
-              {success.receiptEmailed ? (
-                <Text variant="bodySmall" tone="muted">
-                  A receipt has been emailed to {target.guestName}.
-                </Text>
-              ) : null}
-              <Text variant="caption" tone="muted">
-                {success.note ?? 'The booking updates in a moment once the payment is confirmed.'}
-              </Text>
-            </View>
-            <View style={styles.buttons}>
-              <Button label="Done" onPress={handleClose} fullWidth />
-              {success.receipt ? (
-                <Button
-                  label="Share receipt"
-                  variant="secondary"
-                  onPress={() => shareCardReceipt(success.receipt!)}
-                  fullWidth
-                />
-              ) : null}
-            </View>
-          </>
+          <PaymentSuccess success={success} target={target} onDone={handleClose} />
         ) : null}
 
         {/* ── A card payment is still settling ────────────────────────── */}
@@ -658,6 +611,12 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
           </>
         ) : null}
 
+        {mode === 'menu' && waitsOnStripe ? (
+          <Text variant="bodySmall" tone="secondary" accessibilityRole="alert">
+            {CARDS_NOT_READY_STAFF}
+          </Text>
+        ) : null}
+
         {/* ── Card capture (SDK-gated) ────────────────────────────────── */}
         {(mode === 'card' || mode === 'pair') && cardAvailable ? (
           <CardAccountScope ownerVenueId={target.ownerVenueId ?? null}>
@@ -675,12 +634,12 @@ export function TakePaymentSheet({ target, onClose }: TakePaymentSheetProps) {
             onPair={() => setMode('pair')}
             onDone={(collected, details) => {
               // Card payments settle through Stripe, and the webhook emails the
-              // receipt on success (§6.5) — so this is the only path that can
-              // promise one. The share sheet is the second route to it, which
+              // receipt on success (§6.5), so this is the only path that can
+              // promise one, to a client with an email (MO-5). The share sheet is the second route to it, which
               // Apple asks for whatever the outcome (5.10).
               setSuccess({
                 amountPence: collected,
-                receiptEmailed: true,
+                receiptByEmail: true,
                 heading: 'Payment collected',
                 remainingPence: remainingAfterPayment(balancePence, collected),
                 receipt: {
@@ -1547,9 +1506,6 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   header: {
-    gap: spacing.xs,
-  },
-  successBlock: {
     gap: spacing.xs,
   },
   notice: {

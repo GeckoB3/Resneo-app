@@ -9,7 +9,7 @@
  *  - Full CRUD wired to the availability-blocks hooks
  *  - Admin-only write; staff see read-only list
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -19,12 +19,15 @@ import {
 
 import { ApiError, isRequiresConfirmationBody } from '@/lib/api/client';
 import { minutesToTime } from '@/components/calendar/grid-layout';
+import { useSpecialDayCalendarOffer } from '@/components/manage/useSpecialDayCalendarOffer';
 import { HoursMismatchAdvice } from '@/components/availability/HoursMismatchAdvice';
 import { ClosuresCalendar } from '@/components/manage/ClosuresCalendar';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DatePickerField } from '@/components/ui/DatePickerField';
+import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
+import { useChangedSinceOpen, useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
@@ -638,8 +641,11 @@ function BlockForm({
   /** Set when the server refuses a closure that covers existing bookings (409). */
   const [affectedWarning, setAffectedWarning] = useState<string | null>(null);
 
-  // Sync draft whenever the sheet opens (editingBlock / prefill may change).
-  const handleSheetVisible = useCallback(() => {
+  // Fill the form each time the sheet opens. Once per opening: this used to run whenever the
+  // form's size changed, which wiped what had been typed.
+  useEffect(() => {
+    if (!visible) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- seed local form state when the sheet opens
     setDraft(
       editingBlock
         ? draftFromBlock(editingBlock)
@@ -648,7 +654,13 @@ function BlockForm({
           : emptyDraft(today),
     );
     setError(null);
-  }, [editingBlock, prefill, today]);
+    setAffectedWarning(null);
+    // `today` excluded: midnight must not clear a form that is open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, editingBlock, prefill]);
+
+  const changed = useChangedSinceOpen(visible, JSON.stringify(draft));
+  const { sheetProps, requestClose } = useDiscardGuard({ dirty: changed, onClose, busy: isSaving });
 
   const pd = draft;
   const set = useCallback(
@@ -711,14 +723,13 @@ function BlockForm({
   return (
     <Sheet
       visible={visible}
-      onClose={onClose}
+      {...sheetProps}
       maxHeight="92%"
       fill>
       <ScrollView
         style={styles.sheetScroll}
         contentContainerStyle={styles.sheetContent}
-        keyboardShouldPersistTaps="handled"
-        onLayout={handleSheetVisible}>
+        keyboardShouldPersistTaps="handled">
 
         <Text variant="subheading">
           {editingBlock ? 'Edit Block' : 'New Block'}
@@ -979,7 +990,7 @@ function BlockForm({
           onPress={() => void handleSave()}
         />
 
-        <Button label="Cancel" variant="secondary" fullWidth onPress={onClose} />
+        <Button label="Cancel" variant="secondary" fullWidth onPress={requestClose} />
       </ScrollView>
     </Sheet>
   );
@@ -1005,13 +1016,16 @@ export function AvailabilityBlocksSection({ isAdmin, initialDate = null }: Avail
   const toast = useToast();
   const { venue } = useVenueContext();
   const isRestaurantTier = isRestaurantTableProductTier(venue?.pricing_tier);
-  const { data: blocks = [], isLoading, refetch } = useAvailabilityBlocks();
+  const { data, isLoading, isError, isPaused, refetch } = useAvailabilityBlocks();
+  const blocks = useMemo(() => data ?? [], [data]);
   const deleteBlock = useDeleteBlock();
   // The roster, for the advice after a save: which calendars are still
   // scheduled to work outside the new closure or amended hours (web
   // `venueDatedAdvice`, 2026-09-10).
   const rosterQuery = usePractitioners({ enabled: isAdmin });
   const [advice, setAdvice] = useState<string | null>(null);
+  // After a longer special day: the calendars to open for longer too (AS-4).
+  const specialDay = useSpecialDayCalendarOffer();
   const seededDate = initialDate && YMD_RE.test(initialDate) ? initialDate : null;
 
   // Services for the reduced-capacity scope picker — only fetched on the
@@ -1134,6 +1148,13 @@ export function AvailabilityBlocksSection({ isAdmin, initialDate = null }: Avail
             <Skeleton key={i} width="100%" height={60} radius={8} />
           ))}
         </View>
+      ) : !data && (isError || isPaused) ? (
+        // No answer (or no signal) is not "no closures".
+        <ErrorState
+          title="Could not load closures and amended hours"
+          message="Check your connection and try again."
+          onRetry={() => void refetch()}
+        />
       ) : (
         <>
           <View style={styles.calendarPad}>
@@ -1169,10 +1190,11 @@ export function AvailabilityBlocksSection({ isAdmin, initialDate = null }: Avail
           <View style={styles.advicePad}>
             <HoursMismatchAdvice
               message={advice}
-              actionLabel="Open calendar closures"
+              actionLabel="Open time off & closures"
               actionHref={{ pathname: '/availability', params: { tab: 'daysoff' } }}
               onDismiss={() => setAdvice(null)}
             />
+            {specialDay.offerCard}
           </View>
 
           {upcoming.length === 0 ? (
@@ -1235,6 +1257,7 @@ export function AvailabilityBlocksSection({ isAdmin, initialDate = null }: Avail
           void refetch();
         }}
         onSaved={(saved) => {
+          specialDay.clearOffer();
           // A closure or amended hours may leave a calendar scheduled to work
           // outside the venue's new hours on those dates; say so, and point at
           // the calendar closures (web 2026-09-10).
@@ -1242,6 +1265,15 @@ export function AvailabilityBlocksSection({ isAdmin, initialDate = null }: Avail
           const nextBlocks = blocks.some((b) => b.id === saved.id)
             ? blocks.map((b) => (b.id === saved.id ? saved : b))
             : [...blocks, saved];
+          if (saved.block_type === 'amended_hours') {
+            void specialDay.offerDates({
+              openingHours: venue?.opening_hours ?? null,
+              blocksBefore: blocks,
+              blocksAfter: nextBlocks,
+              from: saved.date_start,
+              to: saved.date_end,
+            });
+          }
           setAdvice(
             describeDatedMismatch(
               datedCalendarHoursOutsideVenue(
@@ -1299,6 +1331,7 @@ const styles = StyleSheet.create({
   /** The advice card between the picker and the list; collapses when there is none. */
   advicePad: {
     paddingHorizontal: spacing.base,
+    gap: spacing.sm,
   },
   emptyText: {
     textAlign: 'center',

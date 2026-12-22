@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 
 import { minutesToTime, timeToMinutes } from '@/components/calendar/grid-layout';
+import { RescheduleFreeTimes, type RescheduleFreeTimesFor } from '@/components/calendar/RescheduleFreeTimes';
+import { RescheduleNotifyStep } from '@/components/calendar/RescheduleNotifyStep';
+import { useRescheduleNotice } from '@/components/calendar/useRescheduleNotice';
 import { Button } from '@/components/ui/Button';
 import { DatePickerField } from '@/components/ui/DatePickerField';
 import { Sheet } from '@/components/ui/Sheet';
@@ -14,6 +17,7 @@ import {
   type VisitEditTarget,
 } from '@/lib/booking/appointment-visit';
 import { MIN_CORE_DURATION_MINUTES } from '@/lib/booking/booking-core-duration';
+import { guestNotifyPlanForChange } from '@/lib/booking/modification-notify';
 import { visitOverlapRefusal } from '@/lib/booking/visit-overlaps';
 import { visitScheduleRequest } from '@/lib/booking/visit-schedule-request';
 import { expectedVisitVersionsField, isStaleBookingError } from '@/lib/booking/stale-booking';
@@ -63,13 +67,18 @@ export type RescheduleTarget = {
    * since (web QA X-F2). Absent (the calendar's drag): nothing is sent.
    */
   updatedAt?: string | null;
+  /**
+   * What the free times are asked for, or null where one list cannot answer: a table, a visit over
+   * several people or days, a booking with no service or calendar left.
+   */
+  freeTimes?: RescheduleFreeTimesFor | null;
 };
 
 type RescheduleSheetProps = {
   target: RescheduleTarget | null;
   onClose: () => void;
-  /** Fired after a successful move with the PREVIOUS slot (for undo). */
-  onMoved?: (previous: RescheduleTarget, meta: { durationChanged: boolean }) => void;
+  /** Fired after a change that needs no question (only the length moved), as the sheet closes. */
+  onLengthChanged?: () => void;
 };
 
 // API bounds: appointments accept 5–840; table bookings cap at 300 (server-validated).
@@ -86,7 +95,7 @@ function formatDuration(total: number): string {
 }
 
 /** Bottom-sheet to move/resize a booking (long-press a calendar block). */
-export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetProps) {
+export function RescheduleSheet({ target, onClose, onLengthChanged }: RescheduleSheetProps) {
   const { colors } = useTheme();
   const mutation = useRescheduleBooking(target?.id ?? '');
   const visitMutation = useVisitSchedule(target?.visit?.groupBookingId);
@@ -101,6 +110,7 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
   const moveAllOption = useMoveWholeVisitOption(target?.id, Boolean(linkedVisitId));
   const moveWholeVisit = useMoveWholeVisit(target?.id);
   const [moveAllBusinesses, setMoveAllBusinesses] = useState(false);
+  const notice = useRescheduleNotice({ target, onClose, reschedule: mutation, visitSchedule: visitMutation, moveWholeVisit });
   const pending = moveWholeVisit.isPending || (visit ? visitMutation.isPending : mutation.isPending);
   /**
    * A visit's length change is its LAST service's (web #187), so the floor is
@@ -146,6 +156,7 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
     setStaleBooking(false);
     setVisitOverlap(null);
     setMoveAllBusinesses(false);
+    notice.reset();
   }, [target?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const durationChanged =
@@ -173,6 +184,13 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
     if (!target) return;
     setError(null);
     setComplianceError(null);
+    // The start moved: hold the client's message and ask. Only the length did: nothing to tell them.
+    const plan = guestNotifyPlanForChange({
+      previousDate: target.date, previousTime: target.time, nextDate: date, nextTime: minutesToTime(minutes),
+    });
+    const noticeFlag = plan.prompt
+      ? { defer_modification_guest_notification: true }
+      : { skip_booking_modification_guest_notification: true };
     try {
       if (movesAllBusinesses) {
         await moveWholeVisit.mutateAsync({
@@ -180,6 +198,7 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
           booking_date: date,
           booking_time: minutesToTime(minutes),
           expected: moveAllOption.data?.expected,
+          defer_modification_guest_notification: true,
         });
       } else if (visit) {
         /**
@@ -210,12 +229,14 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
           // Staff were told this puts the client in two places and saved again (G13).
           ...(overlapNote ? { acknowledge_visit_overlap: true } : {}),
           ...expectedVisitVersionsField(target.id, target.updatedAt),
+          ...noticeFlag,
         });
       } else {
         await mutation.mutateAsync({
           date,
           time: `${minutesToTime(minutes)}:00`,
           expectedUpdatedAt: target.updatedAt ?? null,
+          ...(plan.prompt ? { deferGuestNotification: true } : { skipGuestNotification: true }),
           // Only send the duration when it changed: table bookings have a lower
           // server-side cap, so an untouched duration must not be re-asserted.
           // An appointment sends its end instead, or the server would give it
@@ -228,7 +249,11 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
         });
       }
       hapticSuccess();
-      onMoved?.(target, { durationChanged });
+      if (plan.prompt) {
+        notice.ask({ bookingId: target.id, durationChanged, allBusinesses: movesAllBusinesses });
+        return;
+      }
+      onLengthChanged?.();
       onClose();
     } catch (e) {
       hapticWarning();
@@ -256,139 +281,186 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
     }
   }
 
+  const ready = target != null && seededId === target.id;
+  const asking = ready && notice.moved !== null;
+  // Free times can be longer than the screen: the sheet is then tall, with its buttons pinned under
+  // a body that scrolls. Without them it stays as short as its fields.
+  const tall = ready && !asking && target.freeTimes != null && duration != null;
+
+  const fields = ready ? (
+    <>
+        <View style={styles.headerBlock}>
+          <Text variant="overline" tone="muted">
+            {visit ? 'Reschedule visit' : 'Reschedule'}
+          </Text>
+          <Text variant="title">{target.guestName}</Text>
+          <Text variant="bodySmall" tone="muted">
+            Now: {formatDayHeading(target.date)} · {target.time.slice(0, 5)}
+            {target.durationMinutes != null
+              ? ` · ${formatDuration(target.durationMinutes)}`
+              : ''}
+          </Text>
+          {visit ? (
+            <Text variant="caption" tone="muted">
+              All {visit.serviceCount} services move together:{' '}
+              {visit.serviceNames.join(', ')}.
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Date + Start are OS-native pickers (tap the value to set any
+            date/time directly) — no stepping through a long range. */}
+        <View style={styles.pickerRow}>
+          <Text variant="label" tone="secondary">
+            Date
+          </Text>
+          <DatePickerField value={date} onChange={setDate} accessibilityLabel="New date" />
+        </View>
+        <View style={styles.pickerRow}>
+          <Text variant="label" tone="secondary">
+            Start
+          </Text>
+          <TimePickerField
+            value={minutes}
+            onChange={setMinutes}
+            accessibilityLabel="New start time"
+          />
+        </View>
+        {target.freeTimes && duration != null && date ? (
+          <RescheduleFreeTimes
+            bookingId={target.id}
+            visitBookingIds={visit ? visit.services.map((s) => s.bookingId) : []}
+            freeTimes={target.freeTimes}
+            date={date}
+            durationMinutes={duration}
+            minutes={minutes}
+            current={target}
+            onPick={setMinutes}
+          />
+        ) : null}
+        {duration != null ? (
+          <Stepper
+            label={visit ? 'Visit length' : 'Duration'}
+            value={formatDuration(duration)}
+            onDecrement={() => setDuration((d) => Math.max(minDuration, (d ?? 0) - 1))}
+            onIncrement={() =>
+              setDuration((d) => Math.min(MAX_DURATION_MINUTES, (d ?? 0) + 1))
+            }
+          />
+        ) : null}
+        {endPreview ? (
+          <Text variant="caption" tone="muted" style={styles.endPreview}>
+            Ends at {endPreview}. Hold − / + to change duration faster.
+          </Text>
+        ) : null}
+        {visit && durationChanged ? (
+          <Text variant="caption" tone="muted" style={styles.endPreview}>
+            Extra time goes on the last service; time taken off comes off the last
+            service first, then the ones before it.
+          </Text>
+        ) : null}
+
+        {linkedVisitId && otherBusinessLines.length > 0 ? (
+          <View style={[styles.complianceBlock, { borderColor: colors.border }]} testID="move-all-businesses">
+            <Text variant="caption">
+              {`${target.guestName || 'The client'} also has ${otherBusinessLines
+                .map((l) => `${serviceWithPersonAt(l.service_name, l.person_name, l.venue_name)} at ${l.start_time}`)
+                .join(', ')}.`}
+            </Text>
+            {moveAllOption.data?.can_move_all ? (
+              <View style={styles.pickerRow}>
+                <Text variant="bodySmall" style={styles.moveAllLabel}>
+                  Move every business&rsquo;s services together
+                </Text>
+                <Switch
+                  value={moveAllBusinesses}
+                  onValueChange={setMoveAllBusinesses}
+                  accessibilityLabel="Move every business's services together"
+                  testID="move-all-switch"
+                />
+              </View>
+            ) : (
+              <Text variant="caption" tone="muted">
+                This moves your services only.
+              </Text>
+            )}
+            {moveAllBusinesses && durationChanged ? (
+              <Text variant="caption" color={colors.warning}>
+                Changing the length here moves your services only.
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {complianceError ? (
+          <View
+            style={[
+              styles.complianceBlock,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}>
+            <Text variant="bodySmall" tone="danger">
+              {complianceError}
+            </Text>
+            <Text variant="caption" tone="muted">
+              Collect the required record first, then try again.
+            </Text>
+          </View>
+        ) : null}
+
+        {overlapNote ? (
+          <Text variant="caption" color={colors.warning} testID="visit-overlap-warning">
+            {overlapNote}
+          </Text>
+        ) : null}
+
+        {staleBooking ? <StaleBookingNotice bookingId={target?.id} onRefreshed={onClose} /> : null}
+        {error && !(overlapNote && error === visitOverlap?.note) ? (
+          <Text variant="bodySmall" tone="danger">
+            {error}
+          </Text>
+        ) : null}
+    </>
+  ) : null;
+  const actions = (
+    <View style={styles.actions}>
+      <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.actionButton} />
+      <Button
+        label={visit ? 'Move whole visit' : 'Confirm move'}
+        onPress={() => void handleConfirm()}
+        loading={pending}
+        disabled={unchanged}
+        style={styles.actionButton}
+      />
+    </View>
+  );
+
   return (
-    <Sheet visible={!!target} onClose={onClose}>
-      {target && seededId === target.id ? (
+    <Sheet visible={!!target} onClose={onClose} fill={tall}>
+      {asking ? (
+        // The same sheet, not a second one: iOS will not show a sheet over a closing one.
+        <RescheduleNotifyStep
+          guestName={target.guestName || 'the client'}
+          isVisit={visit !== null}
+          movedTo={`${formatDayHeading(date)} · ${minutesToTime(minutes)}`}
+          undoing={notice.undoing}
+          onNotify={notice.notify}
+          onDone={onClose}
+          onUndo={() => void notice.undo()}
+        />
+      ) : tall ? (
+        <>
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={[styles.body, styles.scrollBody]}
+            keyboardShouldPersistTaps="handled">
+            {fields}
+          </ScrollView>
+          <View style={styles.footer}>{actions}</View>
+        </>
+      ) : ready ? (
         <View style={styles.body}>
-              <View style={styles.headerBlock}>
-                <Text variant="overline" tone="muted">
-                  {visit ? 'Reschedule visit' : 'Reschedule'}
-                </Text>
-                <Text variant="title">{target.guestName}</Text>
-                <Text variant="bodySmall" tone="muted">
-                  Now: {formatDayHeading(target.date)} · {target.time.slice(0, 5)}
-                  {target.durationMinutes != null
-                    ? ` · ${formatDuration(target.durationMinutes)}`
-                    : ''}
-                </Text>
-                {visit ? (
-                  <Text variant="caption" tone="muted">
-                    All {visit.serviceCount} services move together:{' '}
-                    {visit.serviceNames.join(', ')}.
-                  </Text>
-                ) : null}
-              </View>
-
-              {/* Date + Start are OS-native pickers (tap the value to set any
-                  date/time directly) — no stepping through a long range. */}
-              <View style={styles.pickerRow}>
-                <Text variant="label" tone="secondary">
-                  Date
-                </Text>
-                <DatePickerField value={date} onChange={setDate} accessibilityLabel="New date" />
-              </View>
-              <View style={styles.pickerRow}>
-                <Text variant="label" tone="secondary">
-                  Start
-                </Text>
-                <TimePickerField
-                  value={minutes}
-                  onChange={setMinutes}
-                  accessibilityLabel="New start time"
-                />
-              </View>
-              {duration != null ? (
-                <Stepper
-                  label={visit ? 'Visit length' : 'Duration'}
-                  value={formatDuration(duration)}
-                  onDecrement={() => setDuration((d) => Math.max(minDuration, (d ?? 0) - 1))}
-                  onIncrement={() =>
-                    setDuration((d) => Math.min(MAX_DURATION_MINUTES, (d ?? 0) + 1))
-                  }
-                />
-              ) : null}
-              {endPreview ? (
-                <Text variant="caption" tone="muted" style={styles.endPreview}>
-                  Ends at {endPreview}. Hold − / + to change duration faster.
-                </Text>
-              ) : null}
-              {visit && durationChanged ? (
-                <Text variant="caption" tone="muted" style={styles.endPreview}>
-                  Extra time goes on the last service; time taken off comes off the last
-                  service first, then the ones before it.
-                </Text>
-              ) : null}
-
-              {linkedVisitId && otherBusinessLines.length > 0 ? (
-                <View style={[styles.complianceBlock, { borderColor: colors.border }]} testID="move-all-businesses">
-                  <Text variant="caption">
-                    {`${target.guestName || 'The client'} also has ${otherBusinessLines
-                      .map((l) => `${serviceWithPersonAt(l.service_name, l.person_name, l.venue_name)} at ${l.start_time}`)
-                      .join(', ')}.`}
-                  </Text>
-                  {moveAllOption.data?.can_move_all ? (
-                    <View style={styles.pickerRow}>
-                      <Text variant="bodySmall" style={styles.moveAllLabel}>
-                        Move every business&rsquo;s services together
-                      </Text>
-                      <Switch
-                        value={moveAllBusinesses}
-                        onValueChange={setMoveAllBusinesses}
-                        accessibilityLabel="Move every business's services together"
-                        testID="move-all-switch"
-                      />
-                    </View>
-                  ) : (
-                    <Text variant="caption" tone="muted">
-                      This moves your services only.
-                    </Text>
-                  )}
-                  {moveAllBusinesses && durationChanged ? (
-                    <Text variant="caption" color={colors.warning}>
-                      Changing the length here moves your services only.
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-
-              {complianceError ? (
-                <View
-                  style={[
-                    styles.complianceBlock,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}>
-                  <Text variant="bodySmall" tone="danger">
-                    {complianceError}
-                  </Text>
-                  <Text variant="caption" tone="muted">
-                    Collect the required record first, then try again.
-                  </Text>
-                </View>
-              ) : null}
-
-              {overlapNote ? (
-                <Text variant="caption" color={colors.warning} testID="visit-overlap-warning">
-                  {overlapNote}
-                </Text>
-              ) : null}
-
-              {staleBooking ? <StaleBookingNotice bookingId={target?.id} onRefreshed={onClose} /> : null}
-              {error && !(overlapNote && error === visitOverlap?.note) ? (
-                <Text variant="bodySmall" tone="danger">
-                  {error}
-                </Text>
-              ) : null}
-
-              <View style={styles.actions}>
-                <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.actionButton} />
-                <Button
-                  label={visit ? 'Move whole visit' : 'Confirm move'}
-                  onPress={() => void handleConfirm()}
-                  loading={pending}
-                  disabled={unchanged}
-                  style={styles.actionButton}
-                />
-              </View>
+          {fields}
+          {actions}
         </View>
       ) : null}
     </Sheet>
@@ -396,6 +468,16 @@ export function RescheduleSheet({ target, onClose, onMoved }: RescheduleSheetPro
 }
 
 const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+  },
+  scrollBody: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.base,
+  },
+  footer: {
+    paddingHorizontal: spacing.lg,
+  },
   body: {
     gap: spacing.lg,
   },

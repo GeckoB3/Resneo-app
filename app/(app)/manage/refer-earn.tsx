@@ -209,6 +209,15 @@ export default function ReferEarnScreen() {
     );
   }
 
+  if (!staffQuery.data) {
+    return (
+      <Screen>
+        {header}
+        <ErrorState message="We could not check your account. Check your connection and try again." onRetry={() => void staffQuery.refetch()} />
+      </Screen>
+    );
+  }
+
   // Non-admins never reach the route; the programme is admin-managed.
   if (!isAdmin) {
     return (

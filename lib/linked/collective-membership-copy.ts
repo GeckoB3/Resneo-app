@@ -53,7 +53,7 @@ export function hostSettingsNote(collective: { serviceModel?: string | null }, h
 export function memberSummaryIntro(collective: { name: string; serviceModel?: string | null }, hostName: string): string {
   return isSharedServices(collective)
     ? `${hostName} hosts ${collective.name} and manages its booking page and the services on it, with their prices, lengths, deposits, options and forms, for every business. You and ${hostName} can each choose which of your calendars offer each one, in Manage Collective, and your own hours and closures decide when they are free.`
-    : `${hostName} hosts ${collective.name} and manages its combined booking page: the services on it, which calendars are offered, its headings, photos and branding. Your services appear there with the price, length and availability set under your own Services settings.`;
+    : `${hostName} hosts ${collective.name} and manages its shared booking page: the services on it, which calendars are offered, its headings, photos and branding. Your services appear there with the price, length and availability set under your own Services settings.`;
 }
 
 export function leaveCollectiveMessage(collective: { name: string; serviceModel?: string | null }): string {

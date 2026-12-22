@@ -12,6 +12,7 @@ import type {
   PosRangeChoice,
   ReportGrain,
   SalesPayload,
+  SimpleTakingsPayload,
   TakingsPayload,
   VoucherDetail,
   VoucherImportResult,
@@ -83,6 +84,18 @@ export function useTakingsRange(choice: PosRangeChoice, grain: ReportGrain, opti
     enabled,
     placeholderData: keepPreviousData,
     queryFn: () => posFetch<TakingsPayload>(posReportPaths.takings(q), { accessToken: accessToken!, timeoutMs: REPORT_TIMEOUT }),
+  });
+}
+
+/** "What you took" (UX audit MO-1): the same report, short, for a business without Checkout. */
+export function useSimpleTakings(choice: PosRangeChoice, grain: ReportGrain) {
+  const { accessToken, enabled } = usePosGate(true, { reports: true });
+  const q = `view=simple&${rangeQuery(choice, grain)}`;
+  return useQuery({
+    queryKey: queryKeys.pos.takings(accessToken, q),
+    enabled,
+    placeholderData: keepPreviousData,
+    queryFn: () => posFetch<SimpleTakingsPayload>(posReportPaths.takings(q), { accessToken: accessToken!, timeoutMs: REPORT_TIMEOUT }),
   });
 }
 

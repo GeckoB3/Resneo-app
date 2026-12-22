@@ -30,14 +30,19 @@ jest.mock('@/lib/pos/switches/api', () => ({ postDismissPrompt: (...args: unknow
 jest.mock('@/lib/queries/useAccessToken', () => ({ useAccessToken: () => 'tok' }));
 
 let mockList: { data: { records: TreatmentRecordSummary[]; linked: boolean } | null | undefined; isLoading?: boolean; isError?: boolean };
-let mockAlerts: { data: ClientAlert[] | null | undefined };
+const mockRefetchAlerts = jest.fn();
+let mockAlerts: {
+  data: ClientAlert[] | null | undefined;
+  isError?: boolean;
+  fetchStatus?: 'fetching' | 'paused' | 'idle';
+};
 const mockSwitch = jest.fn();
 const mockShare = jest.fn();
 const mockAddAlert = jest.fn();
 const mockRemoveAlert = jest.fn();
 jest.mock('@/lib/queries/useTreatmentRecords', () => ({
   useTreatmentRecordsList: () => mockList,
-  useClientAlerts: () => mockAlerts,
+  useClientAlerts: () => ({ isError: false, isFetching: false, fetchStatus: 'idle', refetch: mockRefetchAlerts, ...mockAlerts }),
   useAddClientAlert: () => ({ mutate: mockAddAlert, isPending: false }),
   useRemoveClientAlert: () => ({ mutate: mockRemoveAlert, isPending: false }),
   useTreatmentRecordsSwitchState: () => ({ data: { linked_venues: [{ venue_id: 'v-2', name: 'Sept 20 Hair' }] } }),
@@ -204,6 +209,54 @@ describe('ClientAlertsStrip', () => {
     mockAlerts = { data: null };
     const refused = await render(<ClientAlertsStrip guestId="g-1" />);
     expect(refused.toJSON()).toBeNull();
+  });
+
+  // UX audit RE-6: "nothing shown" means no alerts, so alerts we could not read must be said.
+  it.each([
+    ['the read failed', { data: undefined, isError: true }],
+    ['the phone is offline and they were never loaded', { data: undefined, fetchStatus: 'paused' as const }],
+    ['the last answer was "no alerts" and reading it again failed', { data: [], isError: true }],
+    ['the last answer was "no alerts" and the phone is offline now', { data: [], fetchStatus: 'paused' as const }],
+  ])('says it could not check them when %s, and tries again', async (_name, state) => {
+    mockAlerts = state;
+    mockRefetchAlerts.mockClear();
+    await render(<ClientAlertsStrip guestId="g-1" />);
+    expect(screen.getByText('Could not check this client’s alerts.')).toBeTruthy();
+    await act(async () => {
+      fireEvent.press(screen.getByText('Try again'));
+    });
+    expect(mockRefetchAlerts).toHaveBeenCalled();
+  });
+
+  it('says nothing to someone the records are not for, whatever the connection', async () => {
+    mockAlerts = { data: null, isError: true, fetchStatus: 'paused' };
+    const refused = await render(<ClientAlertsStrip guestId="g-1" />);
+    expect(refused.toJSON()).toBeNull();
+  });
+
+  it('says it is still checking when they are slow to come, and nothing before that', async () => {
+    jest.useFakeTimers();
+    try {
+      mockAlerts = { data: undefined, fetchStatus: 'fetching' };
+      await render(<ClientAlertsStrip guestId="g-1" />);
+      expect(screen.queryByText('Still checking this client’s alerts…')).toBeNull();
+      await act(async () => {
+        jest.advanceTimersByTime(3100);
+      });
+      expect(screen.getByText('Still checking this client’s alerts…')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps showing alerts it already has when a later read fails', async () => {
+    mockAlerts = {
+      data: [{ id: 'a-1', text: 'Pregnant', created_by_name: 'Sam', created_at: '2026-10-02T10:00:00Z' }],
+      isError: true,
+    };
+    await render(<ClientAlertsStrip guestId="g-1" />);
+    expect(screen.getByLabelText('Alerts: Pregnant')).toBeTruthy();
+    expect(screen.queryByText('Could not check this client’s alerts.')).toBeNull();
   });
 });
 

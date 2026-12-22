@@ -260,7 +260,13 @@ function LinkedBusinessesList({
     } else if (route?.type === 'linked-venues' && isAdmin) {
       // Link activity → the native Linked Venues hub (admin-only). Non-admins
       // stay on the feed, which is the mobile home for this activity.
-      router.push('/linked-venues' as Href);
+      router.push(
+        (route.invitation
+          ? `/linked-venues?invitation=${encodeURIComponent(route.invitation)}`
+          : '/linked-venues') as Href,
+      );
+    } else if (route?.type === 'work-together' && isAdmin) {
+      router.push('/work-together' as Href);
     } else if (route?.type === 'collective-area' && isAdmin) {
       // Curating the page, or a member's suggestions (2026-10-27) → Manage Collective, on every
       // venue's services when the link says so (the screen reads ?view=&venue=&filter=).

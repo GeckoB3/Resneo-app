@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { ChoiceRow } from '@/components/linked/setup/ChoiceRow';
+import { bothConsented, JoinConsentTicks, JoinMeansStep, NO_CONSENTS } from '@/components/linked/setup/JoinMeansStep';
 import { JoinNextSteps } from '@/components/linked/setup/JoinNextSteps';
 import {
   JoinFormsStep,
   JoinFormsSwitch,
   JoinLinksChecklist,
-  JoinMeansStep,
   JoinServicesStep,
   JoinShareClientsBlock,
   joinNeedsShareAnswer,
@@ -51,7 +50,7 @@ import type { JoinPreview } from '@/types/collectives';
  * same request as the join (web 2026-10-28, `collective-join-links.ts`): the sheet accepts no link
  * itself, and the check step names the venues it links with. Only a link already in force with
  * less than full access stops it: the preview is blocked, with a checklist saying which link and
- * "Change it in Linked Accounts".
+ * "Change it in Linked businesses".
  */
 export function JoinCollectiveSheet({
   visible,
@@ -78,7 +77,7 @@ export function JoinCollectiveSheet({
   const join = useCollectiveMemberAction();
   const [step, setStep] = useState<JoinStep>('means');
   const [draft, setDraft] = useState<JoinDraft>(EMPTY_JOIN_DRAFT);
-  const [agreed, setAgreed] = useState(false);
+  const [consents, setConsents] = useState(NO_CONSENTS);
   const [error, setError] = useState<string | null>(null);
   /**
    * Joined, with something still to do before guests can book every service here. The preview and
@@ -94,7 +93,7 @@ export function JoinCollectiveSheet({
     if (!visible) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStep('means');
-    setAgreed(false);
+    setConsents(NO_CONSENTS);
     setError(null);
     setJoined(null);
     setNameInCollective('');
@@ -127,6 +126,7 @@ export function JoinCollectiveSheet({
         payload: {
           action: 'accept',
           consent_version: preview.consent_version,
+          consents,
           ...joinChoicesFrom(preview, draft),
           ...(preview.client_sharing_offered && shareClients ? { share_clients: shareClients } : {}),
           ...(preview.name_shared && tidyCollectiveName(nameInCollective)
@@ -166,7 +166,7 @@ export function JoinCollectiveSheet({
       {step === 'check' ? (
         <Button
           label={setupCopy('join.confirm', { collective: name })}
-          disabled={busy || !agreed || !preview || Boolean(blocked) || joinNeedsShareAnswer(preview, shareClients)}
+          disabled={busy || !bothConsented(consents) || !preview || Boolean(blocked) || joinNeedsShareAnswer(preview, shareClients)}
           loading={busy}
           onPress={doJoin}
         />
@@ -240,12 +240,7 @@ export function JoinCollectiveSheet({
                 />
               ) : null}
               <JoinShareClientsBlock preview={preview} value={shareClients} onChange={setShareClients} />
-              <ChoiceRow
-                kind="checkbox"
-                selected={agreed}
-                title={setupCopy('join.consent', { venue: venueName, collective: name, host })}
-                onPress={() => setAgreed((v) => !v)}
-              />
+              <JoinConsentTicks value={consents} onChange={setConsents} venue={venueName} host={host} collective={name} />
             </View>
           ) : null}
         </>

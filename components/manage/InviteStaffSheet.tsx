@@ -12,6 +12,7 @@ import {
 } from '@/components/manage/TeamSettingsControls';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { useDiscardGuard } from '@/components/ui/DiscardGuard';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { hapticError, hapticSuccess } from '@/lib/haptics';
@@ -98,6 +99,24 @@ export function InviteStaffSheet({
     onClose();
   }
 
+  // Once it is sent there is nothing left to lose.
+  const { sheetProps, requestClose } = useDiscardGuard({
+    dirty:
+      done === null &&
+      (email.trim() !== '' ||
+        name.trim() !== '' ||
+        role !== 'staff' ||
+        calendarIds.length > 0 ||
+        JSON.stringify(access) !== JSON.stringify(STANDARD_ACCESS) ||
+        billing ||
+        adminExport),
+    onClose: handleClose,
+    busy,
+    title: 'Discard this invite?',
+    message: 'It has not been sent.',
+    discardLabel: 'Discard invite',
+  });
+
   function inviteAnother() {
     resetForm();
     scrollRef.current?.scrollTo?.({ y: 0, animated: false });
@@ -160,7 +179,7 @@ export function InviteStaffSheet({
   const outcome = done ? invitedNotice(done, businessName) : null;
 
   return (
-    <Sheet visible={visible} onClose={handleClose} maxHeight="90%" fill>
+    <Sheet visible={visible} {...sheetProps} maxHeight="90%" fill>
       <View style={styles.header}>
         <Text variant="subheading">{outcome ? outcome.title : teamT('invite.title')}</Text>
         {outcome ? null : (
@@ -315,7 +334,7 @@ export function InviteStaffSheet({
                 onPress={() => void handleSubmit()}
                 fullWidth
               />
-              <Button label={teamT('invite.cancel')} variant="secondary" onPress={handleClose} fullWidth disabled={busy} />
+              <Button label={teamT('invite.cancel')} variant="secondary" onPress={requestClose} fullWidth disabled={busy} />
             </View>
           </>
         )}

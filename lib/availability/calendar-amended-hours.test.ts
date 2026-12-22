@@ -68,7 +68,7 @@ describe('firstFullDayLeaveDate and the leave note', () => {
   it('blocks on full-day leave and names part-day leave', () => {
     expect(
       amendedHoursLeaveNote({ dateStart: '2026-09-21', dateEnd: '2026-09-27', leave, calendarName: 'Sarah' }),
-    ).toEqual({ blocking: true, text: expect.stringContaining('Sarah is closed all day on') });
+    ).toEqual({ blocking: true, text: expect.stringContaining('Sarah has the whole day off on') });
     expect(
       amendedHoursLeaveNote({ dateStart: '2026-09-21', dateEnd: '2026-09-23', leave, calendarName: 'Sarah' }),
     ).toEqual({

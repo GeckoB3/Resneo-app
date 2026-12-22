@@ -50,7 +50,7 @@ export function CustomerHomeHeader({ home }: Props) {
           place they cannot enter is worse than offering nothing.
         */
         <Button
-          label="Switch to business app"
+          label="Switch to business dashboard"
           variant="secondary"
           onPress={() => choose('staff')}
         />

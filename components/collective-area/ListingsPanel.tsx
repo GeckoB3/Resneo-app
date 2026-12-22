@@ -69,7 +69,7 @@ export function ListingsPanel({
     try {
       if (listed && item.listing) {
         await toggle.mutateAsync({ action: 'withdraw', listingId: item.listing.id });
-        toast.success(`${item.name} is off the combined page.`);
+        toast.success(`${item.name} is off the shared booking page.`);
       } else {
         await toggle.mutateAsync({
           action: 'list',
@@ -77,7 +77,7 @@ export function ListingsPanel({
           entityType: item.entityType,
           entityId: item.entityId,
         });
-        toast.success(`${item.name} is on the combined page.`);
+        toast.success(`${item.name} is on the shared booking page.`);
       }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'That change did not save.');
@@ -90,8 +90,8 @@ export function ListingsPanel({
         <Text variant="label">Classes, events and resources on the {collectiveName} page</Text>
         <Text variant="bodySmall" tone="secondary" style={styles.gapTop}>
           {data.is_host
-            ? "Switch an item on to show it on the combined page. Clients see which business runs it, and the booking lands on that business's calendar. Prices and payment rules are set by the business that runs each item."
-            : 'The host chooses what appears on the combined page. You can take any of your own items off it here. Prices and payment rules stay yours.'}
+            ? "Switch an item on to show it on the shared booking page. Clients see which business runs it, and the booking lands on that business's calendar. Prices and payment rules are set by the business that runs each item."
+            : 'The host chooses what appears on the shared booking page. You can take any of your own items off it here. Prices and payment rules stay yours.'}
         </Text>
         <Text variant="caption" tone="muted" style={styles.gapTop}>
           Rooms and equipment are never shared between businesses. Listing a room only says where it can be
@@ -154,7 +154,7 @@ export function ListingsPanel({
                             ) : null}
                             <Text variant="caption" tone="muted">
                               {listed
-                                ? 'On the combined page'
+                                ? 'On the shared booking page'
                                 : memberCanOnlyWithdraw
                                   ? 'Not listed (the host lists items)'
                                   : 'Not listed'}

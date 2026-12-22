@@ -202,6 +202,7 @@ export function BookingPaymentsCard({
                   canAddCard,
                   bookingStatus: booking.status,
                   linkedVisitId: booking.linked_visit_id ?? null,
+                  wholeVisit: Boolean(booking.group_booking_id),
                   owedLine: owedDepositLine,
                   serverKeep: serverKeepFrom(booking),
                 })

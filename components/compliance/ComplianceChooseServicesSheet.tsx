@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { Sheet } from '@/components/ui/Sheet';
+import { InlineLoadError } from '@/components/ui/InlineLoadError';
 import { Text } from '@/components/ui/Text';
 import { SELECT_TEXT_ON_FOCUS_PROP, selectAllOnFocus } from '@/components/ui/selectAllOnFocus';
 import { currentChoice, planServiceChanges } from '@/lib/compliance/choose-services';
@@ -98,6 +99,8 @@ export function ComplianceChooseServicesSheet({ visible, onClose, form, justCrea
   const choice: Choice = edited ?? { allBookings: current.allBookings, serviceIds: new Set(current.serviceIds) };
   const plan = planServiceChanges(current, choice, new Set(services.map((s) => s.id)));
   const loading = servicesQuery.isLoading || reqsQuery.isLoading;
+  // Unread, every service would look unticked, and saving would work from that.
+  const unread = !servicesQuery.data || !reqsQuery.data;
 
   function toggleService(id: string, on: boolean) {
     const next = new Set(choice.serviceIds);
@@ -196,6 +199,13 @@ export function ComplianceChooseServicesSheet({ visible, onClose, form, justCrea
           <Text variant="bodySmall" tone="muted">
             Loading services…
           </Text>
+        ) : unread ? (
+          <InlineLoadError
+            onRetry={() => {
+              void servicesQuery.refetch();
+              void reqsQuery.refetch();
+            }}
+          />
         ) : (
           <>
             <View style={[styles.box, { borderColor: colors.border }]}>
@@ -354,7 +364,7 @@ export function ComplianceChooseServicesSheet({ visible, onClose, form, justCrea
         <Button
           label={saving ? 'Saving…' : 'Save'}
           variant="primary"
-          disabled={saving || loading || (plan.add.length === 0 && plan.remove.length === 0)}
+          disabled={saving || loading || unread || (plan.add.length === 0 && plan.remove.length === 0)}
           onPress={() => void save()}
           style={styles.footerBtnPrimary}
         />

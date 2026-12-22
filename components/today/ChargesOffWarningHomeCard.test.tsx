@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 describe('ChargesOffWarningHomeCard (web R1122-CS1)', () => {
-  it("shows an admin the web's words and opens Plan and payments", async () => {
+  it("shows an admin the web's words and opens the screen about Stripe", async () => {
     mockBody = {
       warning: { services: ['Colour'], classes: ['Yoga'], events: [] },
       title: 'Clients cannot pay online yet',
@@ -53,7 +53,7 @@ describe('ChargesOffWarningHomeCard (web R1122-CS1)', () => {
     await waitFor(() => expect(screen.getByText('Clients cannot pay online yet')).toBeTruthy());
     expect(screen.getByText(MESSAGE)).toBeTruthy();
     fireEvent.press(screen.getByText('Go to Payments'));
-    expect(mockPush).toHaveBeenCalledWith('/manage/plan');
+    expect(mockPush).toHaveBeenCalledWith('/manage/payments');
   });
 
   it('shows nothing when nothing is affected', async () => {

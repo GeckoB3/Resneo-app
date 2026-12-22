@@ -5,6 +5,7 @@
 import { getDateTimeFormat } from '@/lib/dates/formatters';
 import { dedupeScheduleDTOs, toCalendarScheduleBlock } from '@/lib/calendar/schedule-block-view';
 import type { CalendarGridBooking } from '@/types/calendar-grid';
+import type { LinkedBooking, LinkedVenueCalendar } from '@/types/linked-venues';
 import type { CalendarScheduleBlock, ScheduleBlockDTO } from '@/types/schedule-blocks';
 
 /** A row with no usable end reads as this long, as on the grids. */
@@ -139,3 +140,12 @@ export function nowMinutesInTz(timeZone: string): number {
   const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
   return hour * 60 + minute;
 }
+
+/**
+ * Active linked-venue sheet (view/edit/create a cross-venue booking). Carries
+ * its own `venue` so the sheet works for either a single focused linked venue or
+ * one of several shown together in the "All" view.
+ */
+export type LinkedSheet =
+  | { kind: 'detail'; venue: LinkedVenueCalendar; booking: LinkedBooking }
+  | null;

@@ -180,6 +180,7 @@ export function CreateCollectiveSheet({
           }}
           slug={address.slug}
           addressState={address.state}
+          onRecheckAddress={address.recheck}
           onChangeAddress={(v) => {
             address.change(v);
             setError(null);
@@ -377,7 +378,7 @@ export function CreateCollectiveSheet({
             {
               label: setupCopy('create.next.design'),
               body: setupCopy('create.next.design.body', { collective }),
-              href: '/manage/booking-page',
+              href: '/collective-area?tab=page',
             },
           ].map((next, i) => (
             <Pressable

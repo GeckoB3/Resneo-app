@@ -314,6 +314,37 @@ describe('CalendarValuesStep', () => {
     expect(onSaved).toHaveBeenCalledWith([]);
   });
 
+  describe('a service with options (CO-7)', () => {
+    const step = (mode: 'host' | 'member', hasOptions: boolean) => (
+      <CalendarValuesStep
+        mode={mode}
+        collectiveId="col-1"
+        serviceName="Balayage"
+        target={memberCalendar}
+        flags={NO_CALENDAR_VALUE_FLAGS}
+        defaults={defaults}
+        currencySymbol="£"
+        hasOptions={hasOptions}
+        hostName="Bright Cuts"
+        onSaved={jest.fn()}
+        onBack={jest.fn()}
+      />
+    );
+
+    it('tells a member how to have its own price for each option', async () => {
+      await renderStep(step('member', true));
+      expect(screen.getByText(/Keep a service of your own .* use Suggest to Bright Cuts/)).toBeTruthy();
+    });
+
+    it.each([
+      ['the host', 'host', true],
+      ['a member on a service without options', 'member', false],
+    ] as const)('does not tell %s', async (_who, mode, hasOptions) => {
+      await renderStep(step(mode, hasOptions));
+      expect(screen.queryByText(/Suggest to Bright Cuts/)).toBeNull();
+    });
+  });
+
   it('says so when the service lets calendars set nothing', async () => {
     await renderStep(
       <CalendarValuesStep

@@ -3,19 +3,26 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AddonsStep } from '@/components/booking-wizard/AddonsStep';
+import { useReportBookingForm } from '@/components/booking-wizard/booking-form-shell';
+import { BookingSlotBar, DroppedSlotLine, OtherSlotChoices } from '@/components/booking-wizard/BookingSlotBar';
+import {
+  ChainOptionsStep,
+  nextChainCursor,
+  type ChainCursor,
+  type ChainExtra,
+} from '@/components/booking-wizard/ChainOptionsStep';
+import { ConfirmExtras } from '@/components/booking-wizard/ConfirmExtras';
 import { ConfirmStep } from '@/components/booking-wizard/ConfirmStep';
 import { BookingWizardHeader } from '@/components/booking-wizard/BookingWizardHeader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Text } from '@/components/ui/Text';
 import { GroupBookingFlow } from '@/components/booking-wizard/GroupBookingFlow';
-import type { GuestDetails } from '@/components/booking-wizard/GuestDetailsStep';
-import { GuestDetailsStep } from '@/components/booking-wizard/GuestDetailsStep';
+import { GuestDetailsForm, type GuestDetails, type GuestFormHandle } from '@/components/booking-wizard/GuestDetailsForm';
 import { MonthDatePicker } from '@/components/booking-wizard/MonthDatePicker';
 import { MultiServiceReviewStep } from '@/components/booking-wizard/MultiServiceReviewStep';
 import { anyAvailableAsAssigned, optionForPractitioner, PractitionerStep } from '@/components/booking-wizard/PractitionerStep';
 import { VisitPeopleStep } from '@/components/booking-wizard/VisitPeopleStep';
 import {
-  addressExclusionLine,
   choicesAsPersonChoices,
   leadingSamePersonCount,
   offersService,
@@ -25,6 +32,7 @@ import {
   visitPersonMode,
   type StoredPersonChoice,
 } from '@/lib/booking/visit-people';
+import { nextVisitPerson } from '@/lib/booking/next-visit-person';
 import {
   layVisitSegments,
   segmentsFromVisitPlan,
@@ -34,9 +42,8 @@ import {
 import { chainAvailabilityPath } from '@/lib/queries/useChainAvailability';
 import { useAccessToken } from '@/lib/queries/useAccessToken';
 import { dedupeCatalogServices, ServicePickerStep } from '@/components/booking-wizard/ServicePickerStep';
-import { FollowOnStep, type FollowOnStepSection } from '@/components/booking-wizard/FollowOnStep';
-import { followOnQuestions, insertFollowOnPicks } from '@/lib/follow-ons/rules';
-import { formatPence } from '@/lib/format';
+import { FollowOnFlowStep } from '@/components/booking-wizard/FollowOnFlowStep';
+import { OverrideCheckStep, SlotCheckStep } from '@/components/booking-wizard/SlotCheckStep';
 import { StaffPickerStep } from '@/components/booking-wizard/StaffPickerStep';
 import { TimeSlotStep, venueLocalTime } from '@/components/booking-wizard/TimeSlotStep';
 import { AvailabilityOverrideToggle } from '@/components/booking-wizard/AvailabilityOverrideControls';
@@ -49,21 +56,25 @@ import {
   prefixOverrideWarnings,
 } from '@/lib/booking/availability-override';
 import { segmentCustomDurationMinutes } from '@/lib/booking/multi-service-chain';
+import { buildVisitChain, visitAskLength } from '@/lib/booking/build-visit-chain';
+import { followOnSuggestion, followOnVisit } from '@/lib/booking/follow-on-visit';
+import { blockingWarnings, walkInLine as walkInLineFor, type SlotCheckAnswer } from '@/lib/booking/free-now';
+import { useWalkInNow, type WalkInFound } from '@/components/booking-wizard/useWalkInNow';
+import { WalkInPersonStep } from '@/components/booking-wizard/WalkInPersonStep';
 import { useValidateAppointmentSlot } from '@/lib/queries/useValidateAppointmentSlot';
 import { VariantStep } from '@/components/booking-wizard/VariantStep';
 import { WizardStepIndicator } from '@/components/booking-wizard/WizardStepIndicator';
 import { Button } from '@/components/ui/Button';
 import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 import { ApiError, apiFetch } from '@/lib/api/client';
+import { minutesToTime } from '@/lib/booking/booking-format';
 import {
   resolveAppointmentFlowOrdering,
   type AppointmentFlowOrdering,
 } from '@/lib/booking/appointment-flow-order';
-import { multiServiceSegmentCharge } from '@/lib/booking/appointment-online-charge';
 import {
   type MultiServiceSegment,
   recomputeMultiServiceChain,
-  segmentProcessing,
 } from '@/lib/booking/multi-service-chain';
 import { chainSpanMinutes, MAX_SERVICES_PER_VISIT, type ServiceChainSegmentParam } from '@/lib/booking/service-chain';
 import { NO_STAFF_CALENDAR_NOTICE, staffCalendarNotice, staffVisitNotice } from '@/lib/booking/staff-calendar-notice';
@@ -108,8 +119,9 @@ type StepKey =
   | 'chain_options'
   | 'date'
   | 'time'
+  | 'slot_check'
+  | 'start_now'
   | 'multi_service'
-  | 'guest'
   | 'confirm';
 
 /** Staff-first: who the booking is with, chosen before any service. */
@@ -125,38 +137,6 @@ type ServicePick = { option: AppointmentServiceOption; durationOverride: number 
  * else"): a person chosen before the one on screen, with the services ticked for them.
  */
 type StaffFirstGroup = { pick: StaffPick; picks: ServicePick[] };
-
-/**
- * A service after the first in a multi-service visit (web 2026-09-02's
- * `chainExtras`): its own option, variant and add-on choices, collected in turn
- * before the times. The first ticked service stays `selectedService`, so the
- * single-service code keeps working unchanged.
- */
-type ChainExtra = {
-  option: AppointmentServiceOption;
-  variant: AppointmentCatalogVariant | null;
-  addonIds: string[];
-  durationOverride: number | null;
-};
-
-/** Where the chain-options step is in its walk over the extras. */
-type ChainCursor = { index: number; phase: 'variant' | 'addons' };
-
-/** What an extra still has to ask for; null when nothing. */
-function chainExtraFirstPhase(extra: ChainExtra): 'variant' | 'addons' | null {
-  if ((extra.option.variants ?? []).length > 0) return 'variant';
-  if ((extra.option.addonGroups ?? []).length > 0) return 'addons';
-  return null;
-}
-
-/** The first extra from `from` that has options to collect, with its first phase. */
-function nextChainCursor(extras: ChainExtra[], from: number): ChainCursor | null {
-  for (let i = from; i < extras.length; i += 1) {
-    const phase = chainExtraFirstPhase(extras[i]!);
-    if (phase) return { index: i, phase };
-  }
-  return null;
-}
 
 const EMPTY_GUEST: GuestDetails = {
   first_name: '',
@@ -225,6 +205,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       : null;
   const prefilledTime =
     typeof timeParam === 'string' && /^\d{2}:\d{2}$/.test(timeParam) ? timeParam : null;
+  // "+", then Walk-in sends the time it is now, which nobody tapped: nothing to explain about it.
+  const timeWasTapped = !isWalkInIntent || prefilledPractitionerId !== null;
 
   // Catalog comes from the public, venue_id-keyed endpoint — for a linked venue
   // we pass its id, not our own. `include_hidden` (staff-only add-on groups) is
@@ -243,6 +225,9 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   /** The dry run's reasons for the chosen time, shown on the review step. */
   const [overrideWarnings, setOverrideWarnings] = useState<string[] | null>(null);
   const [overrideChecking, setOverrideChecking] = useState(false);
+  /** Raised by Back: an answer for a time staff have left is not acted on. */
+  const checkToken = useRef(0);
+  const [overrideError, setOverrideError] = useState<string | null>(null);
   const catalogQuery = useAppointmentCatalog(venueId, {
     includeHidden: !isLinked || isCollective,
     overrideAvailability: availabilityOverride,
@@ -269,6 +254,31 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   // can never strand the user on a step missing its prerequisites.
   const [currentStepKey, setCurrentStepKey] = useState<StepKey>('service');
   /**
+   * The day and time already known (UX audit AD-2): a tapped slot, or the time of a booking whose
+   * services are being changed. `pinned` asks only whether it is still free; `time` shows that day's
+   * times (it was not free, or staff pressed Change); `full` asks for the day, then the time.
+   */
+  const [pin, setPin] = useState<{ date: string; time: string } | null>(() =>
+    prefilledDate && prefilledTime ? { date: prefilledDate, time: prefilledTime } : null,
+  );
+  const [when, setWhen] = useState<'pinned' | 'time' | 'full'>(() =>
+    prefilledDate &&
+    prefilledTime &&
+    prefilledPractitionerId &&
+    prefilledDate >= calendarDateInTimeZone(new Date(), timeZone)
+      ? 'pinned'
+      : 'full',
+  );
+  /** The first page's Change: the tapped time is put aside, and the services are everyone's. */
+  const [pinDropped, setPinDropped] = useState(false);
+  /** Someone other than the tapped column's person is wanted, so the lists stop being theirs. */
+  const [scopeDropped, setScopeDropped] = useState(false);
+  const scopedPractitionerId = scopeDropped ? null : prefilledPractitionerId;
+  /** From a known time a tap on a service goes on; this is "Choose more than one service". */
+  const [pickMany, setPickMany] = useState(false);
+  /** A typed time in place of the day's list, for one that is not in it (AD-7). */
+  const [anyTime, setAnyTime] = useState(false);
+  /**
    * Which question this session asks first. Pinned ONCE (see the render-time
    * adjustment below), so the steps are never rearranged under someone
    * part-way through. `null` until the venue is known — its `staff_first_booking_flow`
@@ -294,6 +304,20 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     () => prefilledDate ?? calendarDateInTimeZone(new Date(), timeZone),
   );
   const [selectedSlot, setSelectedSlot] = useState<AppointmentSlot | null>(null);
+  /** The start booked over what is in the way, from the time step rather than the tick box. */
+  const [overriddenStart, setOverriddenStart] = useState<string | null>(null);
+  const overriding =
+    availabilityOverride || (overriddenStart !== null && selectedSlot?.start_time === overriddenStart);
+  /** Who a walk-in went to, once "Any available" was settled (AD-3). */
+  const [walkInLine, setWalkInLine] = useState<string | null>(null);
+  const [walkInFrom, setWalkInFrom] = useState<StepKey>('date');
+  /** The slot for the booking, with what it overrides when it was booked over something. */
+  const pickSlot = useCallback((slot: AppointmentSlot, overrides: string[] | null = null) => {
+    setSelectedSlot(slot);
+    setOverriddenStart(overrides ? slot.start_time : null);
+    setOverrideWarnings(overrides);
+    setWalkInLine(null);
+  }, []);
   const [selectedVariant, setSelectedVariant] = useState<AppointmentCatalogVariant | null>(null);
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
   const [durationOverride, setDurationOverride] = useState<number | null>(null);
@@ -305,6 +329,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   const today = calendarDateInTimeZone(new Date(), timeZone);
   const [monthAnchor, setMonthAnchor] = useState<string>(prefilledDate ?? today);
   const [guest, setGuest] = useState<GuestDetails>(EMPTY_GUEST);
+  const guestFormRef = useRef<GuestFormHandle>(null);
   const [guestPrefilled, setGuestPrefilled] = useState(false);
   const [rebookApplied, setRebookApplied] = useState(false);
   const [rebookContactReadOnly, setRebookContactReadOnly] = useState(false);
@@ -314,13 +339,15 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     null,
   );
   const [multiServiceError, setMultiServiceError] = useState<string | null>(null);
-  /** The override's typed start, minutes since midnight; opens at the venue's clock, on a 5-minute step. */
+  /** The typed start, minutes since midnight; opens at the tapped time or the venue's clock, on a 5-minute step. */
   const [overrideMinutes, setOverrideMinutes] = useState<number>(() => {
-    const [h, m] = venueLocalTime(timeZone).split(':').map(Number);
+    const [h, m] = (prefilledTime ?? venueLocalTime(timeZone)).split(':').map(Number);
     return Math.round(((h ?? 9) * 60 + (m ?? 0)) / 5) * 5;
   });
   // Group mode (multiple distinct attendees) hands off to GroupBookingFlow.
   const [groupMode, setGroupMode] = useState(false);
+  /** The page that finds, or asks, who is free for a walk-in is up. */
+  const [walkInOpen, setWalkInOpen] = useState(false);
   // Multi-service picker (web 2026-09-02): the ticks, in visit order, and the
   // services after the first with their options. Owned here rather than by the
   // picker so "Change services" returns with the choices still ticked.
@@ -337,15 +364,14 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   /** Staff-first: the people chosen before the one on screen, each with their services, in order (6.2). */
   const [staffFirstGroups, setStaffFirstGroups] = useState<StaffFirstGroup[]>([]);
   /**
-   * The follow-on step (web follow-on plan 4.1): the visit's services when it opened (a staff-first
-   * visit's earlier people's first), this person's ticks, and where a rebook would have landed.
-   * Kept after the step so Back returns to it with the picks still ticked.
+   * The follow-on step (web follow-on plan 4.1), opened from the line that offers it: the visit's
+   * services when it opened (a staff-first visit's earlier people's first), this person's ticks, and
+   * the page it was opened from. Kept after the step so Back returns to it with the picks ticked.
    */
   const [followOnBase, setFollowOnBase] = useState<{
-    mode: 'picker' | 'rebook';
+    from: 'service' | 'confirm';
     ids: string[];
     picks: ServicePick[];
-    rebookLandOn?: StepKey;
   } | null>(null);
   /** The picks on the follow-on step, by group. */
   const [followOnPicks, setFollowOnPicks] = useState<Record<string, string[]>>({});
@@ -435,6 +461,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   }, [selectedService, bookableCatalog]);
 
   const bookingWindow = useMemo(() => {
+    // Somebody standing at the desk is not held to notice (nor is the save).
+    if (source === 'walk-in') return { minNoticeHours: 0, allowSameDay: true };
     const managed = managedServicesQuery.data?.services.find(
       (s) => s.id === selectedService?.serviceId,
     );
@@ -448,7 +476,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         selectedCatalogService?.allow_same_day_booking ??
         true,
     };
-  }, [managedServicesQuery.data, selectedService?.serviceId, selectedCatalogService]);
+  }, [managedServicesQuery.data, selectedService?.serviceId, selectedCatalogService, source]);
 
   /**
    * Which practitioner the SERVICE LIST is scoped to. Staff-first scopes it to
@@ -459,7 +487,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     ? staffPick?.kind === 'practitioner'
       ? staffPick.practitioner.id
       : null
-    : prefilledPractitionerId;
+    : scopedPractitionerId;
 
   const addonGroups = useMemo(() => selectedService?.addonGroups ?? [], [selectedService]);
   const hasAddons = addonGroups.length > 0;
@@ -474,9 +502,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     const includePractitioner = !isStaffFirst && !!selectedService && needsPractitionerStep && !visitPeople;
     // A person per service (6.1) takes the person step's place.
     const includeVisitPeople = !isStaffFirst && !!selectedService && !!visitPeople;
-    // The multi-service review sits between Time and Guest. It only exists once a
-    // slot has been chosen (segments seeded), so a single-service booking never
-    // sees it unless the user chooses to add more.
+    // The multi-service review sits between the time and the confirm step. Only a visit of
+    // several services has one (segments seeded once its time is chosen).
     const includeMultiService = (multiServiceSegments?.length ?? 0) > 0;
     // The extras' options (variants, add-ons) are asked in turn, first extra
     // first, before the times — one step that walks them.
@@ -490,10 +517,9 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       ...(hasVariants ? (['variant'] as StepKey[]) : []),
       ...(hasAddons ? (['addons'] as StepKey[]) : []),
       ...(includeChainOptions ? (['chain_options'] as StepKey[]) : []),
-      'date',
-      'time',
+      ...(when === 'pinned' ? (['slot_check'] as StepKey[]) : when === 'time' ? (['time'] as StepKey[]) : (['date', 'time'] as StepKey[])),
+      ...(walkInOpen ? (['start_now'] as StepKey[]) : []),
       ...(includeMultiService ? (['multi_service'] as StepKey[]) : []),
-      'guest',
       'confirm',
     ];
   }, [
@@ -506,6 +532,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     chainExtras,
     multiServiceSegments,
     followOnBase,
+    when,
+    walkInOpen,
   ]);
 
   // Pin the ordering the first time the venue is known — its feature flag is the
@@ -524,10 +552,21 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       rebookSeededAppointment: false,
     });
     setOrdering(resolved);
-    if (resolved === 'staff_first') setCurrentStepKey('staff_pick');
+    if (resolved === 'staff_first') {
+      setCurrentStepKey('staff_pick');
+      // The person is asked first there, so nothing is settled by the tap but the day.
+      setWhen('full');
+    }
   }
 
   const goToStep = useCallback((key: StepKey) => setCurrentStepKey(key), []);
+  /** The first of the steps that settle the time. */
+  const firstWhenStep: StepKey = when === 'pinned' ? 'slot_check' : when === 'time' ? 'time' : 'date';
+  /** The day's times: from a known time, the only step left of the two. */
+  const goToTime = useCallback(() => {
+    setWhen((prev) => (prev === 'full' ? 'full' : 'time'));
+    setCurrentStepKey('time');
+  }, []);
 
   /**
    * The first service of the visit was chosen, with the extras that follow it.
@@ -537,7 +576,21 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
    * options → date.
    */
   const chooseService = useCallback(
-    (option: AppointmentServiceOption, customDuration: number | null, extras: ChainExtra[]) => {
+    (
+      option: AppointmentServiceOption,
+      customDuration: number | null,
+      extras: ChainExtra[],
+      /** "Someone else": the services are everyone's again, whoever was tapped. */
+      anyone = false,
+      /** The visit already has its time: ask about that one again, not for a day. */
+      held = false,
+    ) => {
+      const scopedTo = anyone ? null : scopedPractitionerId;
+      // A known time is asked about again for the services as they now are.
+      const known = held || (pin !== null && when !== 'full');
+      if (known) setWhen('pinned');
+      setAnyTime(false);
+      setOverrideError(null);
       const wanted = [option.serviceId, ...extras.map((e) => e.option.serviceId)];
       const practitioners = bookableCatalog
         ? bookableCatalog.practitioners.filter((p) =>
@@ -580,7 +633,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       // for several services is "any" for each one, so the times may use different people where
       // nobody does it all (the server keeps one person when it can).
       const mode =
-        isStaffFirst || prefilledPractitionerId
+        isStaffFirst || scopedTo
           ? 'single_service'
           : visitPersonMode(bookableCatalog?.practitioners ?? [], wanted);
       const perService = mode === 'per_service' || mode === 'unavailable' || mode === 'choose';
@@ -593,7 +646,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       // Staff-first never does — the person came first.
       const needsPractitioner =
         !isStaffFirst &&
-        !prefilledPractitionerId &&
+        !scopedTo &&
         !perService &&
         practitioners.length >= 2;
       setNeedsPractitionerStep(needsPractitioner);
@@ -608,10 +661,10 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       } else if (cursor) {
         goToStep('chain_options');
       } else {
-        goToStep('date');
+        goToStep(known ? 'slot_check' : 'date');
       }
     },
-    [bookableCatalog, isStaffFirst, staffPick, prefilledPractitionerId, goToStep],
+    [bookableCatalog, isStaffFirst, staffPick, scopedPractitionerId, goToStep, pin, when],
   );
 
   /** Advance to the next step KEY after `from` in the active steps array. */
@@ -625,199 +678,66 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   );
 
   /**
-   * Build the visit's segments from the picked service + a start slot: the first
-   * service as before, then every extra with its own variant, add-ons and staff
-   * duration, lined up back to back (web's buildChainFromStart).
+   * The visit's segments from a start: the server's own plan when a person per service was asked for
+   * (8.3), else laid out here (one person's visit, Start Now, a time booked over something). `people`
+   * names who takes it when "Any available" has been settled: one for the visit, or one per service,
+   * each with their own length and price.
    */
-  const buildChainFromSlot = useCallback((selectedSlot: AppointmentSlot): MultiServiceSegment[] | null => {
-    if (!selectedService) return null;
-    // A person per service: the visit exactly as the server planned this start (8.3).
-    if (perServiceActive && selectedSlot.segments) {
-      return segmentsFromVisitPlan(selectedSlot.segments, visitAsks);
-    }
-    /**
-     * A person per service laid by hand (Start Now, Override; 7.1): service `index`'s person, "any
-     * available" taking the first who offers it. Null with one person for the visit.
-     */
-    const personAt = (index: number, option: AppointmentServiceOption) => {
-      if (!perServiceActive) return null;
-      const choice = visitPeople?.[index] ?? null;
-      const id =
-        choice && choice !== ANY_AVAILABLE_PRACTITIONER_ID ? choice : option.candidatePractitionerIds?.[0] ?? null;
-      const person = id ? bookableCatalog?.practitioners.find((p) => p.id === id) ?? null : null;
-      return person
-        ? { id: person.id, name: person.name, venueId: person.owning_venue_id ?? null }
-        : null;
-    };
-    const firstPerson = personAt(0, selectedService);
-    // Two lengths, because they genuinely differ.
-    //
-    // `naturalDuration` is what the SERVER re-derives — catalogue (or variant)
-    // duration + add-on minutes. `create-multi-service` has no per-service
-    // duration field and 400s if our chain starts don't line up with its own
-    // arithmetic (expectedStart = prev end + buffer), so every chain of two or
-    // more MUST be built from it.
-    //
-    // A one-segment chain is different, and this used to get it wrong. It never
-    // reaches that route at all: the confirm step sends a single service through
-    // POST /api/venue/bookings, which DOES carry `duration_minutes`. So the
-    // booking was already made at the custom length while this review card
-    // showed the catalogue one — staff set 90 minutes, saw "9:00am–9:30am", and
-    // reasonably concluded the app had ignored them. Seed the working duration
-    // from the override so the card tells the truth; a chain keeps it too, and
-    // sends it per segment (`segmentCustomDurationMinutes`).
-    const naturalBaseDuration =
-      selectedVariant?.duration_minutes ?? selectedService.durationMinutes;
-    const baseDuration = durationOverride ?? naturalBaseDuration;
-    const chosenAddons = addonGroups
-      .flatMap((g) => g.addons)
-      .filter((a) => selectedAddonIds.includes(a.id));
-    const addonMinutes = chosenAddons.reduce((s, a) => s + a.additional_duration_minutes, 0);
-    const addonPence = chosenAddons.reduce((s, a) => s + a.additional_price_pence, 0);
-    // The server validates each appended segment's start as prev end + prev buffer
-    // using the REAL resolved buffer, so the first segment MUST carry its true
-    // buffer (variant override wins, else the service's) — not a hardcoded 0, or a
-    // first service with a non-zero buffer yields a 400 "must be consecutive".
-    const bufferMinutes = selectedVariant?.buffer_minutes ?? selectedService.buffer_minutes ?? 0;
-    const seg: MultiServiceSegment = {
-      serviceId: selectedService.serviceId,
-      serviceName: selectedService.serviceName,
-      serviceVariantId: selectedVariant?.id ?? null,
-      practitionerId: firstPerson?.id ?? selectedSlot.practitioner_id,
-      practitionerName:
-        firstPerson?.name ?? selectedSlot.practitioner_name ?? selectedService.practitionerName ?? '',
-      ...(firstPerson?.venueId ? { venueId: firstPerson.venueId } : {}),
-      startTime: selectedSlot.start_time.slice(0, 5),
-      durationMinutes: baseDuration + addonMinutes,
-      naturalDurationMinutes: naturalBaseDuration + addonMinutes,
-      bufferMinutes,
-      // The wait after this service (processing past its end, web #185): the
-      // next segment starts behind it and the buffer, and the server checks
-      // exactly that, so it is resolved at the length this segment books at.
-      ...segmentProcessing({
-        service: {
-          durationMinutes: selectedService.durationMinutes,
-          processingTimeBlocks: selectedService.processing_time_blocks,
-        },
-        variant: selectedVariant,
-        segmentDurationMinutes: baseDuration + addonMinutes,
-      }),
-      pricePence: (selectedVariant?.price_pence ?? selectedService.pricePence) ?? null,
-      addonIds: selectedAddonIds.length ? selectedAddonIds : undefined,
-      addonTotalPence: addonPence,
-      addonTotalMinutes: addonMinutes,
-      addonNames: chosenAddons.map((a) => a.name),
-      // Resolved per segment so the confirm step can total the visit. Variant
-      // overrides win for the deposit, as they do for duration and price.
-      // Add-on price is excluded from a deposit and rolled into a full payment,
-      // matching the server's `resolveAppointmentServiceOnlineChargeWithAddons`.
-      ...multiServiceSegmentCharge(
-        {
-          price_pence: (selectedVariant?.price_pence ?? selectedService.pricePence) ?? null,
-          deposit_pence: selectedVariant?.deposit_pence ?? selectedService.depositPence,
-          payment_requirement: selectedService.paymentRequirement,
-          // A percentage no-show fee is of the price plus these add-ons (web plan PF2).
-          card_hold_fee_percent: selectedService.cardHoldFeePercent,
-        },
-        addonPence,
-      ),
-    };
-    const extras: MultiServiceSegment[] = chainExtras.map((extra, extraIndex) => {
-      const { option, variant } = extra;
-      const person = personAt(extraIndex + 1, option);
-      const naturalBase = variant?.duration_minutes ?? option.durationMinutes;
-      const base = extra.durationOverride ?? naturalBase;
-      const chosen = (option.addonGroups ?? [])
-        .flatMap((g) => g.addons)
-        .filter((a) => extra.addonIds.includes(a.id));
-      const extraAddonMinutes = chosen.reduce((sum, a) => sum + a.additional_duration_minutes, 0);
-      const extraAddonPence = chosen.reduce((sum, a) => sum + a.additional_price_pence, 0);
-      const price = (variant?.price_pence ?? option.pricePence) ?? null;
-      return {
-        serviceId: option.serviceId,
-        serviceName: option.serviceName,
-        serviceVariantId: variant?.id ?? null,
-        practitionerId: person?.id ?? seg.practitionerId,
-        practitionerName: person?.name ?? seg.practitionerName,
-        ...(person?.venueId ? { venueId: person.venueId } : {}),
-        startTime: '00:00',
-        durationMinutes: base + extraAddonMinutes,
-        naturalDurationMinutes: naturalBase + extraAddonMinutes,
-        bufferMinutes: variant?.buffer_minutes ?? option.buffer_minutes ?? 0,
-        ...segmentProcessing({
-          service: {
-            durationMinutes: option.durationMinutes,
-            processingTimeBlocks: option.processing_time_blocks,
-          },
-          variant,
-          segmentDurationMinutes: base + extraAddonMinutes,
-        }),
-        pricePence: price,
-        addonIds: extra.addonIds.length ? extra.addonIds : undefined,
-        addonTotalPence: extraAddonPence,
-        addonTotalMinutes: extraAddonMinutes,
-        addonNames: chosen.map((a) => a.name),
-        ...multiServiceSegmentCharge(
-          {
-            price_pence: price,
-            deposit_pence: variant?.deposit_pence ?? option.depositPence,
-            payment_requirement: option.paymentRequirement,
-            card_hold_fee_percent: option.cardHoldFeePercent,
-          },
-          extraAddonPence,
-        ),
+  const buildChainFromSlot = useCallback(
+    (slot: AppointmentSlot, people?: readonly string[]): MultiServiceSegment[] | null => {
+      if (!selectedService) return null;
+      if (!people && perServiceActive && slot.segments) return segmentsFromVisitPlan(slot.segments, visitAsks);
+      const catalogPeople = bookableCatalog?.practitioners ?? [];
+      const idAt = (index: number): string | null => {
+        if (people) return people[index] ?? people[0] ?? null;
+        if (!perServiceActive) return null;
+        const choice = visitPeople?.[index] ?? null;
+        return choice && choice !== ANY_AVAILABLE_PRACTITIONER_ID
+          ? choice
+          : visitAsks[index]?.option.candidatePractitionerIds?.[0] ?? null;
       };
-    });
-    // Several people: each service starts once the client is free, and after its person's buffer
-    // when that person already had one (7.1). One person: back to back, as always.
-    return perServiceActive
-      ? layVisitSegments([seg, ...extras], seg.startTime)
-      : recomputeMultiServiceChain([seg, ...extras], seg.startTime);
-  }, [
-    selectedService,
-    selectedVariant,
-    addonGroups,
-    selectedAddonIds,
-    durationOverride,
-    chainExtras,
-    perServiceActive,
-    visitPeople,
-    visitAsks,
-    bookableCatalog,
-  ]);
-
-  /** Build the chain from the picked slot. */
-  const seedMultiServiceChain = useCallback(
-    (): MultiServiceSegment[] | null => (selectedSlot ? buildChainFromSlot(selectedSlot) : null),
-    [selectedSlot, buildChainFromSlot],
+      // Part of a visit while its people are still being found: only the services that have one.
+      const asks = people && perServiceActive ? visitAsks.slice(0, people.length) : visitAsks;
+      return buildVisitChain({
+        asks: people
+          ? asks.map((ask, i) => {
+              const own = anyAvailableAsAssigned(ask.option, ask.variant, idAt(i), catalogPeople);
+              return { ...ask, option: own.service, variant: own.variant };
+            })
+          : asks,
+        startTime: slot.start_time,
+        acrossPeople: perServiceActive,
+        personFor: (index) => {
+          const id = idAt(index);
+          const person = id ? catalogPeople.find((p) => p.id === id) : undefined;
+          return person
+            ? { id: person.id, name: person.name, venueId: perServiceActive ? person.owning_venue_id : null }
+            : { id: slot.practitioner_id, name: slot.practitioner_name ?? selectedService.practitionerName ?? '' };
+        },
+      });
+    },
+    [selectedService, perServiceActive, visitPeople, visitAsks, bookableCatalog],
   );
 
-  /** Minutes a service books at, add-ons included, and the gap after it: the chain's own arithmetic. */
-  const segmentLength = (
-    option: AppointmentServiceOption,
-    variant: AppointmentCatalogVariant | null,
-    addonIds: string[],
-    override: number | null,
-  ) => {
-    const durationMinutes =
-      (override ?? variant?.duration_minutes ?? option.durationMinutes) +
-      (option.addonGroups ?? [])
-        .flatMap((g) => g.addons)
-        .filter((a) => addonIds.includes(a.id))
-        .reduce((sum, a) => sum + a.additional_duration_minutes, 0);
-    return {
-      durationMinutes,
-      bufferMinutes: variant?.buffer_minutes ?? option.buffer_minutes ?? 0,
-      processingTailMinutes: segmentProcessing({
-        service: {
-          durationMinutes: option.durationMinutes,
-          processingTimeBlocks: option.processing_time_blocks,
-        },
-        variant,
-        segmentDurationMinutes: durationMinutes,
-      }).processingTailMinutes,
-    };
-  };
+  /** On with a time: to the review for a visit of several services, else straight to the confirm step. */
+  const goOnWithSlot = useCallback(
+    (slot: AppointmentSlot, overrides: string[] | null = null, laidOut?: MultiServiceSegment[]) => {
+      const chain = laidOut ?? buildChainFromSlot(slot);
+      if (!chain) {
+        // The server's plan is for services since changed: the times are asked for again.
+        setSelectedSlot(null);
+        setMultiServiceError(chainNoLongerFitsMessage(slot.start_time));
+        goToTime();
+        return;
+      }
+      pickSlot(slot, overrides);
+      setMultiServiceSegments(chain.length > 1 ? chain : null);
+      setMultiServiceError(null);
+      setOverrideError(null);
+      goToStep(chain.length > 1 ? 'multi_service' : 'confirm');
+    },
+    [buildChainFromSlot, pickSlot, goToStep, goToTime],
+  );
 
   /**
    * The `services` chain the day view carries once the visit has more than one
@@ -829,23 +749,14 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     // A person per service: each service names its own person (or "any"), so the server plans the
     // visit across people and says who and when for every service (8.3).
     const people = perServiceActive ? visitPeople : null;
-    return [
-      {
-        service_id: selectedService.serviceId,
-        ...(people?.[0] ? { practitioner_id: people[0] } : {}),
-        variant_id: selectedVariant?.id ?? null,
-        addon_ids: selectedAddonIds,
-        duration_minutes: durationOverride,
-      },
-      ...chainExtras.map((e, i) => ({
-        service_id: e.option.serviceId,
-        ...(people?.[i + 1] ? { practitioner_id: people[i + 1] } : {}),
-        variant_id: e.variant?.id ?? null,
-        addon_ids: e.addonIds,
-        duration_minutes: e.durationOverride,
-      })),
-    ];
-  }, [selectedService, chainExtras, selectedVariant, selectedAddonIds, durationOverride, perServiceActive, visitPeople]);
+    return visitAsks.map((ask, i) => ({
+      service_id: ask.option.serviceId,
+      ...(people?.[i] ? { practitioner_id: people[i] } : {}),
+      variant_id: ask.variant?.id ?? null,
+      addon_ids: [...ask.addonIds],
+      duration_minutes: ask.durationOverride,
+    }));
+  }, [selectedService, chainExtras.length, visitAsks, perServiceActive, visitPeople]);
 
   // The month route only knows one length: the visit as one block (web parity;
   // a green day can still show no times when breaks split it — the day view is exact).
@@ -856,53 +767,119 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       ? leadingSamePersonCount(choicesAsPersonChoices(visitPeople, ANY_AVAILABLE_PRACTITIONER_ID))
       : null;
   const chainSpanForMonth: number | null =
-    serviceChainParam && selectedService && (monthLead == null || monthLead > 1)
-      ? chainSpanMinutes([
-          segmentLength(selectedService, selectedVariant, selectedAddonIds, durationOverride),
-          ...chainExtras
-            .slice(0, monthLead == null ? undefined : monthLead - 1)
-            .map((e) => segmentLength(e.option, e.variant, e.addonIds, e.durationOverride)),
-        ])
+    serviceChainParam && (monthLead == null || monthLead > 1)
+      ? chainSpanMinutes(visitAsks.slice(0, monthLead ?? undefined).map(visitAskLength))
       : null;
 
-  // Walk-in "Start Now" (web parity: the staff walk-in button on the date/time
-  // step). Books the chosen service at the current venue-local time
-  // WITHOUT picking a slot — synthesise a slot at "now" and skip straight to the
-  // (optional) guest step. The create posts source:'walk-in', so the server
-  // stamps it "Started" and it lands on the calendar immediately.
-  const startWalkInNow = useCallback(
-    (todayIso: string) => {
-      if (!selectedService) return;
-      const nowTime = venueLocalTime(timeZone); // HH:mm in the venue timezone
-      const duration =
-        durationOverride ?? selectedVariant?.duration_minutes ?? selectedService.durationMinutes;
-      // An "Any available" pick carries a sentinel id — resolve a concrete
-      // practitioner so the booking targets a real column on the calendar.
-      const practitionerId =
-        selectedService.practitionerId === ANY_AVAILABLE_PRACTITIONER_ID
+  /** A slot the day's list does not hold (now, or a typed time), for `personId` or the chosen person. */
+  const slotAt = useCallback(
+    (time: string, personId?: string | null): AppointmentSlot | null => {
+      if (!selectedService) return null;
+      const id =
+        personId ??
+        (selectedService.practitionerId === ANY_AVAILABLE_PRACTITIONER_ID
           ? selectedService.candidatePractitionerIds?.[0] ?? selectedService.practitionerId
-          : selectedService.practitionerId;
-      const nowSlot: AppointmentSlot = {
-        practitioner_id: practitionerId,
-        practitioner_name: selectedService.practitionerName ?? '',
+          : selectedService.practitionerId);
+      const people = bookableCatalog?.practitioners ?? [];
+      const own = anyAvailableAsAssigned(selectedService, selectedVariant, id, people);
+      return {
+        practitioner_id: id,
+        practitioner_name: people.find((p) => p.id === id)?.name ?? selectedService.practitionerName ?? '',
         service_id: selectedService.serviceId,
         service_name: selectedService.serviceName,
-        start_time: `${nowTime}:00`,
-        duration_minutes: duration,
-        price_pence: (selectedVariant?.price_pence ?? selectedService.pricePence) ?? null,
+        start_time: `${time.slice(0, 5)}:00`,
+        duration_minutes: durationOverride ?? own.variant?.duration_minutes ?? own.service.durationMinutes,
+        price_pence: (own.variant?.price_pence ?? own.service.pricePence) ?? null,
       };
-      setMonthAnchor(todayIso);
-      setSelectedDate(todayIso);
-      setSelectedSlot(nowSlot);
-      // A multi-service walk-in lines every segment up from now (web's
-      // buildChainFromStart); a single service keeps the plain create path.
-      if (chainExtras.length > 0) {
-        setMultiServiceSegments(buildChainFromSlot(nowSlot));
-        setMultiServiceError(null);
-      }
-      goToStep('guest');
     },
-    [selectedService, selectedVariant, durationOverride, timeZone, goToStep, chainExtras, buildChainFromSlot],
+    [selectedService, selectedVariant, durationOverride, bookableCatalog],
+  );
+
+  /**
+   * The override's dry run: what is in the way of each service of `chain`, from the `from`th on. A
+   * refusal the override cannot lift (an unknown person, a length outside the limits) stays one.
+   */
+  const dryRun = async (
+    chain: MultiServiceSegment[],
+    date: string,
+    { from = 0, named = false }: { from?: number; named?: boolean } = {},
+  ): Promise<SlotCheckAnswer> => {
+    const bodies = overrideDryRunBodies({
+      venueId: venueId ?? '',
+      bookingDate: date,
+      chain,
+      customDurationOf: segmentCustomDurationMinutes,
+    });
+    const warnings: string[] = [];
+    for (let i = from; i < bodies.length; i += 1) {
+      const res = await validateSlot.mutateAsync(bodies[i]!);
+      if (!res.ok) return { ok: false, error: res.error ?? 'This time cannot be booked.' };
+      warnings.push(...(named ? prefixOverrideWarnings(chain[i]!, res.warnings) : res.warnings ?? []));
+    }
+    return { ok: true, warnings };
+  };
+
+  /** Puts a walk-in at `time` together and goes to the confirm step, past the list and the review. */
+  const walkInFound = ({ todayIso, time, people, choices, warnings }: WalkInFound, settled = true) => {
+    const slot = slotAt(time, people[0]);
+    const chain = slot && buildChainFromSlot(slot, settled ? people : undefined);
+    if (!slot || !chain) return;
+    setMonthAnchor(todayIso);
+    setSelectedDate(todayIso);
+    pickSlot(slot, warnings);
+    setMultiServiceSegments(chain.length > 1 ? chain : null);
+    setMultiServiceError(null);
+    if (settled && !warnings) setWalkInLine(walkInLineFor(chain.map((s) => s.practitionerName), choices.includes(null)));
+    goToStep('confirm');
+  };
+  const walkIn = useWalkInNow({
+    serviceNameAt: (index) => (perServiceActive ? visitAsks[index] : visitAsks[0])?.option.serviceName ?? '',
+    candidatesFor: (index, before) => {
+      const people = bookableCatalog?.practitioners ?? [];
+      const ids = perServiceActive
+        ? people.filter((p) => offersService(p, visitServiceIds[index]!)).map((p) => p.id)
+        : selectedService?.candidatePractitionerIds ?? [];
+      // A visit's people must be able to share it: on a collective, by address (visit people rule).
+      const venues = before.map((id) => people.find((p) => p.id === id)?.owning_venue_id).filter((v): v is string => !!v);
+      return people
+        .filter((p) => ids.includes(p.id) && (!isCollective || personFitsBusinesses(p, [...new Set(venues)])))
+        .map((p) => ({ id: p.id, name: p.name }));
+    },
+    check: async (people, run) => {
+      const slot = slotAt(run.time, people[0]);
+      const chain = slot && buildChainFromSlot(slot, people);
+      if (!chain) return { ok: false, error: 'This time cannot be booked.' };
+      // One person takes the whole visit, or each is asked about their own part of it.
+      return dryRun(chain, run.todayIso, { from: perServiceActive ? people.length - 1 : 0 });
+    },
+    onFound: walkInFound,
+  });
+  if (walkInOpen !== (walkIn.step !== null)) setWalkInOpen(walkIn.step !== null);
+
+  // Walk-in "Start Now" (web parity: the staff walk-in button on the date/time
+  // step). Books the chosen service at the current venue-local time WITHOUT picking
+  // a slot. The create posts source:'walk-in', so the server stamps it "Started" and
+  // it lands on the calendar immediately. With "Any available" the server is asked
+  // who is free this minute, rather than taking the first person listed (AD-3).
+  const startWalkInNow = (todayIso: string) => {
+    if (!selectedService) return;
+    const time = venueLocalTime(timeZone); // HH:mm in the venue timezone
+    const choices = (perServiceActive && visitPeople ? visitPeople : [selectedService.practitionerId]).map((id) =>
+      id === ANY_AVAILABLE_PRACTITIONER_ID ? null : id,
+    );
+    if (choices.every((id): id is string => id !== null)) {
+      walkInFound({ todayIso, time, people: choices, choices, anyway: false, warnings: null }, false);
+      return;
+    }
+    setWalkInFrom(currentStepKey);
+    goToStep('start_now');
+    walkIn.start(todayIso, time, choices);
+  };
+
+  /** Services already with an earlier person of a staff-first visit (6.2). */
+  const earlierVisitServiceIds = useMemo(
+    () => staffFirstGroups.flatMap((g) => g.picks.map((p) => p.option.serviceId)),
+    [staffFirstGroups],
   );
 
   // ── Multi-service (back-to-back) visit ────────────────────────────────────
@@ -915,13 +892,23 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   }, [bookableCatalog, selectedSlot]);
 
 
-  /** "Change services": back to the picker with the visit's services still ticked. */
+  /**
+   * "Change services" and "Add another service": back to the picker with the visit's services still
+   * ticked. The time already chosen is kept, and asked about again for the services as they end up.
+   */
   const changeServices = useCallback(() => {
+    if (selectedDate && selectedSlot) {
+      setPin({ date: selectedDate, time: selectedSlot.start_time.slice(0, 5) });
+      setWhen('pinned');
+      setPinDropped(false);
+    }
+    setPickMany(true);
+    setPendingServiceIds(visitAsks.map((ask) => ask.option.serviceId).filter((id) => !earlierVisitServiceIds.includes(id)));
     setMultiServiceSegments(null);
     setMultiServiceError(null);
     setSelectedSlot(null);
     goToStep('service');
-  }, [goToStep]);
+  }, [goToStep, selectedDate, selectedSlot, visitAsks, earlierVisitServiceIds]);
 
   /**
    * Take the service at `index` of the visit out of what is chosen, so the
@@ -1014,7 +1001,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         venueId: venueId ?? '',
         bookingDate: selectedDate ?? '',
         chain,
-        override: availabilityOverride,
+        override: overriding,
         customDurationOf: segmentCustomDurationMinutes,
       });
       const warnings: string[] = [];
@@ -1025,7 +1012,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       }
       return { ok: true, warnings };
     },
-    [venueId, selectedDate, availabilityOverride, validateSlot],
+    [venueId, selectedDate, overriding, validateSlot],
   );
 
   const removingRef = useRef(false);
@@ -1047,7 +1034,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       const firstStart = prev[0]!.startTime;
       const kept = prev.filter((_, i) => i !== index);
       // A person per service with two or more left: the server plans them again at the start.
-      if (perServiceActive && kept.length > 1 && !availabilityOverride) {
+      if (perServiceActive && kept.length > 1 && !overriding) {
         setMultiServiceError(null);
         const asks = visitAsks.filter((_, i) => i !== index);
         let planned: Awaited<ReturnType<typeof replanVisitAtStart>>;
@@ -1068,7 +1055,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           setSelectedSlot(null);
           setMultiServiceSegments(null);
           setMultiServiceError(chainNoLongerFitsMessage(firstStart));
-          goToStep('time');
+          goToTime();
           return;
         }
         setMultiServiceSegments(planned);
@@ -1095,11 +1082,11 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         setMultiServiceSegments(null);
         setOverrideWarnings(null);
         setMultiServiceError(chainNoLongerFitsMessage(firstStart));
-        goToStep('time');
+        goToTime();
         return;
       }
       setMultiServiceSegments(next);
-      if (availabilityOverride) setOverrideWarnings(checked.warnings);
+      if (overriding) setOverrideWarnings(checked.warnings);
       // A visit left with one service is booked as one, from the slot: it names
       // that service. So does a slot whose first service just went.
       const first = next[0]!;
@@ -1123,8 +1110,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       multiServiceSegments,
       recheckChain,
       dropServiceFromSelection,
-      availabilityOverride,
-      goToStep,
+      overriding,
+      goToTime,
       perServiceActive,
       visitAsks,
       replanVisitAtStart,
@@ -1213,10 +1200,10 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     } else if (cursor) {
       goToStep('chain_options');
     } else {
-      goToStep('date');
+      goToStep(firstWhenStep);
     }
     },
-    [bookableCatalog, goToStep],
+    [bookableCatalog, goToStep, firstWhenStep],
   );
 
   const continueFromVisitPeople = useCallback(() => {
@@ -1225,11 +1212,6 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     applyVisitPeople(selectedService, chainExtras, visitPeople as string[]);
   }, [selectedService, visitPeople, visitServiceIds, chainExtras, applyVisitPeople]);
 
-  /** Services already with an earlier person of a staff-first visit (6.2). */
-  const earlierVisitServiceIds = useMemo(
-    () => staffFirstGroups.flatMap((g) => g.picks.map((p) => p.option.serviceId)),
-    [staffFirstGroups],
-  );
   const staffPickId = (pick: StaffPick) =>
     pick.kind === 'practitioner' ? pick.practitioner.id : ANY_AVAILABLE_PRACTITIONER_ID;
 
@@ -1238,26 +1220,15 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
    * on a collective, whose business shares an address with every business already in it.
    */
   const staffForNextPerson = useMemo(() => {
-    if (staffFirstGroups.length === 0) return null;
-    const all = bookableCatalog?.practitioners ?? [];
-    const inVisit = new Set(earlierVisitServiceIds);
-    const venues = [
-      ...new Set(
-        staffFirstGroups
-          .map((g) => (g.pick.kind === 'practitioner' ? g.pick.practitioner.owning_venue_id ?? null : null))
-          .filter((v): v is string => Boolean(v)),
-      ),
-    ];
-    const offering = all.filter((p) => p.services.some((s) => !inVisit.has(s.id)));
-    const people = isCollective ? offering.filter((p) => personFitsBusinesses(p, venues)) : offering;
-    const excluded = isCollective ? offering.filter((p) => !personFitsBusinesses(p, venues)) : [];
-    const visitLines = staffFirstGroups.flatMap((g) =>
-      g.picks.map(
-        (p) => `${p.option.serviceName} with ${g.pick.kind === 'practitioner' ? g.pick.practitioner.name : 'Any available'}`,
-      ),
+    return nextVisitPerson(
+      staffFirstGroups.map((g) => ({
+        person: g.pick.kind === 'practitioner' ? g.pick.practitioner : null,
+        services: g.picks.map((p) => ({ id: p.option.serviceId, name: p.option.serviceName })),
+      })),
+      bookableCatalog?.practitioners ?? [],
+      isCollective,
     );
-    return { people, visitLines, exclusionLine: addressExclusionLine(excluded.map((p) => p.name)) };
-  }, [staffFirstGroups, earlierVisitServiceIds, bookableCatalog, isCollective]);
+  }, [staffFirstGroups, bookableCatalog, isCollective]);
 
   /**
    * "Add a service with someone else" is offered once something is ticked for this person, while the
@@ -1339,52 +1310,20 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     (serviceId: string) =>
       (bookableCatalog?.practitioners ?? []).some(
         (p) =>
-          (isStaffFirst || !prefilledPractitionerId || p.id === prefilledPractitionerId) &&
+          (isStaffFirst || !scopedPractitionerId || p.id === scopedPractitionerId) &&
           p.services.some((svc) => svc.id === serviceId),
       ),
-    [bookableCatalog, isStaffFirst, prefilledPractitionerId],
+    [bookableCatalog, isStaffFirst, scopedPractitionerId],
   );
 
-  /**
-   * The visit with the picks in place (R5) and the questions to show, re-asked until it settles so
-   * a pick that raises its own question adds it (R6). A question already answered by a service
-   * ticked before the step is not shown (R8). As the web's `followOnState`.
-   */
-  const followOnState = useCallback(
-    (base: readonly string[], picks: Readonly<Record<string, readonly string[]>>) => {
-      let visit = [...base];
-      let questions = followOnQuestions({ groups: followOnGroups, visitServiceIds: visit, bookable: followOnBookable });
-      for (let round = 0; round < 6; round += 1) {
-        const list = questions.flatMap((q) =>
-          (picks[q.group.id] ?? [])
-            .filter((id) => !base.includes(id))
-            .map((serviceId) => ({ serviceId, afterServiceId: q.afterServiceId, groupId: q.group.id })),
-        );
-        const next = insertFollowOnPicks(base, list, followOnGroups);
-        if (next.length === visit.length && next.every((id, k) => id === visit[k])) break;
-        visit = next;
-        questions = followOnQuestions({ groups: followOnGroups, visitServiceIds: visit, bookable: followOnBookable });
-      }
-      const nameOf = (id: string) =>
-        (bookableCatalog?.practitioners ?? []).flatMap((p) => p.services).find((svc) => svc.id === id)?.name ?? null;
-      const sections: FollowOnStepSection[] = questions
-        .filter((q) => !q.chosen.some((id) => base.includes(id)))
-        .map((q) => {
-          const picked = new Set(picks[q.group.id] ?? []);
-          return {
-            question: q,
-            options: q.group.offered_service_ids.filter(
-              (id) =>
-                !q.group.trigger_service_ids.includes(id) &&
-                ((picked.has(id) && visit.includes(id)) || q.choices.includes(id)),
-            ),
-            askedBecause: q.group.trigger_service_ids.some((id) => base.includes(id)) ? null : nameOf(q.afterServiceId),
-          };
-        });
-      return { visit, sections };
-    },
-    [bookableCatalog, followOnBookable, followOnGroups],
+  const serviceNameOf = useCallback(
+    (id: string) =>
+      (bookableCatalog?.practitioners ?? []).flatMap((p) => p.services).find((svc) => svc.id === id)?.name ?? null,
+    [bookableCatalog],
   );
+  /** The visit with the follow-on picks in place, and the questions it raises. */
+  const followOnState = (base: readonly string[], picks: Readonly<Record<string, readonly string[]>>) =>
+    followOnVisit({ groups: followOnGroups, base, picks, bookable: followOnBookable, nameOf: serviceNameOf });
 
   /** A service picked on the follow-on step as a pick of the visit, as the list would have made it. */
   const followOnPickOf = useCallback(
@@ -1449,11 +1388,11 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
             source,
             staff_charge: { require_deposit: requireDeposit && source !== 'walk-in' },
             ...(ownerVenueId ? { owner_venue_id: ownerVenueId } : {}),
-            ...(availabilityOverride ? { override_availability: true } : {}),
+            ...(overriding ? { override_availability: true } : {}),
             items: visitQuoteItems(multiServiceSegments),
           }
         : null,
-    [multiServiceSegments, selectedDate, visitParts, source, requireDeposit, ownerVenueId, availabilityOverride],
+    [multiServiceSegments, selectedDate, visitParts, source, requireDeposit, ownerVenueId, overriding],
   );
   const { quote: visitQuote } = useBookingQuote(visitQuoteRequest);
   const quotedSegments = useMemo(
@@ -1503,24 +1442,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           const practitioner = catalog.practitioners.find((p) => p.id === appt.practitionerId);
           const service = practitioner?.services.find((s) => s.id === appt.serviceId);
           if (practitioner && service) {
-            const serviceOption: AppointmentServiceOption = {
-              serviceId: service.id,
-              serviceName: service.name,
-              durationMinutes: service.duration_minutes,
-              buffer_minutes: service.buffer_minutes,
-              processing_time_blocks: service.processing_time_blocks,
-              pricePence: service.price_pence,
-              depositPence: service.deposit_pence ?? null,
-              paymentRequirement: service.payment_requirement ?? null,
-              cardHoldFeePercent: service.card_hold_fee_percent ?? null,
-              practitionerId: practitioner.id,
-              practitionerName: practitioner.name,
-              addonGroups: service.addon_groups ?? [],
-              variants: service.variants ?? [],
-              locationType: service.location_type,
-              anyAvailable: service.any_available,
-            };
-            setSelectedService(serviceOption);
+            const row = dedupeCatalogServices(catalog, practitioner.id).find((s) => s.option.serviceId === service.id);
+            if (row) setSelectedService(row.option);
             // Apply variant if present and valid.
             const resolvedVariant =
               appt.variantId && service.variants
@@ -1544,24 +1467,9 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
             // rebook variant didn't resolve; otherwise jump to date & time.
             const landOn: StepKey =
               (service.variants ?? []).length > 0 && !resolvedVariant ? 'variant' : 'date';
-            // The venue's follow-on questions for the rebooked service first (web plan 4.1).
-            const asks = followOnQuestions({
-              groups: catalog.follow_on_groups ?? [],
-              visitServiceIds: [service.id],
-              bookable: (id) => catalog.practitioners.some((p) => p.services.some((svc) => svc.id === id)),
-            });
-            if (asks.some((q) => q.chosen.length === 0)) {
-              setFollowOnBase({
-                mode: 'rebook',
-                ids: [service.id],
-                picks: [{ option: serviceOption, durationOverride: null }],
-                rebookLandOn: landOn,
-              });
-              setFollowOnPicks({});
-              setCurrentStepKey('follow_on');
-            } else {
-              setCurrentStepKey(landOn);
-            }
+            // What goes with it is offered on the confirm step, not asked first.
+            setWhen('full');
+            setCurrentStepKey(landOn);
           }
         } else {
           // Catalog still loading — re-run when it arrives (deps include
@@ -1606,7 +1514,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   }, [prefillGuestQuery.data, guestPrefilled, prefilledGuestId]);
 
   /** On from the ticked services: the first leads and the rest follow, or a staff-first visit continues. */
-  function proceedFromPicks(picks: ServicePick[]) {
+  function proceedFromPicks(picks: ServicePick[], held = false) {
     const [first, ...rest] = picks;
     if (!first) return;
     if (staffFirstGroups.length > 0) {
@@ -1628,39 +1536,42 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         addonIds: [],
         durationOverride: p.durationOverride,
       })),
+      false,
+      held,
     );
   }
 
-  /** Opens the follow-on step when the ticked services raise a question; true when it did. */
-  function maybeAskFollowOns(picks: ServicePick[]): boolean {
-    if (followOnGroups.length === 0) return false;
+  /** What goes with these services, as an offer staff can pass by (AD-2), or null. */
+  function followOnOfferFor(picks: ServicePick[], from: 'service' | 'confirm') {
+    if (followOnGroups.length === 0 || picks.length === 0) return null;
     const ids = picks.map((p) => p.option.serviceId);
     const base = isStaffFirst ? [...earlierVisitServiceIds, ...ids] : ids;
-    if (followOnState(base, {}).sections.length === 0) return false;
-    setFollowOnBase({ mode: 'picker', ids: base, picks });
-    setFollowOnPicks({});
-    goToStep('follow_on');
-    return true;
+    if (base.length >= MAX_SERVICES_PER_VISIT) return null;
+    const text = followOnSuggestion(followOnState(base, {}).sections, serviceNameOf);
+    if (!text) return null;
+    return {
+      text,
+      onOpen: () => {
+        setFollowOnBase({ from, ids: base, picks });
+        setFollowOnPicks({});
+        goToStep('follow_on');
+      },
+    };
   }
 
-  /** Continue (or Skip) on the follow-on step: the picks join the visit, each after its trigger (R5). */
-  function finishFollowOnStep(skip: boolean) {
+  /** Done on the follow-on step: the picks join the visit, each after its trigger (R5). */
+  function finishFollowOnStep() {
     if (!followOnBase) return;
-    const picksNow = skip ? {} : followOnPicks;
-    if (skip) setFollowOnPicks({});
-    const { visit } = followOnState(followOnBase.ids, picksNow);
+    const { visit } = followOnState(followOnBase.ids, followOnPicks);
+    // Nothing added: the booking stands as it was.
+    if (followOnBase.from === 'confirm' && visit.length === followOnBase.ids.length) {
+      setFollowOnBase(null);
+      goToStep('confirm');
+      return;
+    }
     const current = visit.filter((id) => !earlierVisitServiceIds.includes(id));
     const pickOf = (id: string) => followOnBase.picks.find((p) => p.option.serviceId === id) ?? followOnPickOf(id);
     const picks = current.map(pickOf).filter((p): p is ServicePick => p !== null);
-    if (followOnBase.mode === 'rebook') {
-      if (picks.length <= 1) {
-        goToStep(followOnBase.rebookLandOn ?? 'date');
-        return;
-      }
-      setPendingServiceIds(picks.map((p) => p.option.serviceId));
-      proceedFromPicks(picks);
-      return;
-    }
     // Staff-first with a named person: a pick they do not do goes to the next person, through the
     // same path as "Add a service with someone else" (web plan 4.3), ticked on their list.
     if (isStaffFirst && staffPick?.kind === 'practitioner') {
@@ -1678,18 +1589,58 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       }
     }
     setPendingServiceIds(picks.map((p) => p.option.serviceId));
-    proceedFromPicks(picks);
+    // Added from the confirm screen: the time stands, as it does for "Add another service".
+    const held = followOnBase.from === 'confirm' && selectedDate !== null && selectedSlot !== null;
+    if (held) setPin({ date: selectedDate, time: selectedSlot.start_time.slice(0, 5) });
+    proceedFromPicks(picks, held);
   }
 
+  /** The visit's services as the picker would have ticked them, to add to it from the confirm step. */
+  const visitPicks = (): ServicePick[] =>
+    visitAsks.map((ask) => ({
+      option: followOnPickOf(ask.option.serviceId)?.option ?? ask.option,
+      durationOverride: ask.durationOverride,
+    }));
+
+  /** "Someone else": the same services with whoever is chosen, at the same time if they are free. */
+  const chooseSomeoneElse = () => {
+    const rows = dedupeCatalogServices(bookableCatalog);
+    const [first, ...rest] = visitAsks.map((ask) => ({
+      option: rows.find((row) => row.option.serviceId === ask.option.serviceId)?.option ?? ask.option,
+      variant: null,
+      addonIds: [],
+      durationOverride: ask.variant ? null : ask.durationOverride,
+    }));
+    if (!first) return;
+    setScopeDropped(true);
+    chooseService(first.option, first.durationOverride, rest, true);
+  };
+  /** Someone other than the tapped person offers every service of the visit between them. */
+  const othersOffer =
+    scopedPractitionerId !== null &&
+    !isStaffFirst &&
+    visitServiceIds.every((id) =>
+      (bookableCatalog?.practitioners ?? []).some((p) => p.id !== scopedPractitionerId && offersService(p, id)),
+    );
+
   const handleBack = () => {
-    // The follow-on step: back to the services, as they were ticked.
+    checkToken.current += 1;
+    // The follow-on step: back to the page that offered it, with the services as they were.
     if (currentStepKey === 'follow_on') {
-      if (followOnBase?.mode === 'picker') {
-        setPendingServiceIds(followOnBase.picks.map((p) => p.option.serviceId));
-      }
+      if (followOnBase) setPendingServiceIds(followOnBase.picks.map((p) => p.option.serviceId));
       setFollowOnBase(null);
       setFollowOnPicks({});
-      goToStep('service');
+      goToStep(followOnBase?.from ?? 'service');
+      return;
+    }
+    // A typed time: back to the day's list. Finding who is free: back to where Start Now was.
+    if (currentStepKey === 'time' && anyTime) {
+      setAnyTime(false);
+      return;
+    }
+    if (currentStepKey === 'start_now') {
+      walkIn.clear();
+      goToStep(walkInFrom);
       return;
     }
     // Multi-service review → drop back to slot selection, discarding the chain
@@ -1697,8 +1648,10 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     if (currentStepKey === 'multi_service') {
       setMultiServiceSegments(null);
       setMultiServiceError(null);
-      goToStep('time');
-      return;
+      if (when !== 'pinned') {
+        goToStep('time');
+        return;
+      }
     }
     // Staff-first, choosing the next person: back to the previous person's services (6.2).
     if (currentStepKey === 'staff_pick' && staffFirstGroups.length > 0) {
@@ -1716,7 +1669,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       router.back();
       return;
     }
-    const previous = steps[index - 1];
+    // The check on a known time is not a page to go back to: it would only bring them here again.
+    const previous = steps.slice(0, index).filter((key) => key !== 'slot_check').pop();
     if (previous) setCurrentStepKey(previous);
   };
 
@@ -1725,6 +1679,25 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   // would unmount the whole flow). Clears every per-booking selection plus the
   // guest and returning/rebook flags; date + month + source fall back to their
   // initial defaults so the next booking starts exactly like a fresh open.
+  /** Nothing chosen: the service and everything asked because of it. Dates, client and type stay. */
+  const clearChoices = useCallback(() => {
+    setSelectedService(null);
+    setNeedsPractitionerStep(false);
+    setSelectedSlot(null);
+    setSelectedVariant(null);
+    setSelectedAddonIds([]);
+    setDurationOverride(null);
+    setMultiServiceSegments(null);
+    setMultiServiceError(null);
+    setPendingServiceIds([]);
+    setPendingOverrides({});
+    setChainExtras([]);
+    setChainCursor(null);
+    setVisitPeople(null);
+    setFollowOnBase(null);
+    setFollowOnPicks({});
+  }, []);
+
   /**
    * Tick or untick "Override availability". Ticking keeps what is chosen (every
    * choice is still bookable); unticking clears every choice, since a person,
@@ -1735,115 +1708,80 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     (next: boolean) => {
       setAvailabilityOverride(next);
       setOverrideWarnings(null);
+      setOverrideError(null);
       setMultiServiceError(null);
+      setAnyTime(false);
       if (next) return;
-      setSelectedService(null);
-      setNeedsPractitionerStep(false);
-      setSelectedSlot(null);
-      setSelectedVariant(null);
-      setSelectedAddonIds([]);
-      setDurationOverride(null);
-      setMultiServiceSegments(null);
-      setPendingServiceIds([]);
-      setPendingOverrides({});
-      setChainExtras([]);
-      setChainCursor(null);
-      setVisitPeople(null);
+      clearChoices();
       setStaffFirstGroups([]);
       setStaffPick(null);
-      setFollowOnBase(null);
-      setFollowOnPicks({});
       setCarriedServiceIds([]);
       setCurrentStepKey(isStaffFirst ? 'staff_pick' : 'service');
     },
-    [isStaffFirst],
+    [isStaffFirst, clearChoices],
   );
 
+  /** Everyone in the visit is chosen, so a time can be booked over what they are doing (web #187). */
+  const everyoneNamed = perServiceActive
+    ? (visitPeople ?? []).every((c) => c !== ANY_AVAILABLE_PRACTITIONER_ID)
+    : selectedService?.practitionerId !== ANY_AVAILABLE_PRACTITIONER_ID;
+
   /**
-   * The override's Continue: the typed time becomes the chain, laid out from
-   * that start exactly as a walk-in is, and checked ONCE per service through the
-   * dry run so the review step can say what it overrides (web
-   * `continueWithOverrideTime`). A refusal the override cannot lift (an unknown
-   * person or service, a length outside the limits) stays a refusal.
+   * Books a time whatever is in the way: the tick box's typed time, the tapped time, or one inside
+   * the notice period (UX audit AD-7). Checked ONCE per service through the dry run, so staff see
+   * what it overrides before they save (web `continueWithOverrideTime`).
    */
-  const continueWithOverrideTime = useCallback(async () => {
-    if (!selectedService || !selectedDate) return;
+  const bookAnyway = async (choice: AppointmentSlot | string) => {
+    const slot = typeof choice === 'string' ? slotAt(choice) : choice;
+    if (!slot || !selectedDate) return;
     if (selectedDate < today) {
-      setMultiServiceError(AVAILABILITY_OVERRIDE_PAST_DATE_ERROR);
+      setOverrideError(AVAILABILITY_OVERRIDE_PAST_DATE_ERROR);
+      goToTime();
       return;
     }
-    const hm = `${String(Math.floor(overrideMinutes / 60)).padStart(2, '0')}:${String(overrideMinutes % 60).padStart(2, '0')}`;
-    const duration =
-      durationOverride ?? selectedVariant?.duration_minutes ?? selectedService.durationMinutes;
-    const practitionerId =
-      selectedService.practitionerId === ANY_AVAILABLE_PRACTITIONER_ID
-        ? (selectedService.candidatePractitionerIds?.[0] ?? selectedService.practitionerId)
-        : selectedService.practitionerId;
-    const slot: AppointmentSlot = {
-      practitioner_id: practitionerId,
-      practitioner_name: selectedService.practitionerName ?? '',
-      service_id: selectedService.serviceId,
-      service_name: selectedService.serviceName,
-      start_time: `${hm}:00`,
-      duration_minutes: duration,
-      price_pence: (selectedVariant?.price_pence ?? selectedService.pricePence) ?? null,
-    };
     const chain = buildChainFromSlot(slot);
     if (!chain) return;
     setOverrideChecking(true);
+    setOverrideError(null);
     setMultiServiceError(null);
+    let failed: string | null = null;
+    checkToken.current += 1;
+    const mine = checkToken.current;
     try {
-      const bodies = overrideDryRunBodies({
-        venueId: venueId ?? '',
-        bookingDate: selectedDate,
-        chain,
-        customDurationOf: segmentCustomDurationMinutes,
-      });
-      const collected: string[] = [];
-      for (let i = 0; i < bodies.length; i += 1) {
-        const res = await validateSlot.mutateAsync(bodies[i]!);
-        if (!res.ok) {
-          setMultiServiceError(res.error ?? 'This time cannot be booked.');
-          return;
-        }
-        collected.push(...prefixOverrideWarnings(chain[i]!, res.warnings));
-      }
-      setOverrideWarnings(collected);
-      setSelectedSlot(slot);
-      setMultiServiceSegments(chain);
-      goToStep('multi_service');
+      const answer = await dryRun(chain, selectedDate, { named: chain.length > 1 || availabilityOverride });
+      if (checkToken.current !== mine) return;
+      if (answer.ok) {
+        setPin({ date: selectedDate, time: slot.start_time.slice(0, 5) });
+        goOnWithSlot(slot, answer.warnings, chain);
+      } else failed = answer.error;
     } catch (e) {
-      setMultiServiceError(
-        e instanceof ApiError ? e.message : 'Could not check this time. Try again.',
-      );
+      failed = e instanceof ApiError ? e.message : 'Could not check this time. Try again.';
     } finally {
       setOverrideChecking(false);
     }
-  }, [
-    selectedService,
-    selectedDate,
-    today,
-    overrideMinutes,
-    durationOverride,
-    selectedVariant,
-    buildChainFromSlot,
-    venueId,
-    validateSlot,
-    goToStep,
-  ]);
+    if (failed && checkToken.current === mine) {
+      setOverrideError(failed);
+      goToTime();
+    }
+  };
 
   /** The booking this run made: the confirmation shows, and the back arrow goes. */
   const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
 
   const resetWizard = useCallback(() => {
     setCreatedBookingId(null);
+    clearChoices();
     setOverrideWarnings(null);
-    setSelectedService(null);
-    setNeedsPractitionerStep(false);
-    setSelectedSlot(null);
-    setSelectedVariant(null);
-    setSelectedAddonIds([]);
-    setDurationOverride(null);
+    setOverriddenStart(null);
+    setOverrideError(null);
+    setWalkInLine(null);
+    // The tapped slot was this booking's: the next one starts from the service, with anyone.
+    setPin(null);
+    setWhen('full');
+    setPinDropped(false);
+    setScopeDropped(true);
+    setPickMany(false);
+    setAnyTime(false);
     setRequireDeposit(false);
     setReturningGuest(false);
     setGuest(EMPTY_GUEST);
@@ -1852,16 +1790,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     // form when "Book another" was reached from a `?guestId=` deep link.
     setGuestPrefilled(true);
     setRebookContactReadOnly(false);
-    setMultiServiceSegments(null);
-    setMultiServiceError(null);
-    setPendingServiceIds([]);
-    setPendingOverrides({});
-    setChainExtras([]);
-    setChainCursor(null);
-    setVisitPeople(null);
     setStaffFirstGroups([]);
-    setFollowOnBase(null);
-    setFollowOnPicks({});
     setCarriedServiceIds([]);
     setSelectedDate(calendarDateInTimeZone(new Date(), timeZone));
     setMonthAnchor(calendarDateInTimeZone(new Date(), timeZone));
@@ -1869,7 +1798,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     // Back to the FIRST step of whichever ordering this session is running.
     setStaffPick(null);
     setCurrentStepKey(isStaffFirst ? 'staff_pick' : 'service');
-  }, [isWalkInIntent, timeZone, isStaffFirst]);
+  }, [isWalkInIntent, timeZone, isStaffFirst, clearChoices]);
 
   const handleBookingCreated = (bookingId: string) => {
     setCreatedBookingId(bookingId);
@@ -1898,14 +1827,12 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     if (!followOnBase) activeKey = 'service';
   } else if (activeKey !== 'service' && activeKey !== 'staff_pick' && !selectedService) {
     activeKey = 'service';
-  } else if (activeKey === 'confirm' && !selectedSlot) {
-    activeKey = selectedDate ? 'time' : 'date';
-  } else if (activeKey === 'multi_service' && !selectedSlot) {
-    activeKey = selectedDate ? 'time' : 'date';
+  } else if ((activeKey === 'confirm' || activeKey === 'multi_service') && !selectedSlot) {
+    activeKey = when === 'full' && selectedDate ? 'time' : firstWhenStep;
   } else if (activeKey === 'time' && !selectedDate) {
     activeKey = 'date';
   } else if (activeKey === 'chain_options' && !chainCursor) {
-    activeKey = 'date';
+    activeKey = firstWhenStep;
   }
 
   const stepNumber = Math.max(0, steps.indexOf(activeKey));
@@ -1981,6 +1908,22 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     setSelectedSlot(null);
   }, [activeKey, selectedDateUnavailable, firstAvailableDate, selectedDate, today]);
 
+  /**
+   * What the New booking screen needs to know before it lets this go (UX audit AD-1). A client or a
+   * service filled in for staff (from a client's page, or a rebook) is not work they would lose.
+   */
+  useReportBookingForm(
+    groupMode
+      ? null
+      : {
+          started:
+            createdBookingId === null &&
+            (selectedService !== null || pendingServiceIds.length > 0 || staffFirstGroups.length > 0) &&
+            !(rebookApplied && !selectedSlot),
+          back: canGoBack ? handleBack : null,
+        },
+  );
+
   if (!venueId) return null;
 
   // View only and Hidden (§5.11) with no calendar of their own among these: say so, rather than
@@ -2028,10 +1971,78 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     );
   }
 
+  /** What the day's times are asked for: the time step and the check on a known time ask the same. */
+  const dayTimes =
+    selectedService && selectedDate
+      ? {
+          addonIds: selectedAddonIds,
+          candidatePractitionerIds: selectedService.candidatePractitionerIds,
+          date: selectedDate,
+          durationMinutes: durationOverride,
+          ownerVenueId,
+          practitionerId: selectedService.practitionerId,
+          serviceId: selectedService.serviceId,
+          variantId: selectedVariant?.id ?? null,
+          venueId,
+          chain: serviceChainParam,
+          source,
+          timeZone,
+          minBookingNoticeHours: bookingWindow.minNoticeHours,
+          allowSameDayBooking: bookingWindow.allowSameDay,
+        }
+      : null;
+  const personNamed = (id: string | null) => bookableCatalog?.practitioners.find((p) => p.id === id)?.name ?? null;
+  const spansPeople = (multiServiceSegments ?? []).some((s) => s.practitionerId !== multiServiceSegments![0]!.practitionerId);
+  const choosing = appointmentWizardPhase(activeKey) === 0;
+  /** When the booking is: known before the service from a tapped slot, and again at the end. */
+  const slotBar =
+    createdBookingId !== null
+      ? null
+      : activeKey === 'confirm' && selectedSlot && selectedDate
+        ? {
+            date: selectedDate,
+            time: selectedSlot.start_time,
+            person: spansPeople ? null : (personNamed(selectedSlot.practitioner_id) ?? selectedSlot.practitioner_name),
+            onChange: () => {
+              setMultiServiceSegments(null);
+              setAnyTime(false);
+              goToTime();
+            },
+          }
+        : choosing && pin && when === 'pinned'
+          ? {
+              ...pin,
+              person: staffPick?.kind === 'practitioner' ? staffPick.practitioner.name : personNamed(scopedPractitionerId),
+              onChange: () => {
+                setWhen('full');
+                if (activeKey !== 'service') return;
+                setPinDropped(true);
+                setScopeDropped(true);
+              },
+            }
+          : null;
+  const pickOne = slotBar !== null && !pickMany && !isStaffFirst;
+
   return (
     <View style={styles.container}>
       <BookingWizardHeader canGoBack={canGoBack} onBack={handleBack} />
-      <WizardStepIndicator currentStep={phaseIndex} labels={[...APPOINTMENT_WIZARD_PHASES]} />
+      {slotBar && choosing ? null : (
+        <WizardStepIndicator currentStep={phaseIndex} labels={[...APPOINTMENT_WIZARD_PHASES]} />
+      )}
+      {slotBar ? <BookingSlotBar {...slotBar} /> : null}
+      {pinDropped && pin && activeKey === 'service' ? (
+        <DroppedSlotLine
+          {...pin}
+          person={personNamed(prefilledPractitionerId)}
+          onUse={() => {
+            setPinDropped(false);
+            setScopeDropped(false);
+            setSelectedDate(pin.date);
+            setWhen('pinned');
+            setPendingServiceIds([]);
+          }}
+        />
+      ) : null}
 
       {activeKey === 'staff_pick' ? (
         <StaffPickerStep
@@ -2064,7 +2075,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
             // A different person offers a different catalogue, so nothing chosen
             // under the previous one may survive.
             setStaffPick(practitioner ? { kind: 'practitioner', practitioner } : { kind: 'any' });
-            setSelectedService(null);
+            clearChoices();
             // Follow-on picks the previous person does not do arrive ticked, where this person does them.
             setPendingServiceIds(
               carriedServiceIds.filter(
@@ -2072,17 +2083,6 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
               ),
             );
             setCarriedServiceIds([]);
-            setFollowOnBase(null);
-            setFollowOnPicks({});
-            setPendingOverrides({});
-            setChainExtras([]);
-            setChainCursor(null);
-            setVisitPeople(null);
-            setNeedsPractitionerStep(false);
-            setSelectedVariant(null);
-            setSelectedAddonIds([]);
-            setSelectedSlot(null);
-            setDurationOverride(null);
             setRequireDeposit(false);
             goToStep('service');
           }}
@@ -2117,7 +2117,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           }
           // Tick every service first (web 2026-09-02); the times then come from
           // the chain route, only where the whole visit fits with one person.
-          selectionMode="multi"
+          // From a tapped slot the time is known, so a tap on the service goes straight on (AD-2).
+          selectionMode={pickOne ? 'single' : 'multi'}
           selectedServiceIds={pendingServiceIds}
           initialDurationOverrides={pendingOverrides}
           // Staff-first, a visit of several people (6.2): what earlier people have is not listed
@@ -2138,13 +2139,24 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           }}
           onContinueSelection={(picks) => {
             if (!picks[0]) return;
-            // The venue's follow-on questions first (web follow-on plan 4.1), then on as before.
-            if (maybeAskFollowOns(picks)) return;
             setFollowOnBase(null);
             proceedFromPicks(picks);
           }}
-          onSelect={(option, customDuration) => chooseService(option, customDuration, [])}
+          followOnOffer={(picks) => followOnOfferFor(picks, 'service')}
+          onSelect={(option, customDuration) => {
+            setFollowOnBase(null);
+            setPendingServiceIds([option.serviceId]);
+            proceedFromPicks([{ option, durationOverride: customDuration }]);
+          }}
         />
+          {pickOne ? (
+            <Button
+              label="Choose more than one service"
+              variant="ghost"
+              size="sm"
+              onPress={() => setPickMany(true)}
+            />
+          ) : null}
           <Button
             label="Book for a group"
             variant="secondary"
@@ -2154,50 +2166,16 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         </>
       ) : null}
 
-      {activeKey === 'follow_on' && followOnBase
-        ? (() => {
-            const { visit, sections } = followOnState(followOnBase.ids, followOnPicks);
-            const rows = dedupeCatalogServices(bookableCatalog);
-            const rowOf = (id: string) => rows.find((r) => r.option.serviceId === id);
-            const named = isStaffFirst && staffPick?.kind === 'practitioner' ? staffPick.practitioner : null;
-            return (
-              <FollowOnStep
-                sections={sections}
-                picks={followOnPicks}
-                onToggle={(groupId, serviceId, single) =>
-                  setFollowOnPicks((prev) => {
-                    const had = prev[groupId] ?? [];
-                    const next = had.includes(serviceId)
-                      ? had.filter((id) => id !== serviceId)
-                      : single
-                        ? [serviceId]
-                        : [...had, serviceId];
-                    return { ...prev, [groupId]: next };
-                  })
-                }
-                serviceCard={(serviceId) => {
-                  const row = rowOf(serviceId);
-                  const amount = row?.fromPricePence != null ? formatPence(row.fromPricePence) ?? '' : '';
-                  return {
-                    name: row?.option.serviceName ?? '',
-                    durationMinutes: row?.option.durationMinutes ?? null,
-                    priceLabel: amount && row && (row.multiplePractitioners || row.optionPricesVary) ? `from ${amount}` : amount,
-                    description: row?.option.description ?? null,
-                  };
-                }}
-                optionState={(serviceId) =>
-                  named && !named.services.some((svc) => svc.id === serviceId) ? { note: 'with someone else' } : {}
-                }
-                visitLabel={(groupId) => visit // the visit so far, without the question on screen's own picks
-                  .filter((id) => !(followOnPicks[groupId] ?? []).includes(id))
-                  .map((id) => rowOf(id)?.option.serviceName)
-                  .filter(Boolean).join(' · ')}
-                visitCount={visit.length}
-                onContinue={() => finishFollowOnStep(false)}
-              />
-            );
-          })()
-        : null}
+      {activeKey === 'follow_on' && followOnBase ? (
+        <FollowOnFlowStep
+          {...followOnState(followOnBase.ids, followOnPicks)}
+          catalog={bookableCatalog}
+          picks={followOnPicks}
+          onChangePicks={setFollowOnPicks}
+          person={isStaffFirst && staffPick?.kind === 'practitioner' ? staffPick.practitioner : null}
+          onContinue={finishFollowOnStep}
+        />
+      ) : null}
 
       {activeKey === 'practitioner' && selectedService ? (
         <PractitionerStep
@@ -2223,7 +2201,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
             } else if (chainCursor) {
               goToStep('chain_options');
             } else {
-              goToStep('date');
+              goToStep(firstWhenStep);
             }
           }}
         />
@@ -2250,48 +2228,18 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         />
       ) : null}
 
-      {/* The extras' options, asked in turn (first extra first) before the times:
-          the same variant / add-ons steps, pointed at the extra under the cursor. */}
-      {activeKey === 'chain_options' && chainCursor && chainExtras[chainCursor.index] ? (
-        (() => {
-          const extra = chainExtras[chainCursor.index]!;
-          const updateExtra = (patch: Partial<ChainExtra>) =>
-            setChainExtras((prev) =>
-              prev.map((e, i) => (i === chainCursor.index ? { ...e, ...patch } : e)),
-            );
-          const moveOn = () => {
-            // Next phase of this extra, else the next extra with options, else the date.
-            const next: ChainCursor | null =
-              chainCursor.phase === 'variant' && (extra.option.addonGroups ?? []).length > 0
-                ? { index: chainCursor.index, phase: 'addons' }
-                : nextChainCursor(chainExtras, chainCursor.index + 1);
+      {activeKey === 'chain_options' && chainCursor ? (
+        <ChainOptionsStep
+          extras={chainExtras}
+          cursor={chainCursor}
+          onUpdate={(index, patch) =>
+            setChainExtras((prev) => prev.map((e, i) => (i === index ? { ...e, ...patch } : e)))
+          }
+          onMove={(next) => {
             setChainCursor(next);
             if (!next) advanceFrom('chain_options');
-          };
-          return chainCursor.phase === 'variant' ? (
-            <VariantStep
-              key={`chain-variant-${chainCursor.index}`}
-              serviceName={extra.option.serviceName}
-              variants={extra.option.variants ?? []}
-              selected={extra.variant}
-              initialDurationOverride={extra.durationOverride}
-              onSelect={(variant) => updateExtra({ variant })}
-              onContinue={(customDuration) => {
-                updateExtra({ durationOverride: customDuration });
-                moveOn();
-              }}
-            />
-          ) : (
-            <AddonsStep
-              key={`chain-addons-${chainCursor.index}`}
-              serviceName={extra.option.serviceName}
-              groups={extra.option.addonGroups ?? []}
-              value={extra.addonIds}
-              onChange={(ids) => updateExtra({ addonIds: ids })}
-              onContinue={moveOn}
-            />
-          );
-        })()
+          }}
+        />
       ) : null}
 
       {activeKey === 'variant' && selectedService ? (
@@ -2348,19 +2296,46 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         />
       ) : null}
 
-      {activeKey === 'time' && selectedService && selectedDate && availabilityOverride ? (
+      {activeKey === 'slot_check' && selectedService && pin ? (
+        availabilityOverride ? (
+          <OverrideCheckStep time={pin.time} onCheck={() => void bookAnyway(pin.time)} />
+        ) : (
+          <SlotCheckStep {...dayTimes!} time={pin.time} onFree={goOnWithSlot} onChooseTime={goToTime} />
+        )
+      ) : null}
+
+      {activeKey === 'start_now' && walkIn.step ? (
+        <WalkInPersonStep
+          step={walkIn.step}
+          busy={walkIn.choosing}
+          error={walkIn.error}
+          onChoose={walkIn.choose}
+          onRetry={walkIn.retry}
+        />
+      ) : null}
+
+      {activeKey === 'time' && dayTimes && (when === 'time' || othersOffer) ? (
+        <OtherSlotChoices
+          onAnotherDay={() => {
+            setWhen('full');
+            goToStep('date');
+          }}
+          onSomeoneElse={othersOffer ? chooseSomeoneElse : undefined}
+        />
+      ) : null}
+      {activeKey === 'time' && dayTimes && selectedService && (availabilityOverride || anyTime) ? (
         <OverrideTimeStep
-          date={selectedDate}
+          date={dayTimes.date}
           minutes={overrideMinutes}
           onChangeMinutes={(next) => {
             setOverrideMinutes(next);
-            setMultiServiceError(null);
+            setOverrideError(null);
           }}
-          onContinue={() => void continueWithOverrideTime()}
+          onContinue={() => void bookAnyway(minutesToTime(overrideMinutes))}
           checking={overrideChecking}
-          errorMessage={multiServiceError}
+          errorMessage={overrideError ?? multiServiceError}
         />
-      ) : activeKey === 'time' && selectedService && selectedDate ? (
+      ) : activeKey === 'time' && dayTimes && selectedService ? (
         <>
           {/* The review's services changed and no longer fit at the visit's
               start (G22): say so above the times. */}
@@ -2370,37 +2345,41 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
             </Text>
           ) : null}
           <TimeSlotStep
-            addonIds={selectedAddonIds}
-            candidatePractitionerIds={selectedService.candidatePractitionerIds}
-            date={selectedDate}
-            durationMinutes={durationOverride}
+            {...dayTimes}
             onContinue={() => {
-              // Seed a 1-segment chain and route through the multi-service review,
-              // so staff can append back-to-back services before guest details.
-              const chain = seedMultiServiceChain();
-              if (chain) {
-                setMultiServiceSegments(chain);
-                setMultiServiceError(null);
-                goToStep('multi_service');
-              } else {
-                advanceFrom('time');
-              }
+              if (!selectedSlot) return;
+              setPin({ date: dayTimes.date, time: selectedSlot.start_time.slice(0, 5) });
+              goOnWithSlot(selectedSlot);
             }}
-            onSelectSlot={setSelectedSlot}
-            ownerVenueId={ownerVenueId}
-            practitionerId={selectedService.practitionerId}
-            preferredTime={selectedDate === prefilledDate ? prefilledTime : null}
+            onSelectSlot={pickSlot}
+            preferredTime={pin?.date === dayTimes.date ? pin.time : null}
             selectedSlot={selectedSlot}
-            serviceId={selectedService.serviceId}
-            variantId={selectedVariant?.id ?? null}
-            venueId={venueId}
-            chain={serviceChainParam}
-            source={source}
-            startNow={source === 'walk-in' && selectedDate === today}
+            startNow={source === 'walk-in' && dayTimes.date === today}
             onStartNow={startWalkInNow}
-            timeZone={timeZone}
-            minBookingNoticeHours={bookingWindow.minNoticeHours}
-            allowSameDayBooking={bookingWindow.allowSameDay}
+            tapped={
+              pin?.date === dayTimes.date && (timeWasTapped || pin.time !== prefilledTime)
+                ? {
+                    time: pin.time,
+                    person: everyoneNamed && !perServiceActive ? personNamed(selectedService.practitionerId) : null,
+                    service: selectedService.serviceName,
+                    explain: everyoneNamed
+                      ? async () => {
+                          const slot = slotAt(pin.time);
+                          const chain = slot && buildChainFromSlot(slot);
+                          if (!chain) return { ok: true, warnings: [] };
+                          const answer = await dryRun(chain, dayTimes.date);
+                          return answer.ok && source === 'walk-in'
+                            ? { ok: true, warnings: blockingWarnings(answer.warnings) }
+                            : answer;
+                        }
+                      : undefined,
+                  }
+                : null
+            }
+            onBookAnyway={(choice) => void bookAnyway(choice)}
+            onAnyTime={everyoneNamed ? () => setAnyTime(true) : undefined}
+            bookAnywayBusy={overrideChecking}
+            bookAnywayError={overrideError}
           />
         </>
       ) : null}
@@ -2414,23 +2393,8 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           onRemoveSegment={(index) => void removeServiceFromChain(index)}
           onContinue={() => advanceFrom('multi_service')}
           errorMessage={multiServiceError}
-          overrideWarnings={availabilityOverride ? (overrideWarnings ?? []) : null}
+          overrideWarnings={overriding ? (overrideWarnings ?? []) : null}
           businessNameOf={isCollective ? businessNameOf : undefined}
-        />
-      ) : null}
-
-      {activeKey === 'guest' ? (
-        <GuestDetailsStep
-          isWalkIn={source === 'walk-in'}
-          onChange={setGuest}
-          onContinue={() => advanceFrom('guest')}
-          onPickExistingContact={() => setReturningGuest(true)}
-          onClearExistingContact={() => setReturningGuest(false)}
-          readOnlyContact={rebookContactReadOnly}
-          collectClientAddress={selectedService?.locationType === 'client_address'}
-          phoneDefaultCountry={phoneDefaultCountry}
-          bookingVenueId={isCollective ? bookedAtVenueId : (ownerVenueId ?? bookedAtVenueId)}
-          value={guest}
         />
       ) : null}
 
@@ -2475,7 +2439,43 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           multiServiceSegments={
             quotedSegments && quotedSegments.length > 1 ? quotedSegments : null
           }
-          overrideAvailability={availabilityOverride}
+          overrideAvailability={overriding}
+          validateClient={() => guestFormRef.current?.validate() ?? true}
+          clientForm={
+            <GuestDetailsForm
+              ref={guestFormRef}
+              title="Client"
+              collapsePicked
+              isWalkIn={source === 'walk-in'}
+              onChange={setGuest}
+              onPickExistingContact={() => setReturningGuest(true)}
+              onClearExistingContact={() => setReturningGuest(false)}
+              readOnlyContact={rebookContactReadOnly}
+              collectClientAddress={selectedService.locationType === 'client_address'}
+              phoneDefaultCountry={phoneDefaultCountry}
+              bookingVenueId={isCollective ? bookedAtVenueId : (ownerVenueId ?? bookedAtVenueId)}
+              value={guest}
+            />
+          }
+          belowSummary={
+            <ConfirmExtras
+              walkInLine={walkInLine}
+              onSomeoneElse={
+                walkInLine && walkIn.othersAsked()
+                  ? () => {
+                      setWalkInFrom('confirm');
+                      walkIn.askWho();
+                      goToStep('start_now');
+                    }
+                  : undefined
+              }
+              overrideWarnings={overriding ? (overrideWarnings ?? []) : null}
+              followOn={staffFirstGroups.length === 0 ? followOnOfferFor(visitPicks(), 'confirm') : null}
+              onAddService={
+                staffFirstGroups.length === 0 && visitServiceIds.length === 1 ? changeServices : undefined
+              }
+            />
+          }
         />
       ) : null}
 

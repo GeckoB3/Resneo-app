@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -25,6 +26,8 @@ import { BookingDetailSheet } from '@/components/bookings/BookingDetailSheet';
 import { BookingsSplitView } from '@/components/bookings/detail/BookingsSplitView';
 import { isSplitViewDimensions } from '@/lib/responsive';
 import { BookingSwipeRow } from '@/components/bookings/BookingSwipeRow';
+import { ClientSearchNote } from '@/components/bookings/ClientSearchNote';
+import { formatClientBookingDate } from '@/components/calendar/calendar-client-search';
 import { BookingBulkBar } from '@/components/bookings/BookingBulkBar';
 import { CardBulkController, type CardBulkRequest } from '@/components/bookings/CardBulkController';
 import { BULK_ACTION_BAR_CLEARANCE } from '@/components/ui/BulkActionBar';
@@ -45,7 +48,10 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { Text } from '@/components/ui/Text';
 
 import { newBookingActionLabel } from '@/lib/booking/terminology';
+import { clientSearchEmpty } from '@/lib/booking/client-search-copy';
+import { clientSearchSections, matchesBookingSearch, withClientSearchRows } from '@/lib/booking/client-search-rows';
 import { collapseMultiServiceVisits } from '@/lib/booking/collapseMultiServiceVisits';
+import { bookedServiceName } from '@/lib/booking/service-with-option';
 import { cardStateFromRow, parseApiCardState, type ApiCardState } from '@/lib/booking/card-hold';
 import {
   CARD_FILTER_OPTIONS,
@@ -84,6 +90,7 @@ import {
 } from '@/lib/queries/useCompliance';
 import { LiveDot } from '@/components/ui/LiveDot';
 import { useBookingsRange } from '@/lib/queries/useBookingsRange';
+import { clientBookingsSearchKey, useClientBookingsSearch } from '@/lib/queries/useClientBookingsSearch';
 import {
   BOOKINGS_RANGE_PAGE_ROWS,
   bookingsRangeMoreNote,
@@ -345,9 +352,7 @@ function applySortWithin(rows: BookingListRow[], sortKey: SortKey, sortDir: Sort
         cmp = (a.status ?? '').localeCompare(b.status ?? '');
         break;
       case 'service':
-        cmp = (a.service_variant_name ?? a.booking_item_name ?? '').localeCompare(
-          b.service_variant_name ?? b.booking_item_name ?? '',
-        );
+        cmp = (bookedServiceName(a) ?? '').localeCompare(bookedServiceName(b) ?? '');
         break;
       case 'staff':
         cmp = (a.calendar_name ?? '').localeCompare(b.calendar_name ?? '');
@@ -479,10 +484,15 @@ export default function BookingsScreen() {
   const activeQuery = scope === 'day' ? dayQuery : rangeQuery;
 
   // --- Realtime live sync ---
+  const queryClient = useQueryClient();
   const liveState = useVenueLiveSync({
     venueId,
     subscriptions: [{ table: 'bookings', filter: venueId ? `venue_id=eq.${venueId}` : undefined }],
-    onRefresh: useCallback(() => void activeQuery.refetch({ cancelRefetch: false }), [activeQuery]),
+    onRefresh: useCallback(() => {
+      void activeQuery.refetch({ cancelRefetch: false });
+      // A search's bookings are on any date, so they are their own reads.
+      void queryClient.refetchQueries({ queryKey: clientBookingsSearchKey(), type: 'active' }, { cancelRefetch: false });
+    }, [activeQuery, queryClient]),
     enabled: Boolean(venueId),
   });
 
@@ -586,11 +596,15 @@ export default function BookingsScreen() {
     return { linkedRows: rows, linkedMetaById: meta };
   }, [linkedVenues, venueSel]);
 
+  // AD-4: a client is looked for on every date, not only the ones on screen.
+  const clientSearch = useClientBookingsSearch(search, { enabled: venueSel.own });
   // Own (unless deselected) + selected-linked rows feed every downstream memo.
   const mergedRows = useMemo(
-    () => (venueSel.own ? [...rawRows, ...linkedRows] : linkedRows),
-    [venueSel.own, rawRows, linkedRows],
+    () => (venueSel.own ? [...withClientSearchRows(rawRows, clientSearch.rows), ...linkedRows] : linkedRows),
+    [venueSel.own, rawRows, clientSearch.rows, linkedRows],
   );
+  // Everything of ours that is in the list, on the dates shown or found by the search.
+  const ownRows = useMemo(() => withClientSearchRows(rawRows, clientSearch.rows), [rawRows, clientSearch.rows]);
 
   // Read-only linked-booking detail (list is view-only; manage on the Calendar tab).
   const [linkedSheet, setLinkedSheet] = useState<
@@ -636,28 +650,27 @@ export default function BookingsScreen() {
   // resolved label through to keep the service visible in the hero.
   const openServiceName = useMemo(() => {
     if (!openBookingId) return null;
-    const row = rawRows.find((r) => r.id === openBookingId);
-    return row?.service_variant_name?.trim() || row?.booking_item_name?.trim() || null;
-  }, [openBookingId, rawRows]);
+    const row = ownRows.find((r) => r.id === openBookingId);
+    return row ? bookedServiceName(row) : null;
+  }, [openBookingId, ownRows]);
 
   // Practitioner/calendar name for the open booking — the detail GET omits
   // `practitioner_name`, so pass the list row's `calendar_name` through to keep
   // the "with {staff}" line populated in the hero.
   const openCalendarName = useMemo(() => {
     if (!openBookingId) return null;
-    return rawRows.find((r) => r.id === openBookingId)?.calendar_name?.trim() || null;
-  }, [openBookingId, rawRows]);
+    return ownRows.find((r) => r.id === openBookingId)?.calendar_name?.trim() || null;
+  }, [openBookingId, ownRows]);
 
   // Per-booking compliance flags — a small dot on each row. Gated on the
   // compliance feature flag; built from all loaded rows for the period.
   const complianceFlagIds = useMemo(
-    () => (complianceEnabled ? rawRows.map((r) => r.id) : []),
-    [complianceEnabled, rawRows],
+    () => (complianceEnabled ? ownRows.map((r) => r.id) : []),
+    [complianceEnabled, ownRows],
   );
   const complianceFlags = useComplianceBookingFlags(complianceFlagIds).data?.flags;
 
   const searchedRows = useMemo(() => {
-    const term = search.trim().toLowerCase();
     let rows = mergedRows;
 
     // Guest scope (from `?guest=`) — narrow to a single contact's bookings.
@@ -709,25 +722,11 @@ export default function BookingsScreen() {
       rows = rows.filter((b) => needsCompliance(complianceFlags?.[b.id]));
     }
 
-    if (!term) {
-      return rows;
-    }
-
-    // Extended search: name, phone, email, booking item name, booking ID (with/without hyphens).
-    return rows.filter((b) => {
-      const idNorm = (b.id ?? '').replace(/-/g, '');
-      return (
-        (b.guest_name ?? '').toLowerCase().includes(term) ||
-        (b.guest_phone ?? '').toLowerCase().includes(term) ||
-        (b.guest_email ?? '').toLowerCase().includes(term) ||
-        (b.booking_item_name ?? '').toLowerCase().includes(term) ||
-        (b.id ?? '').toLowerCase().includes(term) ||
-        idNorm.includes(term.replace(/-/g, ''))
-      );
-    });
+    return rows.filter((b) => matchesBookingSearch(b, search, clientSearch.clientIds));
   }, [
     mergedRows,
     search,
+    clientSearch.clientIds,
     guestFilter,
     collectiveFilter,
     linkedMetaById,
@@ -805,6 +804,13 @@ export default function BookingsScreen() {
   const showDateHeaders = scope !== 'day';
 
   const listRows = useMemo<ListRow[]>(() => {
+    // A search holds every date: what is still to come first, then the past, dated row by row.
+    if (clientSearch.active) {
+      return clientSearchSections(filteredRows, today).flatMap((section): ListRow[] => [
+        { kind: 'header', date: section.key, title: section.title },
+        ...section.rows.map((booking): ListRow => ({ kind: 'booking', booking })),
+      ]);
+    }
     const byDate = new Map<string, BookingListRow[]>();
     for (const booking of filteredRows) {
       const list = byDate.get(booking.booking_date) ?? [];
@@ -821,7 +827,7 @@ export default function BookingsScreen() {
       }
     }
     return out;
-  }, [filteredRows, sortKey, sortDir, showDateHeaders]);
+  }, [filteredRows, sortKey, sortDir, showDateHeaders, clientSearch.active, today]);
 
   const label =
     scope === 'day'
@@ -965,6 +971,7 @@ export default function BookingsScreen() {
         );
       }
       const linkedMeta = linkedMetaById.get(item.booking.id);
+      const dateLabel = clientSearch.active ? formatClientBookingDate(item.booking.booking_date) : null;
       return (
         <Animated.View
           entering={motionSafe(FadeInDown.duration(180), reduceMotion)}
@@ -975,6 +982,7 @@ export default function BookingsScreen() {
               venueName={linkedMeta.venue.venueName}
               visibility={linkedMeta.venue.visibility}
               onPress={() => openLinkedBooking(linkedMeta.venue, linkedMeta.booking)}
+              dateLabel={dateLabel}
             />
           ) : (
             <BookingSwipeRow
@@ -986,6 +994,7 @@ export default function BookingsScreen() {
               current={split && openBookingId === item.booking.id}
               selectionMode={selectionMode}
               complianceFlag={complianceFlags?.[item.booking.id]}
+              dateLabel={dateLabel}
               onUnpaidPromotion={acceptUnpaidGuard.intercept}
             />
           )}
@@ -1006,6 +1015,7 @@ export default function BookingsScreen() {
       acceptUnpaidGuard.intercept,
       split,
       openBookingId,
+      clientSearch.active,
     ],
   );
 
@@ -1033,6 +1043,15 @@ export default function BookingsScreen() {
   const venueScopeLabel = venueSelectionLabel(venueSel, linkedVenues);
   const anyFilterActive =
     sheetFiltersActive || search.trim().length > 0 || guestFilter !== null || venueScopeLabel !== null;
+
+  const searchEmpty = search.trim()
+    ? clientSearchEmpty({
+        search,
+        everyDate: clientSearch.active && !clientSearch.failed,
+        datesShown: label,
+        filtersOn: sheetFiltersActive || guestFilter !== null,
+      })
+    : null;
 
   // Name for the guest-scope chip — resolved from any loaded row for that guest.
   const guestFilterName = useMemo(() => {
@@ -1359,7 +1378,8 @@ export default function BookingsScreen() {
         onCancel={() => setCardBulkRequest(null)}
       />
 
-      {showSummary && !selectionMode && !activeQuery.isLoading && !activeQuery.isError ? (
+      <ClientSearchNote search={clientSearch} datesShown={label} linkedShown={linkedRows.length > 0} />
+      {showSummary && !clientSearch.active && !selectionMode && !activeQuery.isLoading && !activeQuery.isError ? (
         <BookingSummaryStats summary={summary} />
       ) : null}
       {!selectionMode && !activeQuery.isLoading && !activeQuery.isError ? <ShowCancelledToggle lines={cancelled} /> : null}
@@ -1404,7 +1424,7 @@ export default function BookingsScreen() {
           windowSize={11}
           removeClippedSubviews={Platform.OS === 'android'}
           ListFooterComponent={
-            rangeMoreLimit != null ? (
+            rangeMoreLimit != null && !clientSearch.active ? (
               <View style={styles.rangeMore} accessibilityRole="summary">
                 <Text variant="caption" tone="muted">
                   {bookingsRangeMoreNote(rangeMoreLimit)}
@@ -1424,6 +1444,16 @@ export default function BookingsScreen() {
             ) : null
           }
           ListEmptyComponent={
+            // Still looking: the note above says so, and "No match" would be a guess.
+            clientSearch.loading ? null : searchEmpty ? (
+              <EmptyState
+                illustration="bookings"
+                title={searchEmpty.title}
+                message={searchEmpty.message}
+                actionLabel="Clear search"
+                onAction={() => setSearch('')}
+              />
+            ) : (
             <EmptyState
               illustration="bookings"
               title="No appointments"
@@ -1435,6 +1465,7 @@ export default function BookingsScreen() {
               actionLabel={canCreateBooking ? newBookingActionLabel(terminology, isAppointment) : undefined}
               onAction={canCreateBooking ? openAddMenu : undefined}
             />
+            )
           }
           refreshControl={
             <RefreshControl

@@ -42,6 +42,7 @@ import { ServiceRemovalBookingsPanel } from '@/components/services/ServiceRemova
 import { ServicesCreateActions } from '@/components/services/ServicesCreateActions';
 import { useVenueBillingLock } from '@/components/billing/BillingLockNotice';
 import { AddFromVenueSheet } from '@/components/services/collective/AddFromVenueSheet';
+import { MemberAskHostNotes, MemberSuggestSheet, useMemberAskHost } from '@/components/services/collective/MemberAskHost';
 import { MemberServiceSheet } from '@/components/services/collective/MemberServiceSheet';
 import { ServiceSaveSummary } from '@/components/services/collective/ServiceSaveSummary';
 import { ReleaseReviewCard } from '@/components/services/collective/ReleaseReviewCard';
@@ -51,7 +52,6 @@ import { ConfirmSheet } from '@/components/ui/ConfirmSheet';
 import {
   refusalText,
   useCollectiveSuggestions,
-  useSuggestService,
 } from '@/lib/queries/useCollectiveServiceTools';
 import { useVenueServices } from '@/lib/queries/useCollectiveCurate';
 import { useSetMemberValuesLock, useSwitchServiceOn } from '@/lib/queries/useCollectiveArea';
@@ -277,10 +277,6 @@ export default function ServicesScreen() {
   const [addFromPresetUsed, setAddFromPresetUsed] = useState(false);
   // A member's suggestion the host chose to add: the sheet opens with that venue and service.
   const [addFromPick, setAddFromPick] = useState<{ venueId: string; serviceId: string | null } | null>(null);
-  // A member suggesting one of its parked services (web W6/W7, N25): the question, then what it said.
-  const [suggestAsk, setSuggestAsk] = useState<ManagedService | null>(null);
-  const [suggestNote, setSuggestNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const suggestService = useSuggestService();
   /** A host's page control, asking before the service goes on or comes off the page (CQ-10.2). */
   const [pageAsk, setPageAsk] = useState<{ service: ManagedService; offer: boolean } | null>(null);
   const [pageBusyId, setPageBusyId] = useState<string | null>(null);
@@ -770,10 +766,21 @@ export default function ServicesScreen() {
       ),
     [ownSuggestionsQuery.data],
   );
-  const askToSuggest = useCallback((service: ManagedService) => {
-    setSuggestNote(null);
-    setSuggestAsk(service);
-  }, []);
+  /** A member asking its host to add services: the Add form's box, a card's suggestion, and after AI (CO-5). */
+  const memberAsk = useMemberAskHost({
+    collective: isMemberAdmin ? serviceCollective : null,
+    services,
+    suggestedIds: ownSuggestedIds,
+    setupOpen: aiSetupOpen,
+  });
+  const { setQuestion: setSuggestQuestion, setNote: setSuggestNote } = memberAsk;
+  const askToSuggest = useCallback(
+    (service: ManagedService) => {
+      setSuggestNote(null);
+      setSuggestQuestion(service);
+    },
+    [setSuggestNote, setSuggestQuestion],
+  );
   const suggestRow = useCallback(
     (service: ManagedService) => {
       const action = suggestActionFor(service, {
@@ -815,6 +822,7 @@ export default function ServicesScreen() {
     setValuesStep(null);
     setError(null);
     setAddToPage(true);
+    memberAsk.setAsk(true);
     setMemberValuesAllowed(true);
     setNewPageCalendars([]);
     setFormFromSetup(false);
@@ -845,6 +853,7 @@ export default function ServicesScreen() {
       openCreate(importFormValues(request));
       // Undoing an import does not reach the other venues, so the collective page is not ticked for it.
       setAddToPage(false);
+      memberAsk.setAsk(false);
       return true;
     }
     const service = services.find((s) => s.id === request.serviceId);
@@ -1241,6 +1250,8 @@ export default function ServicesScreen() {
         // server gives them the service once each venue's copy exists (CQ-05).
         const createdId = created?.id ?? created?.service?.id ?? null;
         if (createdId) forImport.created(createdId);
+        // The set-up asks about everything it added once it closes.
+        if (createdId && isAdmin && !formFromSetup) await memberAsk.askForCreated(createdId);
         if (addingToPage && createdId && serviceCollective) {
           const memberIds = new Set(collectiveMemberVenues.map((v) => v.venue_id));
           setPageNote(null);
@@ -1952,18 +1963,7 @@ export default function ServicesScreen() {
                   }}
                 />
               ) : null}
-              {suggestNote ? (
-                <View
-                  accessibilityRole={suggestNote.tone === 'error' ? 'alert' : 'summary'}
-                  style={[
-                    styles.addFromDone,
-                    suggestNote.tone === 'error'
-                      ? { backgroundColor: colors.dangerSurface, borderColor: colors.danger }
-                      : { backgroundColor: colors.successSurface, borderColor: colors.success },
-                  ]}>
-                  <Text variant="bodySmall">{suggestNote.text}</Text>
-                </View>
-              ) : null}
+              <MemberAskHostNotes member={memberAsk} />
               {addFromDone ? (
                 <View
                   accessibilityRole="summary"
@@ -2256,57 +2256,8 @@ export default function ServicesScreen() {
         onConfirm={() => void confirmPageChange()}
       />
 
-      {/* A member suggests one of its parked services to the host (web "Suggest to {host}"). */}
-      <ConfirmSheet
-        visible={suggestAsk !== null && !!serviceCollective}
-        title={
-          suggestAsk && serviceCollective
-            ? areaCopy('svc.member.suggest.title', { service: suggestAsk.name, collective: serviceCollective.name })
-            : ''
-        }
-        message={
-          suggestAsk && serviceCollective
-            ? areaCopy('svc.member.suggest.message', {
-                host: serviceCollective.hostVenueName,
-                service: suggestAsk.name,
-                collective: serviceCollective.name,
-              })
-            : undefined
-        }
-        confirmLabel={areaCopy('svc.member.suggest.confirm')}
-        destructive={false}
-        loading={suggestService.isPending}
-        onClose={() => {
-          if (!suggestService.isPending) setSuggestAsk(null);
-        }}
-        onConfirm={() => {
-          const ask = suggestAsk;
-          if (!ask || !serviceCollective) return;
-          suggestService.mutate(
-            { collectiveId: serviceCollective.id, serviceId: ask.id },
-            {
-              onSuccess: () => {
-                setSuggestAsk(null);
-                setSuggestNote({
-                  tone: 'ok',
-                  text: areaCopy('svc.member.suggest.done', { host: serviceCollective.hostVenueName }),
-                });
-              },
-              onError: (error) => {
-                setSuggestAsk(null);
-                setSuggestNote({
-                  tone: 'error',
-                  text: refusalText(
-                    error,
-                    'Could not send the suggestion. Please try again.',
-                    'Could not send the suggestion. Please check your connection.',
-                  ),
-                });
-              },
-            },
-          );
-        }}
-      />
+      {/* A member suggests one of its own services to the host (web "Suggest to {host}"). */}
+      <MemberSuggestSheet member={memberAsk} />
 
       {/* A host's service at a member: read it, and choose this venue's calendars (web MemberServiceView). */}
       {viewingService && viewingService.collective ? (
@@ -2367,6 +2318,7 @@ export default function ServicesScreen() {
         setFlagClearAsk={setFlagClearAsk}
         serviceCollective={serviceCollective}
         memberVenueWords={memberVenueWords}
+        memberAsk={creating && !editTarget && !formFromSetup ? memberAsk : null}
         canAddToPage={canAddToPage}
         addingToPage={addingToPage}
         addToPage={addToPage}
@@ -2497,7 +2449,7 @@ export default function ServicesScreen() {
         <View style={styles.deleteSheet}>
           <Text variant="subheading">New calendar</Text>
           <Text variant="bodySmall" tone="secondary">
-            Create a bookable calendar column. It will be selected for this service automatically.
+            Create a bookable calendar. It will be selected for this service automatically.
           </Text>
           <Input
             label="Calendar name"

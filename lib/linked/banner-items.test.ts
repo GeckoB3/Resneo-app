@@ -62,6 +62,26 @@ describe('bannerItemsFromFeed (web plan §4)', () => {
     ]);
   });
 
+  it('puts the invitation this login signed up with first, and opens it (CO-2)', () => {
+    const feed = { incomingRequests: [{ id: 'l1', otherVenueName: 'V', createdAt: '' }], pendingChanges: [] };
+    const [first, second] = bannerItemsFromFeed({
+      ...feed,
+      savedInvitation: { token: 'tok 1', host_name: 'Aura', collective_name: 'The Old Bank' },
+    });
+    expect(first).toEqual({
+      id: 'saved-invitation:tok 1',
+      kind: 'saved-invitation',
+      text: 'Aura has invited you to join The Old Bank.',
+      cta: 'Open invitation',
+      href: '/linked-venues?invitation=tok%201',
+    });
+    expect(second?.kind).toBe('request');
+    expect(
+      bannerItemsFromFeed({ ...feed, savedInvitation: { token: 't', host_name: 'Aura', collective_name: null } })[0]?.text,
+    ).toBe('Aura has invited you to link your businesses.');
+    expect(bannerItemsFromFeed({ ...feed, savedInvitation: null }).map((i) => i.kind)).toEqual(['request']);
+  });
+
   it('copes with an older server that sends only the first two arrays', () => {
     expect(bannerItemsFromFeed({ incomingRequests: [], pendingChanges: [] })).toEqual([]);
     expect(bannerItemsFromFeed(undefined)).toEqual([]);

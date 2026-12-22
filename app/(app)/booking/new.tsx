@@ -1,18 +1,21 @@
 import { type Href, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { BackHandler, StyleSheet, View } from 'react-native';
 
+import { BookingFormShellProvider, type BookingFormReport } from '@/components/booking-wizard/booking-form-shell';
 import { ClassBookingFlow } from '@/components/booking-wizard/ClassBookingFlow';
 import { EventBookingFlow } from '@/components/booking-wizard/EventBookingFlow';
 import { ResourceBookingFlow } from '@/components/booking-wizard/ResourceBookingFlow';
 import { ServiceBookingFlow } from '@/components/booking-wizard/ServiceBookingFlow';
 import { BookingTypeTabs, type BookingFlowType } from '@/components/booking-wizard/BookingTypeTabs';
+import { useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { IconButton } from '@/components/ui/IconButton';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
+import { BillingLockNotice } from '@/components/billing/BillingLockNotice';
 import { ANALYTICS_EVENTS, track } from '@/lib/analytics';
 import { markCrossVenueRebookCreated } from '@/lib/calendar/cross-venue-rebook';
 import { useBookingFormVenue } from '@/lib/queries/useBookingFormVenue';
@@ -225,11 +228,69 @@ function NewBookingForm() {
     [router],
   );
 
+  /**
+   * Leaving with a half-made booking asks first (UX audit AD-1): the X, the iPhone swipe down and
+   * Android Back from the first page. The flow says whether there is one, and takes Android Back
+   * itself while it has a page to go back to. Once the booking is made there is nothing to lose.
+   */
+  const [started, setStarted] = useState(false);
+  const [made, setMade] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const pageBack = useRef<(() => void) | null>(null);
+  const guard = useLeaveGuard({
+    dirty: started && !made,
+    ...(creating
+      ? {
+          title: 'Still creating this booking',
+          message: 'If you leave now, check the calendar before you book it again. It may still be made.',
+          discardLabel: 'Leave anyway',
+          keepLabel: 'Wait',
+        }
+      : {
+          title: 'Discard this booking?',
+          message: "It hasn't been created yet.",
+          discardLabel: 'Discard booking',
+        }),
+  });
+  const report = useCallback((next: BookingFormReport) => {
+    pageBack.current = next.back;
+    setStarted(next.started);
+  }, []);
+  const madeRef = useRef(false);
+  const markMade = useCallback((next: boolean) => {
+    madeRef.current = next;
+    setMade(next);
+    // However they leave (Done, View booking, the X), the calendar knows the booking was made.
+    if (next) markCrossVenueRebookCreated();
+  }, []);
+  const creatingRef = useRef(false);
+  const markCreating = useCallback((next: boolean) => {
+    creatingRef.current = next;
+    setCreating(next);
+  }, []);
+  const shell = useMemo(
+    () => ({ report, setMade: markMade, creating, setCreating: markCreating, close: () => router.back() }),
+    [report, markMade, creating, markCreating, router],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+        // The confirmation is the end of the form: Back closes it, never reopens the filled-in page.
+        if (madeRef.current || !pageBack.current) return false;
+        // Sent and not answered yet: a page back would lose the answer.
+        if (creatingRef.current) return true;
+        pageBack.current();
+        return true;
+      });
+      return () => listener.remove();
+    }, []),
+  );
+
   const handleCreated = (bookingId: string) => {
     // A cross-account move that came through the calendar (web #190): the
     // calendar tab offers to cancel the original when it is next in focus.
     markCrossVenueRebookCreated();
-    router.replace(`/booking/${bookingId}` as Href);
+    guard.leave(() => router.replace(`/booking/${bookingId}` as Href));
   };
 
   // Own venue still loading, or the linked venue's profile still fetching.
@@ -295,17 +356,19 @@ function NewBookingForm() {
           // offer. The booking lands in the owning venue.
           <Text variant="caption" tone="muted" style={styles.collectiveNote}>
             {tab === 'service'
-              ? `Booking for ${form.venueName ?? 'the collective'}: every member business's calendars and the combined services.`
+              ? `Booking for ${form.venueName ?? 'the collective'}: every business's calendars and the services you share.`
               : tab === 'resource'
                 ? `Resources are booked with ${ownVenue?.name ?? 'your own business'}, not the collective.`
-                : `Booking for ${form.venueName ?? 'the collective'}: your own ${tab === 'class' ? 'classes' : 'events'}, and the ones other members list on the combined page, each booked with the business that runs it.`}
+                : `Booking for ${form.venueName ?? 'the collective'}: your own ${tab === 'class' ? 'classes' : 'events'}, and the ones the other businesses list on the shared booking page, each booked with the business that runs it.`}
           </Text>
         ) : null}
+        {/* The bill has paused changes: say so before the form is filled in, not at Book (AS-12). */}
+        <BillingLockNotice style={styles.billingNotice} />
         {/* The route's own chrome, one line: what to book, and the way out. */}
         <View style={styles.chrome}>
           <View style={styles.chromeTabs}>
             {tabs.length > 1 ? (
-              <BookingTypeTabs tabs={tabs} active={tab} onChange={handleTabChange} />
+              <BookingTypeTabs tabs={tabs} active={tab} onChange={(next) => (creating ? undefined : handleTabChange(next))} />
             ) : null}
           </View>
           <IconButton
@@ -325,6 +388,7 @@ function NewBookingForm() {
             to on. So the home-indicator strip was reserved twice, leaving a
             dead band of background below every step (~34pt on an iPhone) that
             pushed each step's "Continue" toward or past the fold. */}
+        <BookingFormShellProvider value={shell}>
         <View key={`${tab}-${resetKey}`} style={styles.flow}>
           {tab === 'service' ? <ServiceBookingFlow onCreated={handleCreated} /> : null}
           {tab === 'class' ? <ClassBookingFlow onCreated={handleCreated} /> : null}
@@ -339,7 +403,9 @@ function NewBookingForm() {
             )
           ) : null}
         </View>
+        </BookingFormShellProvider>
       </View>
+      {guard.dialog}
     </Screen>
   );
 }
@@ -348,6 +414,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  billingNotice: { marginHorizontal: spacing.base, marginTop: spacing.sm },
   collectiveNote: {
     paddingBottom: spacing.sm,
   },

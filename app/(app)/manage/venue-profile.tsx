@@ -5,9 +5,11 @@ import { SymbolView } from 'expo-symbols';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { VenueLocationFields } from '@/components/manage/VenueLocationFields';
 import { Button } from '@/components/ui/Button';
+import { useJustSaved, useLeaveGuard } from '@/components/ui/DiscardGuard';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
 import { PhoneInput } from '@/components/ui/PhoneInput';
@@ -15,7 +17,8 @@ import { Screen } from '@/components/ui/Screen';
 import { SearchBar } from '@/components/ui/SearchBar';
 import { Segmented } from '@/components/ui/Segmented';
 import { Sheet } from '@/components/ui/Sheet';
-import { DetailSkeleton } from '@/components/ui/Skeletons';
+import { ScreenWaiting } from '@/components/ui/ScreenWaiting';
+import { StickySaveBar } from '@/components/ui/StickySaveBar';
 import { Text } from '@/components/ui/Text';
 import { ApiError } from '@/lib/api/client';
 import { hapticSelect, hapticSuccess, hapticWarning } from '@/lib/haptics';
@@ -53,6 +56,8 @@ const SLUG_RE = /^[a-z0-9-]+$/;
 
 /** The website field's message, from the local check or the server's refusal. */
 const WEBSITE_ERROR_MESSAGE = 'Enter a valid web address (e.g. example.com or https://example.com).';
+/** Said beside Save when a field further up the form has its own message. */
+const FIX_FIELD_MESSAGE = 'Something above needs fixing. Look for the message in red.';
 /** PATCH /api/venue's 400 for a website it cannot use (web `src/app/api/venue/route.ts`). */
 const SERVER_INVALID_WEBSITE = 'Invalid website URL';
 
@@ -187,12 +192,13 @@ function buildPayloadFingerprint(fields: {
 
 /** Venue profile & contact details — full parity with web Settings → Profile tab (admin). */
 export default function VenueProfileScreen() {
-  const { venue, isLoading } = useVenueContext();
+  const { venue, isLoading, isError, refetch: refetchVenue } = useVenueContext();
   const router = useRouter();
   const update = useUpdateVenue();
   const uploadLogo = useUploadVenueLogo();
   const uploadCover = useUploadVenueCover();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   // A live collective shares one timezone, and the host's contact details show on its page (web
   // collective booking settings plan §7.7): said here rather than after a refused save.
   const liveCollective = useLiveCollectiveSettings();
@@ -312,6 +318,10 @@ export default function VenueProfileScreen() {
   const hasChanges = Boolean(
     currentFingerprint && editedFingerprint && currentFingerprint !== editedFingerprint,
   );
+  const [justSaved, markSaved] = useJustSaved(editedFingerprint ?? '');
+  const leaveGuard = useLeaveGuard({ dirty: Boolean(isAdmin) && seeded && hasChanges && !justSaved });
+  /** The Save bar's height, so the last fields stay clear of it while it shows. */
+  const [barHeight, setBarHeight] = useState(0);
 
   // ------------------------------------------------------------------
   // Seed from venue once loaded
@@ -512,10 +522,13 @@ export default function VenueProfileScreen() {
   // ------------------------------------------------------------------
   async function handleSave() {
     if (!venue) return;
-    if (!validate()) return;
-
     setError(null);
     setSavedAt(null);
+    if (!validate()) {
+      hapticWarning();
+      setError(FIX_FIELD_MESSAGE);
+      return;
+    }
 
     const prev = venue as VenueBootstrapExtended;
 
@@ -571,6 +584,7 @@ export default function VenueProfileScreen() {
     try {
       await update.mutateAsync(patch as Parameters<typeof update.mutateAsync>[0]);
       hapticSuccess();
+      markSaved();
       setSavedAt(Date.now());
     } catch (e) {
       hapticWarning();
@@ -583,10 +597,12 @@ export default function VenueProfileScreen() {
           : null;
       if (serverError === SERVER_INVALID_WEBSITE) {
         setWebsiteError(WEBSITE_ERROR_MESSAGE);
+        setError(FIX_FIELD_MESSAGE);
         return;
       }
       if (typeof serverError === 'string' && /^Please enter .*(postcode|town)/.test(serverError)) {
         setAddressError(serverError);
+        setError(FIX_FIELD_MESSAGE);
         return;
       }
       setError(e instanceof ApiError ? e.message : 'Could not save business details. Please try again.');
@@ -676,7 +692,7 @@ export default function VenueProfileScreen() {
     return (
       <Screen padded={false}>
         {header}
-        <DetailSkeleton />
+        <ScreenWaiting failed={!venue && isError} onRetry={() => void refetchVenue()} />
       </Screen>
     );
   }
@@ -699,7 +715,23 @@ export default function VenueProfileScreen() {
     <>
     {/* AP-9: Screen's own keyboard handling. KeyboardAvoidingView with 'height' does nothing on
         Android edge-to-edge (components/ui/Screen.tsx), which left fields under the keyboard. */}
-    <Screen scroll keyboardAvoiding padded={false} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <Screen
+      scroll
+      keyboardAvoiding
+      padded={false}
+      bottomInset={false}
+      contentContainerStyle={styles.content}
+      contentBottomPadding={spacing['3xl'] + (hasChanges ? barHeight : insets.bottom)}
+      showsVerticalScrollIndicator={false}
+      footer={
+        <StickySaveBar
+          hasChanges={hasChanges}
+          isSaving={isSaving}
+          error={error}
+          onSave={() => void handleSave()}
+          onHeight={setBarHeight}
+        />
+      }>
       {header}
           {/* Business name */}
           <SectionHeader title="Business details" />
@@ -978,28 +1010,13 @@ export default function VenueProfileScreen() {
 
           {/* Import moved to its own place, More then Import, as on web Settings, Import (16 Dec 2026). */}
 
-          {/* Feedback */}
-          {error ? (
-            <Text variant="bodySmall" tone="danger">
-              {error}
-            </Text>
-          ) : null}
+          {/* Feedback: a failed save is said in the Save bar, beside the button. */}
           {savedAt !== null ? (
             <Text variant="bodySmall" tone="success">
               Saved.
             </Text>
           ) : null}
 
-          {/* Save */}
-          <Button
-            label="Save changes"
-            fullWidth
-            loading={isSaving}
-            disabled={!hasChanges || isSaving}
-            onPress={() => void handleSave()}
-          />
-
-          <View style={styles.spacer} />
     </Screen>
 
     <TimezonePickerSheet
@@ -1010,6 +1027,7 @@ export default function VenueProfileScreen() {
       onSelect={selectTimezone}
       onClose={() => setTzPickerOpen(false)}
     />
+    {leaveGuard.dialog}
     </>
   );
 }
@@ -1170,7 +1188,7 @@ const styles = StyleSheet.create({
   content: {
     padding: spacing.base,
     gap: spacing.md,
-    paddingBottom: spacing['3xl'],
+    // The bottom padding is `contentBottomPadding` on the Screen (it moves with the Save bar).
   },
   fieldset: {
     gap: spacing.md,
@@ -1252,8 +1270,5 @@ const styles = StyleSheet.create({
   tzRowText: {
     flex: 1,
     minWidth: 0,
-  },
-  spacer: {
-    height: spacing.xl,
   },
 });

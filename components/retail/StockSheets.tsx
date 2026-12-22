@@ -314,7 +314,7 @@ function StartBody({
             <Text variant="label">{t('take.scope.categories')}</Text>
             {(categories.data ?? []).length === 0 ? (
               <Text variant="caption" tone="muted">
-                {categories.isLoading ? t('app.loading') : t('take.scope.none')}
+                {categories.isLoading ? t('app.loading') : categories.isError ? t('common.networkError') : t('take.scope.none')}
               </Text>
             ) : (
               (categories.data ?? []).map((c) => (
@@ -329,7 +329,7 @@ function StartBody({
             <Text variant="label">{t('take.scope.brands')}</Text>
             {(brands.data ?? []).length === 0 ? (
               <Text variant="caption" tone="muted">
-                {brands.isLoading ? t('app.loading') : t('take.scope.none')}
+                {brands.isLoading ? t('app.loading') : brands.isError ? t('common.networkError') : t('take.scope.none')}
               </Text>
             ) : (
               (brands.data ?? []).map((b) => (
@@ -339,7 +339,7 @@ function StartBody({
             <Text variant="label">{t('take.scope.suppliers')}</Text>
             {(suppliers.data ?? []).length === 0 ? (
               <Text variant="caption" tone="muted">
-                {suppliers.isLoading ? t('app.loading') : t('take.scope.none')}
+                {suppliers.isLoading ? t('app.loading') : suppliers.isError ? t('common.networkError') : t('take.scope.none')}
               </Text>
             ) : (
               (suppliers.data ?? []).map((s) => (

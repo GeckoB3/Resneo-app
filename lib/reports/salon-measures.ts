@@ -2,7 +2,8 @@
  * Reports release 2 (2026-10-13): the salon measures on the Overview ("Key measures" and "Busiest
  * times"), the Clients tab's rebooking and first-visit retention, and the Team tab, all from
  * GET /api/venue/reports/measures (web `src/lib/reports/salon-measures.ts`; the screens are
- * `reports/release-2-screen-spec.md` in the web repo, word for word, so web and app read the same).
+ * `reports/release-2-screen-spec.md` in the web repo, word for word, so web and app read the same;
+ * the one exception is "Time booked", the app's plain words for the web's "Utilisation", UX audit LV-9).
  *
  * Pure: the words, and the figures turned into what the cards show. No em-dashes anywhere here.
  */
@@ -23,7 +24,7 @@ import type {
 export const MEASURES_COPY = {
   // Overview: Key measures
   'key.title': 'Key measures',
-  'tile.utilisation': 'Utilisation',
+  'tile.utilisation': 'Time booked',
   'tile.rebooking': 'Rebooking rate',
   'tile.avgVisit': 'Average visit value',
   'tile.noShowCost': 'What no-shows cost',
@@ -74,7 +75,7 @@ export const MEASURES_COPY = {
   'team.empty': 'No calendars to show for these dates.',
   'team.col.booked': 'Booked value',
   'team.col.visits': 'Visits',
-  'team.col.utilisation': 'Utilisation',
+  'team.col.utilisation': 'Time booked',
   'team.col.rebooking': 'Rebooking',
   'team.col.retention': 'First-visit retention',
   'team.col.avgVisit': 'Average visit value',
