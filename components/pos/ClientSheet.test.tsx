@@ -55,6 +55,17 @@ describe('ClientSheet', () => {
     expect(screen.getByText('Nothing matches "Jo Bloggs".')).toBeTruthy();
   });
 
+  it('names nobody for a walk-in booking with no name on it (phone test, 22 Dec 2026)', async () => {
+    const base = makeSale({ version: 3 });
+    const line = { ...(base.lines[0] ?? {}), id: 'line-b', booking_id: 'booking-1' } as (typeof base.lines)[number];
+    const walkIn = { ...base, lines: [line], guest: { id: 'guest-1', name: '' } } as typeof base;
+    await render(<ClientSheet visible onClose={jest.fn()} sale={walkIn} send={jest.fn()} />);
+    expect(screen.queryByText(/stay with/)).toBeNull();
+    expect(screen.queryByText('Remove from sale')).toBeNull();
+    await render(<ClientSheet visible onClose={jest.fn()} sale={{ ...walkIn, guest: { ...walkIn.guest!, name: 'Jo Bloggs' } }} send={jest.fn()} />);
+    expect(screen.getByText('The bookings on this sale stay with Jo Bloggs. Only the sale changes.')).toBeTruthy();
+  });
+
   it('creates a new client from the search and attaches them to the sale', async () => {
     mockCreate.mockResolvedValue({ guest: { id: 'guest-new' } });
     const send = jest.fn().mockResolvedValue({});

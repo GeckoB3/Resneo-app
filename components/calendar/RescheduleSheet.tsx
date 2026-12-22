@@ -425,7 +425,7 @@ export function RescheduleSheet({ target, onClose, onLengthChanged }: Reschedule
     <View style={styles.actions}>
       <Button label="Cancel" variant="secondary" onPress={onClose} style={styles.actionButton} />
       <Button
-        label={visit ? 'Move whole visit' : 'Confirm move'}
+        label={visit ? 'Move visit' : 'Confirm move'}
         onPress={() => void handleConfirm()}
         loading={pending}
         disabled={unchanged}

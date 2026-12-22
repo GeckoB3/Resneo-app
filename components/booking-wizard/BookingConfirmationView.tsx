@@ -128,7 +128,8 @@ export function BookingConfirmationView({
           </Text>
         </View>
         {bookedAtBusiness ? <SummaryRow label="Booked at" value={bookedAtBusiness} /> : null}
-        <SummaryRow label="Client" value={confirmation.guest_name} />
+        {/* A walk-in need not leave a name: say so, not an empty row. */}
+        <SummaryRow label="Client" value={confirmation.guest_name.trim() || (confirmation.walk_in ? 'Walk-in' : 'No name given')} />
         <SummaryRow label="Date" value={confirmation.date_label} />
         <SummaryRow label="Time" value={confirmation.time_label} />
 
@@ -209,7 +210,12 @@ export function BookingConfirmationView({
 
       <ComplianceWarningNotice warnings={confirmation.compliance_warnings} onCapture={onViewBooking} />
       {confirmation.availability_override_warnings ? (
-        <AvailabilityOverrideWarnings warnings={confirmation.availability_override_warnings} />
+        <AvailabilityOverrideWarnings
+          warnings={confirmation.availability_override_warnings}
+          person={confirmation.practitioner_name}
+          service={confirmation.service_name}
+          walkIn={Boolean(confirmation.walk_in)}
+        />
       ) : null}
 
       <View style={styles.confirmationActions}>

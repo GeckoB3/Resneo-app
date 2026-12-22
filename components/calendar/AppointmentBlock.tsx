@@ -800,7 +800,7 @@ export function AppointmentBlock({
               <Text numberOfLines={1} style={[nameStyle, styles.nameFlex]}>
                 {textPlan.name}
                 {textPlan.tail ? (
-                  <Text style={[styles.inlineMeta, { color: subtleText }]}>{textPlan.tail}</Text>
+                  <Text style={[nameStyle, styles.inlineMeta, { color: subtleText }]}>{textPlan.tail}</Text>
                 ) : null}
               </Text>
               {nameMarkers}
@@ -888,7 +888,9 @@ export function AppointmentBlock({
               ]}>
               {segmentPlan.name}
               {segmentPlan.tail ? (
-                <Text style={[styles.inlineMeta, { color: subtleText }]}>{segmentPlan.tail}</Text>
+                <Text style={[styles.inlineMeta, { color: subtleText, fontSize: 12, lineHeight: BAR_LINE_PX }]}>
+                  {segmentPlan.tail}
+                </Text>
               ) : null}
             </Text>
             {renderPlanLines(segmentPlan.lines, null)}

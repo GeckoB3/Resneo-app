@@ -355,7 +355,9 @@ describe('a tapped slot that cannot be had', () => {
     expect(booked()).toMatchObject({ overrideAvailability: true });
     expect(booked().slot.start_time).toBe('10:15:00');
     expect(screen.getByText('What this overrides')).toBeTruthy();
-    expect(screen.getByText(/Conflicts with another booking/)).toBeTruthy();
+    // In the same words as the step before, not the engine's.
+    expect(screen.getByText(/Pat has another booking then\./)).toBeTruthy();
+    expect(screen.queryByText(/Conflicts with/)).toBeNull();
   });
 
   it('stops overriding when a listed time is chosen instead', async () => {
@@ -479,7 +481,8 @@ describe('a walk-in for Any available', () => {
     await onConfirm();
     expect(booked().slot.practitioner_id).toBe('pat');
     expect(booked().overrideAvailability).toBe(true);
-    expect(screen.getByText(/Conflicts with a break/)).toBeTruthy();
+    expect(screen.getByText(/Pat is on a break then\./)).toBeTruthy();
+    expect(screen.queryByText(/Conflicts with/)).toBeNull();
   });
 
   it('says nothing about the time it was opened at, which nobody tapped', async () => {

@@ -347,21 +347,23 @@ function NewBookingForm() {
   // tabs is non-empty here, so resolvedTab is always set; fall back defensively.
   const tab: BookingFlowType = resolvedTab ?? tabs[0]!;
 
+  // Booking for a live venue collective (web 2026-09-04): say so, and that every member's calendars
+  // and the combined services are on offer. The booking lands in the owning venue.
+  const collectiveNote = form.isCollective ? (
+    <Text variant="caption" tone="muted">
+      {tab === 'service'
+        ? `Booking for ${form.venueName ?? 'the collective'}: every business's calendars and the services you share.`
+        : tab === 'resource'
+          ? `Resources are booked with ${ownVenue?.name ?? 'your own business'}, not the collective.`
+          : `Booking for ${form.venueName ?? 'the collective'}: your own ${tab === 'class' ? 'classes' : 'events'}, and the ones the other businesses list on the shared booking page, each booked with the business that runs it.`}
+    </Text>
+  ) : null;
+
   return (
     <Screen>
       <View style={styles.container}>
-        {form.isCollective ? (
-          // Booking for a live venue collective (web 2026-09-04): say so, and
-          // that every member's calendars and the combined services are on
-          // offer. The booking lands in the owning venue.
-          <Text variant="caption" tone="muted" style={styles.collectiveNote}>
-            {tab === 'service'
-              ? `Booking for ${form.venueName ?? 'the collective'}: every business's calendars and the services you share.`
-              : tab === 'resource'
-                ? `Resources are booked with ${ownVenue?.name ?? 'your own business'}, not the collective.`
-                : `Booking for ${form.venueName ?? 'the collective'}: your own ${tab === 'class' ? 'classes' : 'events'}, and the ones the other businesses list on the shared booking page, each booked with the business that runs it.`}
-          </Text>
-        ) : null}
+        {/* With one thing to book there are no tabs, so the note sits beside the way out. */}
+        {collectiveNote && tabs.length > 1 ? <View style={styles.collectiveNote}>{collectiveNote}</View> : null}
         {/* The bill has paused changes: say so before the form is filled in, not at Book (AS-12). */}
         <BillingLockNotice style={styles.billingNotice} />
         {/* The route's own chrome, one line: what to book, and the way out. */}
@@ -369,7 +371,7 @@ function NewBookingForm() {
           <View style={styles.chromeTabs}>
             {tabs.length > 1 ? (
               <BookingTypeTabs tabs={tabs} active={tab} onChange={(next) => (creating ? undefined : handleTabChange(next))} />
-            ) : null}
+            ) : collectiveNote}
           </View>
           <IconButton
             icon={{ ios: 'xmark', android: 'close', web: 'close' }}

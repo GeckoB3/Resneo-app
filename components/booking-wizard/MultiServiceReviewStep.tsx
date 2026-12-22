@@ -39,6 +39,8 @@ type MultiServiceReviewStepProps = {
    * refused, from the dry run. An empty list still shows the box ("Nothing").
    */
   overrideWarnings?: string[] | null;
+  /** A walk-in overrides no notice period. */
+  isWalkIn?: boolean;
   /**
    * A visit across businesses (web split-visit plan 6.1): each business's name by venue id. With two
    * or more businesses the services are listed under each business's name.
@@ -69,6 +71,7 @@ export function MultiServiceReviewStep({
   onContinue,
   errorMessage,
   overrideWarnings = null,
+  isWalkIn = false,
   businessNameOf,
 }: MultiServiceReviewStepProps) {
   const { colors } = useTheme();
@@ -189,7 +192,13 @@ export function MultiServiceReviewStep({
           whole visit fits.
         </Text>
 
-        {overrideWarnings ? <AvailabilityOverrideWarnings warnings={overrideWarnings} /> : null}
+        {overrideWarnings ? (
+          <AvailabilityOverrideWarnings
+            warnings={overrideWarnings}
+            person={visitPractitioner?.name}
+            walkIn={isWalkIn}
+          />
+        ) : null}
 
         {errorMessage ? (
           <Text variant="bodySmall" tone="danger">

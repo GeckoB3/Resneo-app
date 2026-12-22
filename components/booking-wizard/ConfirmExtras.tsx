@@ -28,6 +28,9 @@ export function ConfirmExtras({
   walkInLine,
   onSomeoneElse,
   overrideWarnings,
+  overridePerson = null,
+  overrideService = null,
+  isWalkIn = false,
   followOn,
   onAddService,
 }: {
@@ -35,6 +38,9 @@ export function ConfirmExtras({
   walkInLine: string | null;
   onSomeoneElse?: () => void;
   overrideWarnings: string[] | null;
+  overridePerson?: string | null;
+  overrideService?: string | null;
+  isWalkIn?: boolean;
   followOn: { text: string; onOpen: () => void } | null;
   onAddService?: () => void;
 }) {
@@ -56,7 +62,14 @@ export function ConfirmExtras({
           ) : null}
         </Card>
       ) : null}
-      {overrideWarnings ? <AvailabilityOverrideWarnings warnings={overrideWarnings} /> : null}
+      {overrideWarnings ? (
+        <AvailabilityOverrideWarnings
+          warnings={overrideWarnings}
+          person={overridePerson}
+          service={overrideService}
+          walkIn={isWalkIn}
+        />
+      ) : null}
       {followOn ? <FollowOnOffer {...followOn} /> : null}
       {onAddService ? (
         <Button

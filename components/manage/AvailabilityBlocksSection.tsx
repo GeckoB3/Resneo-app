@@ -282,8 +282,7 @@ function validateDraft(d: DraftState): string | null {
 // ---------------------------------------------------------------------------
 
 function formatDateRange(b: AvailabilityBlock): string {
-  if (b.date_start === b.date_end) return b.date_start;
-  return `${b.date_start} – ${b.date_end}`;
+  return b.date_start === b.date_end ? formatShortDay(b.date_start) : `${formatShortDay(b.date_start)} – ${formatShortDay(b.date_end)}`;
 }
 
 function todayYmd(timeZone?: string | null): string {
@@ -1114,6 +1113,8 @@ export function AvailabilityBlocksSection({ isAdmin, initialDate = null }: Avail
       onSuccess: () => {
         hapticSuccess();
         toast.success('Closure removed.');
+        // It was about the longer hours, which may be the ones just removed.
+        specialDay.clearOffer();
       },
       onError: () => {
         hapticError();
@@ -1332,6 +1333,7 @@ const styles = StyleSheet.create({
   advicePad: {
     paddingHorizontal: spacing.base,
     gap: spacing.sm,
+    paddingBottom: spacing.sm,
   },
   emptyText: {
     textAlign: 'center',

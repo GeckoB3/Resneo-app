@@ -8,6 +8,7 @@ import {
   AVAILABILITY_OVERRIDE_LABEL,
   AVAILABILITY_OVERRIDE_NOTHING,
 } from '@/lib/booking/availability-override';
+import { NOTICE_WARNING, plainWarning } from '@/lib/booking/tapped-time';
 import { hapticSelect } from '@/lib/haptics';
 import { fonts, radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -78,8 +79,25 @@ export function AvailabilityOverrideToggle({
  * on the review step and from the create on the confirmation. Nothing here
  * stops the save.
  */
-export function AvailabilityOverrideWarnings({ warnings }: { warnings: readonly string[] }) {
+export function AvailabilityOverrideWarnings({
+  warnings: reasons,
+  person = null,
+  service = null,
+  walkIn = false,
+}: {
+  warnings: readonly string[];
+  /** Whose time it is, when it is one person's. */
+  person?: string | null;
+  service?: string | null;
+  /** A walk-in is never held to a service's notice, so it overrides none. */
+  walkIn?: boolean;
+}) {
   const { colors } = useTheme();
+  const warnings = [
+    ...new Set(
+      reasons.filter((w) => !(walkIn && w === NOTICE_WARNING)).map((w) => plainWarning(w, person, service?.trim() || 'This service')),
+    ),
+  ];
   return (
     <View
       testID="override-warnings"

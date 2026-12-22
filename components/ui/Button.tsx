@@ -175,6 +175,8 @@ const styles = StyleSheet.create({
   base: {
     borderRadius: radius.md,
     borderWidth: 1,
+    // Only a label on two lines reaches it; one line sits inside `minHeight`.
+    paddingVertical: spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -189,5 +191,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.semibold,
+    flexShrink: 1,
+    textAlign: 'center',
   },
 });

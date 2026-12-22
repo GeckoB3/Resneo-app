@@ -63,7 +63,7 @@ export function AddExistingVoucherSheet({
   const [codeError, setCodeError] = useState<string | null>(null);
   const [done, setDone] = useState<AddedVoucher | null>(null);
   const [requestId, setRequestId] = useState(() => newPaymentAttemptId());
-  const guests = useGuests({ search, limit: 20 }, { enabled: visible && !linked && search.trim().length >= 2 });
+  const guests = useGuests({ search, filter: 'all', limit: 20 }, { enabled: visible && !linked && search.trim().length >= 2 });
 
   const balance = parseMoneyInput(balanceText);
   const codeOk = codeChoice === 'new' || isPlausibleVoucherCode(code);

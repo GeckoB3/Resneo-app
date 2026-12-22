@@ -188,13 +188,13 @@ describe('RescheduleSheet', () => {
       expect(
         screen.getByText('All 3 services move together: Cut & Blow Dry, Olaplex Treatment, Toner.'),
       ).toBeTruthy();
-      expect(screen.getByText('Move whole visit')).toBeTruthy();
+      expect(screen.getByText('Move visit')).toBeTruthy();
     });
 
     it('moves the whole visit through the visit endpoint', async () => {
       await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
       await press('TIME_PICKER');
-      await press('Move whole visit');
+      await press('Move visit');
 
       // The PATCH that would have left services 2 and 3 behind.
       expect(mockReschedule).not.toHaveBeenCalled();
@@ -210,7 +210,7 @@ describe('RescheduleSheet', () => {
     it('carries the date as well as the time', async () => {
       await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
       await press('DATE_PICKER');
-      await press('Move whole visit');
+      await press('Move visit');
 
       expect(mockVisitSchedule).toHaveBeenCalledWith(
         expect.objectContaining({ shift: expect.objectContaining({ booking_date: '2026-08-11' }) }),
@@ -220,7 +220,7 @@ describe('RescheduleSheet', () => {
     it('puts an edited length on the last service, naming every row', async () => {
       await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
       await step('Visit length', 'increment');
-      await press('Move whole visit');
+      await press('Move visit');
 
       const body = mockVisitSchedule.mock.calls[0][0];
       expect(body.shift).toBeUndefined();
@@ -234,7 +234,7 @@ describe('RescheduleSheet', () => {
       // Naming the services would re-assert every row; a move stays a shift.
       await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
       await press('TIME_PICKER');
-      await press('Move whole visit');
+      await press('Move visit');
 
       expect(mockVisitSchedule.mock.calls[0][0].services).toBeUndefined();
       expect(mockVisitSchedule.mock.calls[0][0].shift).toBeDefined();
@@ -259,7 +259,7 @@ describe('RescheduleSheet', () => {
       );
       await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
       await press('TIME_PICKER');
-      await press('Move whole visit');
+      await press('Move visit');
 
       expect(
         screen.getByText('Toner cannot go to 11:45: Slot unavailable. The visit was not moved.'),
@@ -282,7 +282,7 @@ describe('RescheduleSheet', () => {
       );
       await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
       await step('Visit length', 'increment');
-      await press('Move whole visit');
+      await press('Move visit');
 
       // The first save is refused: nothing acknowledged, and staff are told where the client would be.
       expect(mockVisitSchedule.mock.calls[0][0].acknowledge_visit_overlap).toBeUndefined();
@@ -293,7 +293,7 @@ describe('RescheduleSheet', () => {
       expect(onClose).not.toHaveBeenCalled();
 
       // The second save of the same move keeps it.
-      await press('Move whole visit');
+      await press('Move visit');
       expect(mockVisitSchedule.mock.calls[1][0].acknowledge_visit_overlap).toBe(true);
       expect(onClose).toHaveBeenCalled();
     });
@@ -305,9 +305,9 @@ describe('RescheduleSheet', () => {
       );
       await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
       await step('Visit length', 'increment');
-      await press('Move whole visit');
+      await press('Move visit');
       await step('Visit length', 'increment');
-      await press('Move whole visit');
+      await press('Move visit');
 
       expect(mockVisitSchedule.mock.calls[1][0].acknowledge_visit_overlap).toBeUndefined();
     });
@@ -423,7 +423,7 @@ describe('RescheduleSheet: telling the client (AD-5)', () => {
   });
 
   it('tells a visit once, against its first service', async () => {
-    await move(VISIT_TARGET, 'Move whole visit');
+    await move(VISIT_TARGET, 'Move visit');
     await press('Notify Alex Rivera');
     expect(mockNotify.mock.calls.map((c) => c[0])).toEqual([{ bookingId: 'bk-lead' }]);
   });
@@ -452,7 +452,7 @@ describe('RescheduleSheet: telling the client (AD-5)', () => {
     await render(<RescheduleSheet target={VISIT_TARGET} onClose={onClose} />);
     await press('TIME_PICKER');
     await step('Visit length', 'increment');
-    await press('Move whole visit');
+    await press('Move visit');
     await press('Undo change');
     const body = mockVisitSchedule.mock.calls[1][0];
     expect(body.services.map((x: Record<string, unknown>) => [x.booking_id, x.booking_time, x.duration_minutes])).toEqual([

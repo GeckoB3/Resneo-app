@@ -262,7 +262,8 @@ const styles = StyleSheet.create({
     lineHeight: 14,
   },
   timeCol: {
-    width: 46,
+    // Grows with the phone's text size, or "13:30" splits over two lines.
+    minWidth: 46,
   },
   time: {
     fontVariant: ['tabular-nums'],

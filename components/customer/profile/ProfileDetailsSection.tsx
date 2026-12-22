@@ -50,7 +50,7 @@ export function ProfileDetailsSection() {
     (displayName !== null && displayName !== (profile?.display_name ?? ''));
 
   return (
-    <Card>
+    <Card style={styles.card}>
       <Text variant="overline" tone="secondary">
         YOUR DETAILS
       </Text>
@@ -142,13 +142,12 @@ export function ProfileDetailsSection() {
             },
           )
         }
-        style={styles.save}
       />
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  emailRow: { marginTop: spacing.base, gap: 2 },
-  save: { marginTop: spacing.base },
+  card: { gap: spacing.base },
+  emailRow: { gap: 2 },
 });

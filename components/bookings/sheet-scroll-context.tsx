@@ -14,6 +14,7 @@ import {
 import { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { liftFor, roomBelow } from '@/lib/ui/field-room';
 import { motion, spacing } from '@/theme/index';
 
 /**
@@ -29,6 +30,9 @@ const PENDING_SCROLL_FALLBACK_MS = 250;
  * a covered field is not.
  */
 const KEYBOARD_CLEARANCE = spacing['2xl'] + spacing.sm;
+
+/** Kept above a field that asked for room below it, so its label stays in sight. */
+const LABEL_ROOM = spacing['3xl'];
 
 /**
  * How often to check which input is focused while the keyboard is up. Android
@@ -150,25 +154,39 @@ export function useSheetKeyboardScroll(scrollRef: RefObject<ScrollView | null>) 
       // margin above the keyboard — the field is never hidden and the body never
       // over-scrolls.
       input.measureInWindow((_x, y, _w, h) => {
-        const overlap = y + h + KEYBOARD_CLEARANCE - top;
-        if (overlap <= 0) return;
-        const target = scrollOffset.current + overlap;
-        clearPending();
-        if (!waitForGrowth || target <= maxScrollY()) {
-          // The content is already tall enough (or will not grow): go now.
-          scrollToClamped(target);
-          return;
-        }
-        pendingScrollY.current = target;
-        pendingTimer.current = setTimeout(() => {
-          if (pendingScrollY.current === null) return;
-          const y2 = pendingScrollY.current;
+        const room = roomBelow(input);
+        const lift = (viewTop: number | null) => {
+          const by = liftFor({
+            fieldTop: y,
+            fieldHeight: h,
+            keyboardTop: top,
+            clearance: KEYBOARD_CLEARANCE,
+            room,
+            viewTop,
+            labelRoom: LABEL_ROOM,
+          });
+          if (by <= 0) return;
+          const target = scrollOffset.current + by;
           clearPending();
-          scrollToClamped(y2);
-        }, PENDING_SCROLL_FALLBACK_MS);
+          if (!waitForGrowth || target <= maxScrollY()) {
+            // The content is already tall enough (or will not grow): go now.
+            scrollToClamped(target);
+            return;
+          }
+          pendingScrollY.current = target;
+          pendingTimer.current = setTimeout(() => {
+            if (pendingScrollY.current === null) return;
+            const y2 = pendingScrollY.current;
+            clearPending();
+            scrollToClamped(y2);
+          }, PENDING_SCROLL_FALLBACK_MS);
+        };
+        const body = room > 0 ? scrollRef.current?.getNativeScrollRef?.() : null;
+        if (body) body.measureInWindow((_bx, bodyTop) => lift(bodyTop));
+        else lift(null);
       });
     },
-    [clearPending, maxScrollY, scrollToClamped],
+    [clearPending, maxScrollY, scrollRef, scrollToClamped],
   );
 
   const onContentSizeChange = useCallback(

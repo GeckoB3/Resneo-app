@@ -975,7 +975,7 @@ function ClientSheetBody({
   // UX spec §3.11: search, create one in place, or carry on as a walk-in (web `ClientDialog`).
   const [creating, setCreating] = useState(false);
   const searching = search.trim().length >= 2;
-  const guests = useGuests({ search, limit: 20 }, { enabled: visible && searching });
+  const guests = useGuests({ search, filter: 'all', limit: 20 }, { enabled: visible && searching });
   const found = guests.data?.guests ?? [];
   // Web roles plan A2: someone whose client contacts are hidden searches names only and sees
   // "Hidden" where a match's phone and email would be.
@@ -996,6 +996,8 @@ function ClientSheetBody({
   }
 
   const hasBookings = sale.lines.some((l) => l.booking_id);
+  // A walk-in's booking has a client record with no name on it: there is nobody to change or name.
+  const clientName = sale.guest?.name?.trim() || null;
   // Pass V (§20.4): while account credit is used on the sale, the client stays.
   if (sale.guest && creditLocked(sale)) {
     return (
@@ -1031,11 +1033,11 @@ function ClientSheetBody({
   }
 
   return (
-    <PosSheet visible={visible} onClose={onClose} title={sale.guest ? t('client.change') : t('client.title')}>
+    <PosSheet visible={visible} onClose={onClose} title={clientName ? t('client.change') : t('client.title')}>
       <View style={posStyles.stack}>
-        {sale.guest && hasBookings ? (
+        {clientName && hasBookings ? (
           <Text variant="bodySmall" tone="muted">
-            {t('client.changeBooking', { clientName: sale.guest.name })}
+            {t('client.changeBooking', { clientName })}
           </Text>
         ) : null}
         <SearchBar
@@ -1072,7 +1074,7 @@ function ClientSheetBody({
         })}
         <ErrorLine message={error} />
         <Button label={t('client.new')} variant="secondary" disabled={busy} onPress={() => setCreating(true)} fullWidth />
-        {sale.guest ? (
+        {clientName ? (
           <Button label={t('client.remove')} variant="ghost" loading={busy} onPress={() => void setGuest(null)} fullWidth />
         ) : (
           <Button label={t('client.walkIn')} variant="ghost" onPress={onClose} fullWidth />

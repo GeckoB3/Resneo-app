@@ -115,6 +115,9 @@ const styles = StyleSheet.create({
     flex: 1,
     ...typography.body,
     paddingVertical: spacing.sm,
+    // Android: without this an empty box is taller than its line and keeps a drag that starts on
+    // it, so the page would not scroll.
+    includeFontPadding: false,
   },
   clear: {
     alignItems: 'center',

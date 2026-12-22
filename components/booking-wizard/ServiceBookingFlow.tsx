@@ -21,6 +21,7 @@ import { GuestDetailsForm, type GuestDetails, type GuestFormHandle } from '@/com
 import { MonthDatePicker } from '@/components/booking-wizard/MonthDatePicker';
 import { MultiServiceReviewStep } from '@/components/booking-wizard/MultiServiceReviewStep';
 import { anyAvailableAsAssigned, optionForPractitioner, PractitionerStep } from '@/components/booking-wizard/PractitionerStep';
+import { useVisitPeopleChoices } from '@/components/booking-wizard/useVisitPeopleChoices';
 import { VisitPeopleStep } from '@/components/booking-wizard/VisitPeopleStep';
 import {
   choicesAsPersonChoices,
@@ -28,7 +29,6 @@ import {
   offersService,
   personFitsBusinesses,
   pruneLaterChoices,
-  fillUnchosenChoices,
   visitPersonMode,
   type StoredPersonChoice,
 } from '@/lib/booking/visit-people';
@@ -568,6 +568,12 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     setCurrentStepKey('time');
   }, []);
 
+  const { fillOthers, keepPeople, forgetPeople, startingChoices } = useVisitPeopleChoices({
+    people: bookableCatalog?.practitioners,
+    isCollective,
+    anyAllowed: anyAvailableEnabled && !availabilityOverride,
+  });
+
   /**
    * The first service of the visit was chosen, with the extras that follow it.
    * Decides the practitioner step (only people who offer EVERY service count),
@@ -639,7 +645,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
       const perService = mode === 'per_service' || mode === 'unavailable' || mode === 'choose';
       const anyForEach = isStaffFirst && staffPick?.kind === 'any' && wanted.length > 1;
       setVisitPeople(
-        perService ? wanted.map(() => null) : anyForEach ? wanted.map(() => ANY_AVAILABLE_PRACTITIONER_ID) : null,
+        perService ? startingChoices(wanted, known && !anyone) : anyForEach ? wanted.map(() => ANY_AVAILABLE_PRACTITIONER_ID) : null,
       );
       // Decide whether this flow runs the practitioner-choice step:
       // only when 2+ staff offer every service and it wasn't pre-scoped.
@@ -664,7 +670,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         goToStep(known ? 'slot_check' : 'date');
       }
     },
-    [bookableCatalog, isStaffFirst, staffPick, scopedPractitionerId, goToStep, pin, when],
+    [bookableCatalog, isStaffFirst, staffPick, scopedPractitionerId, goToStep, pin, when, startingChoices],
   );
 
   /** Advance to the next step KEY after `from` in the active steps array. */
@@ -898,6 +904,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
    */
   const changeServices = useCallback(() => {
     if (selectedDate && selectedSlot) {
+      keepPeople(visitServiceIds, visitPeople, selectedService?.practitionerId);
       setPin({ date: selectedDate, time: selectedSlot.start_time.slice(0, 5) });
       setWhen('pinned');
       setPinDropped(false);
@@ -908,7 +915,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     setMultiServiceError(null);
     setSelectedSlot(null);
     goToStep('service');
-  }, [goToStep, selectedDate, selectedSlot, visitAsks, earlierVisitServiceIds]);
+  }, [goToStep, selectedDate, selectedSlot, visitAsks, earlierVisitServiceIds, keepPeople, visitServiceIds, visitPeople, selectedService]);
 
   /**
    * Take the service at `index` of the visit out of what is chosen, so the
@@ -1134,25 +1141,9 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
         isCollective,
         anyId: ANY_AVAILABLE_PRACTITIONER_ID,
       });
-      // One person for everything stays one tap: the choice fills the other services not chosen yet.
-      setVisitPeople(
-        fillUnchosenChoices({
-          people,
-          serviceIds: visitServiceIds,
-          choices: fitting,
-          changedIndex: index,
-          isCollective,
-          anyId: ANY_AVAILABLE_PRACTITIONER_ID,
-          // As VisitPeopleStep offers it: on, more than one person, and no offering withholding it.
-          anyOfferedFor: (serviceId) => {
-            if (!anyAvailableEnabled || availabilityOverride) return false;
-            const offering = people.filter((p) => p.services.some((s) => s.id === serviceId));
-            return offering.length > 1 && !offering.some((p) => p.services.find((s) => s.id === serviceId)?.any_available === false);
-          },
-        }),
-      );
+      setVisitPeople(fillOthers(visitServiceIds, fitting, index));
     },
-    [visitServiceIds, visitPeople, bookableCatalog, isCollective, anyAvailableEnabled, availabilityOverride],
+    [visitServiceIds, visitPeople, bookableCatalog, isCollective, fillOthers],
   );
 
   /**
@@ -1591,7 +1582,10 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     setPendingServiceIds(picks.map((p) => p.option.serviceId));
     // Added from the confirm screen: the time stands, as it does for "Add another service".
     const held = followOnBase.from === 'confirm' && selectedDate !== null && selectedSlot !== null;
-    if (held) setPin({ date: selectedDate, time: selectedSlot.start_time.slice(0, 5) });
+    if (held) {
+      setPin({ date: selectedDate, time: selectedSlot.start_time.slice(0, 5) });
+      keepPeople(visitServiceIds, visitPeople, selectedService?.practitionerId);
+    }
     proceedFromPicks(picks, held);
   }
 
@@ -1681,6 +1675,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
   // initial defaults so the next booking starts exactly like a fresh open.
   /** Nothing chosen: the service and everything asked because of it. Dates, client and type stay. */
   const clearChoices = useCallback(() => {
+    forgetPeople();
     setSelectedService(null);
     setNeedsPractitionerStep(false);
     setSelectedSlot(null);
@@ -1696,7 +1691,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
     setVisitPeople(null);
     setFollowOnBase(null);
     setFollowOnPicks({});
-  }, []);
+  }, [forgetPeople]);
 
   /**
    * Tick or untick "Override availability". Ticking keeps what is chosen (every
@@ -2394,6 +2389,7 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
           onContinue={() => advanceFrom('multi_service')}
           errorMessage={multiServiceError}
           overrideWarnings={overriding ? (overrideWarnings ?? []) : null}
+          isWalkIn={source === 'walk-in'}
           businessNameOf={isCollective ? businessNameOf : undefined}
         />
       ) : null}
@@ -2470,6 +2466,9 @@ export function ServiceBookingFlow({ onCreated }: ServiceBookingFlowProps) {
                   : undefined
               }
               overrideWarnings={overriding ? (overrideWarnings ?? []) : null}
+              overridePerson={visitServiceIds.length === 1 ? selectedSlot?.practitioner_name : null}
+              overrideService={visitServiceIds.length === 1 ? selectedService?.serviceName : null}
+              isWalkIn={source === 'walk-in'}
               followOn={staffFirstGroups.length === 0 ? followOnOfferFor(visitPicks(), 'confirm') : null}
               onAddService={
                 staffFirstGroups.length === 0 && visitServiceIds.length === 1 ? changeServices : undefined

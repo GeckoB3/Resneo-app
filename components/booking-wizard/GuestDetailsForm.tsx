@@ -100,6 +100,8 @@ export type GuestDetailsFormProps = {
 };
 
 const SEARCH_DEBOUNCE_MS = 280;
+/** Kept above the keyboard under the search box: the matches, and "Add as a new client". */
+const SEARCH_RESULTS_ROOM = 240;
 const MIN_SEARCH_LENGTH = 2;
 
 /** A warning while the details belong to a client a business has blocked (web BC7). */
@@ -190,6 +192,8 @@ export function GuestDetailsForm({
 
   const guestsQuery = useGuests({
     search: debouncedSearch.length >= MIN_SEARCH_LENGTH ? debouncedSearch : undefined,
+    // Clients saved by name alone too, or staff add the same person twice.
+    filter: 'all',
     page: 0,
     limit: 8,
   });
@@ -340,6 +344,7 @@ export function GuestDetailsForm({
           optional
           placeholder={canSeeClientContact ? 'Search name or phone' : ROLES_COPY['search.names_only']}
           ref={searchRef}
+          roomBelow={SEARCH_RESULTS_ROOM}
           error={searchError}
           value={searchInput}
           onChangeText={(text) => {

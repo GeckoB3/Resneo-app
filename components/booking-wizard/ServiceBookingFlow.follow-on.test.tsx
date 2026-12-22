@@ -363,6 +363,32 @@ describe('ServiceBookingFlow: the follow-on step', () => {
     expect(screen.getByText(/^__check__ 2026-\d\d-\d\d 10:00 svc-foils\+svc-cut$/)).toBeTruthy();
   });
 
+  it('keeps the person already chosen, for what is added too (phone test, 22 Dec 2026)', async () => {
+    // Ada and Cleo both colour and cut, so who does it is a choice.
+    mockCatalog = {
+      ...colourCatalog,
+      practitioners: [...colourCatalog.practitioners, { ...colourCatalog.practitioners[0]!, id: 'p-cleo', name: 'Cleo' }],
+    } as AppointmentCatalogResponse;
+    await renderFlow();
+    await tickAndContinue('Full Head Foils');
+    await press(() => screen.getByText('Cleo'));
+    await press(() => screen.getByText('Continue'));
+    await press(() => screen.getByText('__pick_slot__'));
+    await press(() => screen.getByText('__time_continue__'));
+    await waitFor(() => expect(screen.getByText('__confirm__')).toBeTruthy());
+    await press(() => screen.getByLabelText('Add a service that goes with it'));
+    await screen.findByTestId('follow-on-step');
+    await press(() => screen.getByTestId('follow-on-option-svc-cut'));
+    await press(() => screen.getByTestId('follow-on-continue'));
+    // Asked, so a different person can be chosen, but Cleo is already there for both.
+    for (const i of [0, 1]) {
+      const row = within(screen.getByTestId(`visit-people-service-${i}`));
+      expect(row.getByLabelText(/^Cleo/).props.accessibilityState?.selected).toBe(true);
+    }
+    await press(() => screen.getByTestId('visit-people-continue'));
+    expect(screen.getByText(/^__check__ 2026-\d\d-\d\d 10:00 svc-foils\+svc-cut$/)).toBeTruthy();
+  });
+
   it('goes back to the services with the colour still ticked', async () => {
     await renderFlow();
     await tickAndOpenOffer('Full Head Foils');

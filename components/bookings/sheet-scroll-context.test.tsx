@@ -9,12 +9,30 @@ import {
 } from 'react-native';
 
 import { useSheetKeyboardScroll } from '@/components/bookings/sheet-scroll-context';
+import { askRoomBelow, liftFor } from '@/lib/ui/field-room';
 import { spacing } from '@/theme/index';
 
 type Listener = (event: KeyboardEvent) => void;
 type Measure = (cb: (x: number, y: number, w: number, h: number) => void) => void;
 
 const CLEARANCE = spacing['2xl'] + spacing.sm;
+
+describe('liftFor', () => {
+  const field = { fieldTop: 420, fieldHeight: 44, keyboardTop: 500, clearance: 40, viewTop: 100, labelRoom: 48 };
+  it('lifts a plain field only clear of the keyboard', () => {
+    expect(liftFor({ ...field, room: 0 })).toBe(4);
+    expect(liftFor({ ...field, fieldTop: 100, room: 0 })).toBe(0);
+  });
+  it('makes the room a field asks for', () => {
+    expect(liftFor({ ...field, room: 200 })).toBe(204);
+    // Already clear of the keyboard, but its list would not be.
+    expect(liftFor({ ...field, fieldTop: 300, room: 200 })).toBe(84);
+  });
+  it('stops before the field and its label leave the top', () => {
+    expect(liftFor({ ...field, room: 900 })).toBe(420 - 48 - 100);
+    expect(liftFor({ ...field, fieldTop: 120, room: 900 })).toBe(0);
+  });
+});
 
 /**
  * The hook must NOT scroll in the same tick it grows the content padding: the
@@ -62,6 +80,21 @@ describe('useSheetKeyboardScroll', () => {
 
   const showEvent = () => (listeners.keyboardDidShow ?? listeners.keyboardWillShow)!;
   const expectedLift = 600 + 44 + CLEARANCE - 500;
+
+  it('gives a search box room for its matches above the keyboard', async () => {
+    askRoomBelow(focused!, 240);
+    scrollRef.current = {
+      scrollTo,
+      getNativeScrollRef: () => ({ measureInWindow: (cb: Parameters<Measure>[0]) => cb(0, 100, 390, 700) }),
+    } as unknown as ScrollView;
+    const { result, unmount } = await mount();
+    await act(async () => {
+      showEvent()(keyboardEvent(400, 500 + (Platform.OS === 'android' ? (StatusBar.currentHeight ?? 0) : 0)));
+      result.current.onContentSizeChange(390, 1300);
+    });
+    expect(scrollTo).toHaveBeenCalledWith({ y: expectedLift + 240, animated: true });
+    unmount();
+  });
 
   async function mount() {
     const { result, unmount } = await renderHook(() => useSheetKeyboardScroll(scrollRef));

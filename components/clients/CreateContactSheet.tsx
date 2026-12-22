@@ -198,8 +198,8 @@ export function CreateContactForm({
 
       {hasIdentity && !hasReachableDetail ? (
         <Text variant="caption" tone="muted">
-          Without an email or phone this {clientNoun} is listed under &ldquo;All identified clients&rdquo;
-          rather than the default &ldquo;Saved contact details&rdquo; view.
+          Without an email or phone this {clientNoun} is not in the usual list. To see
+          them there, choose &ldquo;All&rdquo; under Filter contacts.
         </Text>
       ) : null}
 

@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useRef, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import {
   StyleSheet,
   TextInput,
@@ -17,6 +17,7 @@ import Animated, {
 import { Text } from '@/components/ui/Text';
 import { SELECT_TEXT_ON_FOCUS_PROP, selectAllOnFocus } from '@/components/ui/selectAllOnFocus';
 import { useReduceMotion } from '@/lib/motion';
+import { askRoomBelow } from '@/lib/ui/field-room';
 import { DEFAULT_FONT_SCALE_MAX } from '@/lib/ui/font-scale';
 import { minTouchTarget, motion, radius, spacing, typography } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
@@ -39,6 +40,11 @@ type InputProps = TextInputProps & {
    * The `style` prop targets the inner TextInput (text styling) only.
    */
   containerStyle?: StyleProp<ViewStyle>;
+  /**
+   * Room to leave between the field and the keyboard for what opens under it (search results), as
+   * far as it fits. Only in a body that scrolls for the keyboard.
+   */
+  roomBelow?: number;
 };
 
 /**
@@ -73,6 +79,7 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     rightSlot,
     style,
     containerStyle,
+    roomBelow,
     onFocus,
     onBlur,
     selectTextOnFocus,
@@ -95,6 +102,10 @@ export const Input = forwardRef<TextInput, InputProps>(function Input(
     },
     [ref],
   );
+  useEffect(() => {
+    const field = inputRef.current;
+    if (field) askRoomBelow(field, roomBelow);
+  }, [roomBelow]);
 
   const animatedBorder = useAnimatedStyle(() => ({
     borderColor: error
@@ -182,5 +193,8 @@ const styles = StyleSheet.create({
     flex: 1,
     ...typography.body,
     paddingVertical: spacing.md,
+    // Android: an empty line is taller than a filled one, so an empty box could "scroll" and kept a
+    // drag that started on it: the page did not move.
+    includeFontPadding: false,
   },
 });
