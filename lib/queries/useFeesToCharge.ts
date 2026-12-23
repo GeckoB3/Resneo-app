@@ -84,28 +84,36 @@ export function useWaiveFee() {
 }
 
 /**
- * "Send payment link" for a fee whose card can no longer be charged (FC2): POST
+ * "Send payment link" for a fee whose card can no longer be charged (FC2), or was declined just now
+ * (`lines` then carries the amounts staff chose, instead of every service at its full fee): POST
  * /api/venue/visits/[visit_id]/charge-no-show `{ action: 'payment_link', lines }` makes (or reuses)
  * a payment link for the fee's services and sends it to the client by email and text →
- * `{ payment_link: { url, sent }, message }`. `message` is the server's own words for staff.
+ * `{ payment_link: { url, sent }, message }`. `message` is the server's own words for staff; `sent`
+ * is false when neither the email nor the text went, and staff copy the link themselves.
  */
 export function useSendFeeLink() {
   const accessToken = useAccessToken();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (fee: Pick<FeeToCharge, 'visit_id' | 'booking_ids'>): Promise<{ message: string; url: string | null }> => {
+    mutationFn: async (
+      fee: Pick<FeeToCharge, 'visit_id' | 'booking_ids'> & { lines?: { booking_id: string; amount_pence?: number }[] },
+    ): Promise<{ message: string; url: string | null; sent: boolean }> => {
       if (!accessToken) throw new Error('Missing access token');
-      const body = await apiFetch<{ message?: string; payment_link?: { url?: string } }>(
+      const body = await apiFetch<{
+        message?: string;
+        payment_link?: { url?: string; sent?: { email?: boolean; sms?: boolean } };
+      }>(
         `/api/venue/visits/${encodeURIComponent(fee.visit_id)}/charge-no-show`,
         {
           accessToken,
           method: 'POST',
-          body: JSON.stringify({ action: 'payment_link', lines: fee.booking_ids.map((id) => ({ booking_id: id })) }),
+          body: JSON.stringify({ action: 'payment_link', lines: fee.lines ?? fee.booking_ids.map((id) => ({ booking_id: id })) }),
         },
       );
       return {
         message: typeof body?.message === 'string' && body.message ? body.message : 'Payment link sent to the client.',
         url: typeof body?.payment_link?.url === 'string' ? body.payment_link.url : null,
+        sent: Boolean(body?.payment_link?.sent?.email || body?.payment_link?.sent?.sms),
       };
     },
     onSettled: (_d, _e, fee) => invalidateBookingCaches(queryClient, accessToken, fee.booking_ids[0] ?? fee.visit_id),

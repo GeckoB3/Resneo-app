@@ -5,13 +5,16 @@
  * that protects them (usually one), with how the card was found and the cardholder's name so staff
  * can check it is the right person. Each line can be lowered (never above its fee) or left out.
  * One button per card: "Charge £30", which charges only that card's lines. Never split across
- * businesses: the server lists only the caller's own.
+ * businesses: the server lists only the caller's own. When the bank refuses the card, "Send payment
+ * link" asks the client for the same lines instead, by email and text.
  *
  * Drawn inside the deposit sheet (never a second stacked sheet). An older server without the visit
  * route answers 404; the panel then hands back to the sheet's single-booking charge.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+
+import * as Clipboard from 'expo-clipboard';
 
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -32,6 +35,7 @@ import {
   type NoShowChargeLine,
   type NoShowChargeOutcome,
 } from '@/lib/queries/useCardsOnFile';
+import { useSendFeeLink } from '@/lib/queries/useFeesToCharge';
 import { radius, spacing } from '@/theme/index';
 import { useTheme } from '@/theme/useTheme';
 
@@ -81,6 +85,11 @@ function lineWhen(line: NoShowChargeLine): string {
 
 type LineChoice = { included: boolean; input: string };
 
+type OutcomeView = { text: string; tone: 'success' | 'danger' | 'muted'; declined?: boolean };
+
+/** What came of "Send payment link"; `url` is shown to copy when no message could be sent. */
+type LinkView = { text: string; tone: 'success' | 'danger'; url: string | null };
+
 export function ChargeNoShowPanel({
   visitId,
   bookingId,
@@ -101,8 +110,13 @@ export function ChargeNoShowPanel({
   const query = useNoShowCharges(visitId);
   const charge = useChargeNoShowFees(visitId, bookingId);
   const [choices, setChoices] = useState<Record<string, LineChoice>>({});
-  const [outcomes, setOutcomes] = useState<Record<string, { text: string; tone: 'success' | 'danger' | 'muted' }>>({});
+  const [outcomes, setOutcomes] = useState<Record<string, OutcomeView>>({});
   const [chargingKey, setChargingKey] = useState<string | null>(null);
+  const sendLink = useSendFeeLink();
+  const [links, setLinks] = useState<Record<string, LinkView>>({});
+  const [linkingKey, setLinkingKey] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const busy = chargingKey !== null || linkingKey !== null;
 
   const unavailable =
     query.error instanceof ApiError && query.error.status === 404 && !isApiErrorBody(query.error.body);
@@ -136,12 +150,56 @@ export function ChargeNoShowPanel({
     return pence;
   }
 
-  async function chargeGroup(group: NoShowChargeGroup) {
+  /** The lines staff left in at the amounts they chose; null when there are none or one is wrong. */
+  function chosenLines(group: NoShowChargeGroup): { booking_id: string; amount_pence: number }[] | null {
     const lines = group.lines
       .filter((l) => l.chargeable && choices[l.booking_id]?.included)
       .map((l) => ({ booking_id: l.booking_id, amount_pence: lineAmount(l) ?? 0 }));
-    if (lines.length === 0 || lines.some((l) => l.amount_pence < 1)) return;
+    return lines.length === 0 || lines.some((l) => l.amount_pence < 1) ? null : lines;
+  }
+
+  async function sendPaymentLink(group: NoShowChargeGroup) {
+    const lines = chosenLines(group);
+    if (!lines || busy) return;
+    setLinkingKey(group.key);
+    try {
+      const out = await sendLink.mutateAsync({ visit_id: visitId, booking_ids: lines.map((l) => l.booking_id), lines });
+      if (out.sent) hapticSuccess();
+      else hapticWarning();
+      setLinks((prev) => ({
+        ...prev,
+        [group.key]: { text: out.message, tone: out.sent ? 'success' : 'danger', url: out.sent ? null : out.url },
+      }));
+    } catch (e) {
+      hapticWarning();
+      setLinks((prev) => ({
+        ...prev,
+        [group.key]: {
+          text: e instanceof Error ? e.message : 'The payment link could not be sent. Please try again.',
+          tone: 'danger',
+          url: null,
+        },
+      }));
+    } finally {
+      setLinkingKey(null);
+    }
+  }
+
+  async function copyLink(key: string, url: string) {
+    try {
+      await Clipboard.setStringAsync(url);
+      hapticSuccess();
+      setCopiedKey(key);
+    } catch {
+      hapticWarning();
+    }
+  }
+
+  async function chargeGroup(group: NoShowChargeGroup) {
+    const lines = chosenLines(group);
+    if (!lines || busy) return;
     setChargingKey(group.key);
+    setLinks(({ [group.key]: _cleared, ...rest }) => rest);
     try {
       const result = await charge.mutateAsync({ lines });
       const outcome = result.charges.find((c) => c.key === group.key) ?? result.charges[0];
@@ -152,7 +210,11 @@ export function ChargeNoShowPanel({
         else hapticWarning();
         setOutcomes((prev) => ({
           ...prev,
-          [group.key]: { ...words, text: [words.text, ...skipped].join(' ') },
+          [group.key]: {
+            ...words,
+            text: [words.text, ...skipped].join(' '),
+            declined: outcome.status === 'failed',
+          },
         }));
       } else {
         hapticWarning();
@@ -211,7 +273,10 @@ export function ChargeNoShowPanel({
         const invalid = amounts.some((a) => a == null);
         const total = amounts.reduce<number>((sum, a) => sum + (a ?? 0), 0);
         const outcome = outcomes[group.key];
-        const done = outcome?.tone === 'success';
+        const link = links[group.key];
+        // A link that was made takes the fee: charging the card as well could take it twice.
+        const linkMade = !!link && (link.tone === 'success' || link.url !== null);
+        const done = outcome?.tone === 'success' || linkMade;
         return (
           <View
             key={group.key}
@@ -243,7 +308,7 @@ export function ChargeNoShowPanel({
                         accessibilityState={{ checked: choice?.included ?? true }}
                         accessibilityLabel={`Charge ${lineTitle(line)}`}
                         hitSlop={8}
-                        disabled={done || chargingKey !== null}
+                        disabled={done || busy}
                         onPress={() => {
                           hapticSelect();
                           setChoices((prev) => ({
@@ -268,7 +333,7 @@ export function ChargeNoShowPanel({
                       }
                       keyboardType="decimal-pad"
                       inputMode="decimal"
-                      editable={!done && chargingKey === null}
+                      editable={!done && !busy}
                       error={
                         amount == null
                           ? `Enter an amount up to ${formatPence(line.fee_pence, line.currency) ?? ''}.`
@@ -295,13 +360,41 @@ export function ChargeNoShowPanel({
               </Text>
             ) : null}
 
+            {link ? (
+              <Text
+                variant="bodySmall"
+                tone={link.tone}
+                accessibilityLiveRegion="polite"
+                testID={`charge-link-outcome-${group.key}`}>
+                {link.text}
+              </Text>
+            ) : null}
+            {link?.url ? (
+              <Button
+                label={copiedKey === group.key ? 'Copied' : 'Copy payment link'}
+                variant="secondary"
+                onPress={() => void copyLink(group.key, link.url!)}
+                fullWidth
+              />
+            ) : null}
+
+            {outcome?.declined && !done && chargeable.length > 0 ? (
+              <Button
+                label="Send payment link"
+                accessibilityHint="Sends the client a link to pay this fee, by email and text"
+                onPress={() => void sendPaymentLink(group)}
+                loading={linkingKey === group.key}
+                disabled={busy || invalid || total < 1}
+                fullWidth
+              />
+            ) : null}
             {chargeable.length > 0 && !done ? (
               <Button
                 label={cardHoldChargeConfirmLabel(total)}
                 variant="danger"
                 onPress={() => void chargeGroup(group)}
                 loading={chargingKey === group.key}
-                disabled={chargingKey !== null || invalid || total < 1}
+                disabled={busy || invalid || total < 1}
                 fullWidth
               />
             ) : null}
@@ -322,7 +415,7 @@ export function ChargeNoShowPanel({
         </View>
       ) : null}
 
-      <Button label="Back" variant="secondary" onPress={onBack} disabled={chargingKey !== null} fullWidth />
+      <Button label="Back" variant="secondary" onPress={onBack} disabled={busy} fullWidth />
     </View>
   );
 }

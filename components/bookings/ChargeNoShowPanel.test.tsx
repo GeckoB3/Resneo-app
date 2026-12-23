@@ -25,6 +25,12 @@ jest.mock('@/lib/queries/useCardsOnFile', () => ({
   useNoShowCharges: () => mockQuery,
   useChargeNoShowFees: () => ({ mutateAsync: mockCharge, isPending: false }),
 }));
+const mockSendLink = jest.fn();
+jest.mock('@/lib/queries/useFeesToCharge', () => ({
+  useSendFeeLink: () => ({ mutateAsync: mockSendLink, isPending: false }),
+}));
+const mockCopy = jest.fn((..._a: unknown[]) => Promise.resolve());
+jest.mock('expo-clipboard', () => ({ setStringAsync: (...a: unknown[]) => mockCopy(...a) }));
 
 function line(over: Record<string, unknown> = {}) {
   return {
@@ -61,6 +67,8 @@ const onBack = jest.fn();
 
 beforeEach(() => {
   mockCharge.mockReset();
+  mockSendLink.mockReset();
+  mockCopy.mockClear();
   onUnavailable.mockReset();
   mockQuery = { data: { groups: [group], unchargeable: [] }, isLoading: false };
 });
@@ -106,6 +114,55 @@ describe('ChargeNoShowPanel', () => {
     await fireEvent.press(screen.getByText('Charge £30.00'));
     expect(screen.getByText('The bank declined the card. Send the client a payment link instead.')).toBeTruthy();
     expect(screen.getByText('Charge £30.00')).toBeTruthy();
+  });
+
+  describe('after a decline', () => {
+    const declinedResult = {
+      charges: [{ key: 'cof:card-1', kind: 'card_on_file', charge_id: null, status: 'failed', amount_pence: 1500, currency: 'GBP', booking_ids: [], failure_code: 'insufficient_funds', message: 'The bank declined the card. Send the client a payment link instead.', brand: 'visa', last4: '4242' }],
+      skipped: [],
+    };
+
+    async function declineWithLoweredAmount() {
+      mockCharge.mockResolvedValue(declinedResult);
+      await render(<ChargeNoShowPanel visitId="v-1" bookingId="b-1" onUnavailable={onUnavailable} onBack={onBack} />);
+      expect(screen.queryByText('Send payment link')).toBeNull();
+      await fireEvent.changeText(screen.getByLabelText('Amount for Cut and blow dry'), '15');
+      await fireEvent.press(screen.getByLabelText('Charge Colour'));
+      await fireEvent.press(screen.getByText('Charge £15.00'));
+    }
+
+    it('sends a payment link for the same services and amounts, and stops offering the card', async () => {
+      mockSendLink.mockResolvedValue({ message: 'Payment link sent to the client by email and text.', url: 'https://x.test/pay', sent: true });
+      await declineWithLoweredAmount();
+      await fireEvent.press(screen.getByText('Send payment link'));
+      expect(mockSendLink).toHaveBeenCalledWith({
+        visit_id: 'v-1',
+        booking_ids: ['b-1'],
+        lines: [{ booking_id: 'b-1', amount_pence: 1500 }],
+      });
+      expect(screen.getByText('Payment link sent to the client by email and text.')).toBeTruthy();
+      expect(screen.queryByText(/^Charge £/)).toBeNull();
+      expect(screen.queryByText('Send payment link')).toBeNull();
+      expect(screen.queryByText('Copy payment link')).toBeNull();
+    });
+
+    it('offers the link to copy when no message could be sent', async () => {
+      mockSendLink.mockResolvedValue({ message: 'The payment link could not be sent by email or text. Copy it and send it to the client yourself.', url: 'https://x.test/pay', sent: false });
+      await declineWithLoweredAmount();
+      await fireEvent.press(screen.getByText('Send payment link'));
+      await fireEvent.press(screen.getByText('Copy payment link'));
+      expect(mockCopy).toHaveBeenCalledWith('https://x.test/pay');
+      expect(screen.queryByText(/^Charge £/)).toBeNull();
+    });
+
+    it('says why a link could not be made and keeps both choices open', async () => {
+      mockSendLink.mockRejectedValue(new Error('This business cannot take card payments yet.'));
+      await declineWithLoweredAmount();
+      await fireEvent.press(screen.getByText('Send payment link'));
+      expect(screen.getByText('This business cannot take card payments yet.')).toBeTruthy();
+      expect(screen.getByText('Send payment link')).toBeTruthy();
+      expect(screen.getByText('Charge £15.00')).toBeTruthy();
+    });
   });
 
   it('shows why a line cannot be charged', async () => {
