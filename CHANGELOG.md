@@ -15,6 +15,21 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
+## Unreleased, for 1.3.2: opening the app with no signal
+
+**Held for the 1.3.2 store build (owner, 23 December 2026).** It is JS only, so an over-the-air update to 1.3.1 published from this code would carry it: ask the owner before publishing one. The saved offline diary itself needs the store build (`expo-crypto`). **Tried on a Samsung** (Expo Go, staging, a login made to look an hour out of date): cold start with no signal, cold start on Wi-Fi with no internet, and reconnecting from both; then the same again with a login still in date. **Not yet tried:** an iPhone, and a client login.
+
+- **You stay signed in** (`providers/AuthProvider.tsx`, `lib/auth/stored-session.ts`). A login that could not be renewed for want of a connection was read as signed out, so an hour after last use a cold start with no signal waited most of a minute and showed the sign-in screen, never the saved diary. The login saved on the phone now stands in at once. Its token is never sent. It renews by itself when the signal returns, and the chosen site is kept.
+- **Wi-Fi with no internet** gets the same treatment after six seconds, with **Try again**.
+- **Reconnecting after a bad connection** (`lib/queries/useAccessToken.ts`). An out-of-date "no session" answer could arrive just after the login was renewed and wipe it, leaving the app loading until the next renewal. Older answers are now dropped.
+- **Wi-Fi with no internet, login still good: no more endless "Loading your account"** (`lib/queries/useRole.ts`, `lib/mode/useAppMode.ts`). A failed staff check opened the staff side, whose screens asked again, which read as "not known yet" and closed it, over and over. Live in 1.3.1, and a server fault on that check could do the same. A check asked again after a failure now stays "could not find out".
+- **The Calendar tab shows the saved diary when the server gives no answer** (`CalendarOfflineGate`, `lib/network/server-reach.ts`), not only when the phone says it is offline. It asks again every 10 seconds and goes live at the first answer. With no saved copy the live diary stays, with its own message and Try again. A wait of six seconds on "Loading your account" shows the saved diary too.
+- With no saved diary: "No connection. You're still signed in. ResNeo will open by itself when you're back online."
+- **A client with no signal stays on the client side** (`lib/mode/last-side.ts`) instead of seeing an empty business calendar. It uses the side last confirmed for that login, so it needs one opening with a connection first.
+- A login the server has ended also deletes the saved offline diary.
+
+---
+
 ## Unreleased, for the next iOS store build (1.3.2): a larger iPhone icon
 
 Needs a new App Store build: the icon is part of the binary, so an over-the-air update cannot change it.

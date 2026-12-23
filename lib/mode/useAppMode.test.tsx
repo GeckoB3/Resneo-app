@@ -17,6 +17,7 @@ import { renderHook, waitFor, act } from '@testing-library/react-native';
 import React, { type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+import { resetLastSideForTests, syncLastSideUser } from '@/lib/mode/last-side';
 import type { Role } from '@/lib/queries/useRole';
 import type { LoginDestination } from '@/lib/queries/useCustomerProfile';
 
@@ -140,6 +141,45 @@ describe('the chooser: more than one account, asked once per sign-in', () => {
     mockState.role = 'staff';
     mockState.isAlsoCustomer = true;
     mockState.destination = 'dashboard';
+    const { result } = await renderHook(() => useAppMode(), { wrapper });
+    await waitFor(() => expect(result.current.mode).toBe('staff'));
+  });
+});
+
+describe('no signal: the staff check cannot be made (AP-3)', () => {
+  beforeEach(() => {
+    resetLastSideForTests();
+    syncLastSideUser('user-1');
+  });
+  afterEach(() => resetLastSideForTests());
+
+  it('a client who was here before opens on the client side, never the business calendar', async () => {
+    mockState.role = 'customer';
+    await renderHook(() => useAppMode(), { wrapper });
+    mockState.role = 'loading';
+    mockState.profileError = true;
+    const seen = await observe([() => (mockState.role = 'unknown')]);
+    expect(decidedModes(seen)).toEqual(['customer']);
+    const { result } = await renderHook(() => useAppMode(), { wrapper });
+    expect(result.current.canSwitch).toBe(false);
+  });
+
+  it('is only a stand-in: once the server answers, the answer is used', async () => {
+    mockState.role = 'customer';
+    await renderHook(() => useAppMode(), { wrapper });
+    mockState.role = 'staff';
+    const { result } = await renderHook(() => useAppMode(), { wrapper });
+    await waitFor(() => expect(result.current.mode).toBe('staff'));
+    mockState.role = 'unknown';
+    const later = await renderHook(() => useAppMode(), { wrapper });
+    await waitFor(() => expect(later.result.current.mode).toBe('staff'));
+  });
+
+  it('somebody else on the same phone inherits nothing', async () => {
+    mockState.role = 'customer';
+    await renderHook(() => useAppMode(), { wrapper });
+    await act(async () => syncLastSideUser('user-2'));
+    mockState.role = 'unknown';
     const { result } = await renderHook(() => useAppMode(), { wrapper });
     await waitFor(() => expect(result.current.mode).toBe('staff'));
   });

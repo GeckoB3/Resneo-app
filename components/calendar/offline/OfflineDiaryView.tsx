@@ -59,6 +59,8 @@ function useSavedOfflineDiary(): LoadState {
 type Props = {
   /** Shown while the saved copy is read, and when there is none. Defaults to a plain message. */
   fallback?: ReactNode;
+  /** Shown when there is no saved copy, in place of `fallback`. */
+  none?: ReactNode;
 };
 
 /**
@@ -69,7 +71,7 @@ type Props = {
  * There is nothing to press that changes anything: no new booking, no status, no drag, no check
  * out. A phone number (when one was saved) opens the phone's dialler, which needs no data.
  */
-export function OfflineDiaryView({ fallback }: Props) {
+export function OfflineDiaryView({ fallback, none = fallback }: Props) {
   const state = useSavedOfflineDiary();
   const snapshot = state.status === 'ready' ? state.snapshot : null;
   useMarkOfflineDiaryShowing(snapshot !== null);
@@ -80,7 +82,7 @@ export function OfflineDiaryView({ fallback }: Props) {
     const canSave = isOfflineDiarySupported();
     return (
       <>
-        {fallback ?? (
+        {none ?? (
           <Screen>
             <EmptyState
               title={canSave ? OFFLINE_DIARY_NONE_TITLE : OFFLINE_DIARY_UNAVAILABLE_TITLE}

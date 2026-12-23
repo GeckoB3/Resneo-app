@@ -48,10 +48,19 @@ export function useAccessToken(): string | null {
       setAccessToken(token);
     };
 
+    /**
+     * Supabase has since told us something newer than the question asked on mount. On a bad
+     * connection that question can fail, wait its turn behind other callers, and be answered "no
+     * session" just AFTER the login was renewed. Taking it then left the app with no token until the
+     * next renewal, up to an hour later.
+     */
+    let toldSince = false;
+
     const syncSession = async () => {
       const {
         data: { session },
       } = await supabase.auth.getSession();
+      if (toldSince) return;
       apply(session?.access_token ?? null);
     };
 
@@ -59,7 +68,10 @@ export function useAccessToken(): string | null {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // The launch answer is a reply to the same question, not news, so it is dropped the same way.
+      if (event === 'INITIAL_SESSION' && !session && toldSince) return;
+      if (event !== 'INITIAL_SESSION' || session) toldSince = true;
       apply(session?.access_token ?? null);
     });
 

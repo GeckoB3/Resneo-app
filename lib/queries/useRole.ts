@@ -175,8 +175,16 @@ export function useRole(): Role {
       return 'unknown';
     }
 
+    /*
+      Asking again after a failure is still "could not find out", not a fresh start. Going back to
+      `loading` here was an endless loop with the internet down (23 Dec 2026): `unknown` mounted the
+      staff side, whose screens asked again, which read `loading`, which unmounted it, for as long as
+      the check kept failing. The person saw "Loading your account" and nothing else.
+    */
+    if (staffQuery.errorUpdateCount > 0) return 'unknown';
+
     return 'loading';
-  }, [accessToken, staffQuery.data, staffQuery.isError, staffQuery.error]);
+  }, [accessToken, staffQuery.data, staffQuery.isError, staffQuery.error, staffQuery.errorUpdateCount]);
 
   /*
     Latching is a side effect, so it happens in an effect. Doing it during

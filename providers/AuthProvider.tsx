@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo';
 import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import {
   createContext,
@@ -12,6 +13,7 @@ import {
 import { AppState, Platform, type AppStateStatus } from 'react-native';
 
 import { clearAppMode } from '@/lib/mode/app-mode-store';
+import { syncLastSideUser } from '@/lib/mode/last-side';
 import { clearLatchedRole } from '@/lib/queries/useRole';
 import { unregisterDevice } from '@/lib/push/registerDevice';
 import { ANALYTICS_EVENTS, identify, resetAnalytics, track } from '@/lib/analytics';
@@ -19,6 +21,7 @@ import { setAccessTokenRefresher, setAuthenticationLostHandler } from '@/lib/api
 import { claimUserAccount } from '@/lib/auth/claim-account';
 import { isAccountEnumerationError, sendBrandedMagicLink } from '@/lib/auth/magic-link';
 import { getAuthCallbackRedirectUrl } from '@/lib/auth/redirect';
+import { readStoredSession } from '@/lib/auth/stored-session';
 import { setObservabilityUser } from '@/lib/observability';
 import { setQueryAuthScope } from '@/lib/queries/keys';
 import { markSiteOfferDue, syncChosenSiteUser } from '@/lib/sites/active-site';
@@ -38,6 +41,14 @@ type AuthContextValue = {
   user: User | null;
   isLoading: boolean;
   initError: string | null;
+  /**
+   * The person is known from the login saved on this phone, but it could not be renewed because the
+   * server could not be reached (AP-2). `session` and `user` say who they are; its token may have
+   * expired, so nothing is sent with it (`useAccessToken` stays null until the renewal).
+   */
+  waitingForConnection: boolean;
+  /** Try to renew the saved login now. Resolves when the try has finished, whatever came of it. */
+  retryConnection: () => Promise<void>;
   /** True when the session was lost unexpectedly (expiry/revocation), not via signOut(). */
   sessionExpired: boolean;
   /** Clear the sessionExpired flag once the notice has been shown. */
@@ -55,6 +66,16 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * How long a launch waits for the login to be renewed before the one saved on the phone stands in.
+ * A renewal takes a second or two. With Wi-Fi but no internet it never comes, and waiting for the
+ * library to say so took minutes on a phone (23 Dec 2026): it tries for half a minute per caller, one
+ * caller at a time, and every `useAccessToken` on screen is a caller ahead of this one.
+ */
+const STAND_IN_AFTER_MS = 6_000;
+/** "Try again" gives its answer within this; the try itself carries on, for the same reason. */
+const RETRY_ANSWER_MS = 8_000;
+
 type AuthProviderProps = {
   children: ReactNode;
 };
@@ -68,6 +89,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [initError, setInitError] = useState<string | null>(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [waitingForConnection, setWaitingForConnection] = useState(false);
+  /** The launch check, for `retryConnection` and the moment a connection returns. */
+  const checkSessionRef = useRef<() => Promise<void>>(async () => undefined);
   // True only while an explicit signOut() is in flight, so the resulting
   // SIGNED_OUT event isn't mistaken for an unexpected expiry/revocation.
   const isExplicitSignOutRef = useRef(false);
@@ -100,44 +124,103 @@ export function AuthProvider({ children }: AuthProviderProps) {
     }
 
     let active = true;
+    /** Supabase has said who is signed in, or that nobody is. Until then the saved login may stand in. */
+    let answered = false;
+    /** The saved login is standing in now. */
+    let waiting = false;
 
-    async function loadInitialSession() {
-      const { data, error } = await supabase.auth.getSession();
-      if (!active) {
-        return;
-      }
-
-      if (error) {
-        console.warn('[AuthProvider] getSession failed:', error.message);
-      }
-
-      const userId = data.session?.user?.id ?? null;
-      setSession(data.session ?? null);
+    /** Everything that follows from who is signed in. */
+    function applySession(next: Session | null) {
+      const userId = next?.user?.id ?? null;
+      setSession(next);
       setObservabilityUser(userId);
       setQueryAuthScope(userId);
       // The site chosen on this phone belongs to this login only.
       syncChosenSiteUser(userId);
-      // So does the day picked on the Calendar and Appointments tabs.
+      // So does the day picked on the Calendar and Appointments tabs: the next sign-in starts on today.
       syncSharedDiaryDateUser(userId);
-      if (signedOutRef.current === null) signedOutRef.current = !userId;
+      // And the side of the app they were last on.
+      syncLastSideUser(userId);
       identify(userId);
+    }
+
+    /** Take Supabase's answer, in place of the saved login if that was standing in. */
+    function answer(next: Session | null) {
+      answered = true;
+      waiting = false;
+      setWaitingForConnection(false);
+      applySession(next);
+    }
+
+    /**
+     * Keep the person signed in from the login saved on this phone while the server cannot be
+     * reached (AP-2). False when there is none: then they really are signed out.
+     */
+    async function standInWithSavedLogin(): Promise<boolean> {
+      const saved = await readStoredSession(supabase);
+      if (!active || answered) return true;
+      if (!saved) return false;
+      if (waiting) return true;
+      waiting = true;
+      applySession(saved);
+      signedOutRef.current = false;
+      setWaitingForConnection(true);
+      setIsLoading(false);
+      return true;
+    }
+
+    async function checkSession() {
+      let found: Session | null = null;
+      let failed = false;
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        found = data.session ?? null;
+        if (error) {
+          failed = true;
+          console.warn('[AuthProvider] getSession failed:', error.message);
+        }
+      } catch (error) {
+        failed = true;
+        console.warn('[AuthProvider] getSession threw:', error);
+      }
+      // An event that arrived meanwhile (renewed, signed in, signed out) is the newer answer.
+      if (!active || answered) return;
+      /*
+        A failed renewal is not a sign-out. Supabase deletes the saved login when the server refuses
+        it, so one still on the phone only means the server was not reached.
+      */
+      if (!found && failed && (await standInWithSavedLogin())) return;
+      if (!active || answered) return;
+      answer(found);
+      if (signedOutRef.current === null) signedOutRef.current = !found;
       setIsLoading(false);
     }
 
-    void loadInitialSession();
+    checkSessionRef.current = checkSession;
+    void checkSession();
+    const standInTimer = setTimeout(() => {
+      if (!answered) void standInWithSavedLogin();
+    }, STAND_IN_AFTER_MS);
+
+    /*
+      No signal: do not sit through the library's own retries (most of a minute) to learn what the
+      phone already knows. And when the connection returns, renew at once rather than at the next
+      half-minute tick.
+    */
+    const stopWatchingConnection = NetInfo.addEventListener((state) => {
+      if (answered) return;
+      if (state.isConnected === false) void standInWithSavedLogin();
+      else if (state.isConnected && waiting) void checkSession();
+    });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      // "No session" at launch is also what Supabase says when it could not renew one. `checkSession`
+      // hears the reason as well, so it alone decides between signed out and no connection.
+      if (event === 'INITIAL_SESSION' && !nextSession) return;
       const userId = nextSession?.user?.id ?? null;
-      setSession(nextSession);
-      setObservabilityUser(userId);
-      setQueryAuthScope(userId);
-      // Signing out (or in as someone else) forgets the chosen site.
-      syncChosenSiteUser(userId);
-      // And the day picked on the Calendar and Appointments tabs: the next sign-in starts on today.
-      syncSharedDiaryDateUser(userId);
-      identify(userId);
+      answer(nextSession);
 
       if (userId) {
         // A live session again: re-arm the dead-session teardown.
@@ -157,6 +240,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
           setSessionExpired(true);
         }
         isExplicitSignOutRef.current = false;
+        // However the session ended, the diary saved for it goes too (AP-7).
+        void clearAllOfflineDiaries();
       }
       setIsLoading(false);
     });
@@ -249,6 +334,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     return () => {
       active = false;
       subscription.unsubscribe();
+      clearTimeout(standInTimer);
+      stopWatchingConnection();
       appStateSub?.remove();
       setAccessTokenRefresher(null);
       setAuthenticationLostHandler(null);
@@ -428,6 +515,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const acknowledgeSessionExpiry = useCallback(() => setSessionExpired(false), []);
 
+  const retryConnection = useCallback(async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      checkSessionRef.current(),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, RETRY_ANSWER_MS);
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+  }, []);
+
   const signOut = useCallback(async () => {
     // Mark this as a deliberate sign-out so the SIGNED_OUT event above isn't
     // surfaced as a "session expired" notice.
@@ -471,6 +569,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       user: session?.user ?? null,
       isLoading,
       initError,
+      waitingForConnection,
+      retryConnection,
       sessionExpired,
       acknowledgeSessionExpiry,
       signInWithEmail,
@@ -482,6 +582,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       session,
       isLoading,
       initError,
+      waitingForConnection,
+      retryConnection,
       sessionExpired,
       acknowledgeSessionExpiry,
       signInWithEmail,

@@ -8,6 +8,7 @@ import {
 import { checkResponse } from '@/lib/api/response-schemas';
 import { isAppUpdateRequired, showAppUpdateRequired } from '@/lib/app-update/update-required-alert';
 import { getApiUrl } from '@/lib/env';
+import { recordServerReach } from '@/lib/network/server-reach';
 import { captureException } from '@/lib/observability';
 import { firstReportThisSession, markReported, routePathWithoutIds } from '@/lib/observability/api-failure-reporting';
 import { clientBuild } from '@/lib/pos/client-build';
@@ -587,6 +588,7 @@ export async function apiFetch<T>(
       });
 
       const text = await response.text();
+      recordServerReach(true);
       /*
         The person switched site while this was on its way. Its answer is about
         the site they have left: drop it rather than let a caller show it, or
@@ -625,6 +627,7 @@ export async function apiFetch<T>(
       }
       const where = `${method} ${path.split('?')[0]}`;
       if (timedOut) {
+        recordServerReach(false);
         throw new ApiError(FRIENDLY_TIMEOUT_ERROR, 408, undefined, `${where}: no answer within ${timeoutMs} ms`, {
           method,
           path,
@@ -635,6 +638,7 @@ export async function apiFetch<T>(
       if (callerSignal?.aborted) {
         throw err;
       }
+      recordServerReach(false);
       throw new ApiError(
         FRIENDLY_OFFLINE_ERROR,
         0,

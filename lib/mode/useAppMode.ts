@@ -8,6 +8,13 @@ import {
   subscribeAppMode,
   type AppModeChoice,
 } from '@/lib/mode/app-mode-store';
+import {
+  getLastSide,
+  isLastSideLoaded,
+  loadLastSide,
+  rememberLastSide,
+  subscribeLastSide,
+} from '@/lib/mode/last-side';
 import { usePlatformSuperuser } from '@/lib/auth/usePlatformSuperuser';
 import { decideMode, type AccountSurfaces, type AppMode } from '@/lib/mode/account-surfaces';
 import { useCustomerProfile } from '@/lib/queries/useCustomerProfile';
@@ -41,6 +48,8 @@ export type { AppMode } from '@/lib/mode/account-surfaces';
  *    With no preference and more than one account (staff who is also a
  *    customer, or a superuser), the answer is `choose` and the root router
  *    shows the chooser screen, once per sign-in, whichever way they signed in.
+ *    When the staff check could not be made at all (no signal), the side this
+ *    login was last confirmed on stands in for the answer (`last-side.ts`).
  * 4. **Failing all that, staff.** That is what every existing user of this app
  *    is, and it keeps the shipped experience unchanged for them.
  *
@@ -69,12 +78,13 @@ export function useAppMode(): {
     exists only to re-render the first time the read lands.
   */
   const storedChoice = useSyncExternalStore(subscribeAppMode, getCachedAppMode, getCachedAppMode);
-  const [storeRead, setStoreRead] = useState<boolean>(isAppModeLoaded);
+  const [storeRead, setStoreRead] = useState<boolean>(() => isAppModeLoaded() && isLastSideLoaded());
+  const lastSide = useSyncExternalStore(subscribeLastSide, getLastSide, getLastSide);
 
   useEffect(() => {
     if (storeRead) return;
     let active = true;
-    void loadAppMode().then(() => {
+    void Promise.all([loadAppMode(), loadLastSide()]).then(() => {
       // The value itself arrives through the external store; this only records
       // that the disk read has happened, which is what gates routing.
       if (!active) return;
@@ -99,17 +109,28 @@ export function useAppMode(): {
     design exists to avoid; the wait is bounded by the same round trips the
     staff check already costs, and all run in parallel. A FAILED read never
     blocks: it is treated as "no preference" / "not a customer" and the
-    decision falls through to staff.
+    decision falls through to staff. Nor does one that failed and is being asked
+    again, or the side it let through would be taken away while it is.
   */
   const decided = decideMode({
     role,
     storeRead,
     storedChoice,
-    profilePending: profileQuery.isLoading && !profileQuery.isError,
+    lastSide,
+    profilePending: profileQuery.isLoading && !profileQuery.errorUpdateCount,
     destination: profileQuery.data?.profile?.default_login_destination ?? null,
-    customerPending: role === 'staff' && !customerQuery.isSuccess && !customerQuery.isError,
+    customerPending:
+      role === 'staff' && !customerQuery.isSuccess && !customerQuery.isError && !customerQuery.errorUpdateCount,
     isAlsoCustomer: (customerQuery.data?.venues?.length ?? 0) > 0,
     isSuperuser,
   });
+
+  // Only an answer the server gave is kept: `unknown` is the case this is a stand-in for.
+  const confirmed = role === 'staff' || role === 'customer';
+  const { mode, canSwitch } = decided;
+  useEffect(() => {
+    if (confirmed && (mode === 'staff' || mode === 'customer')) rememberLastSide({ side: mode, canSwitch });
+  }, [confirmed, mode, canSwitch]);
+
   return { ...decided, choose };
 }

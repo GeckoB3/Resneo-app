@@ -34,6 +34,18 @@ describe('decideMode', () => {
     expect(decideMode({ ...base, role: 'customer', isSuperuser: true, storedChoice: 'customer' }).mode).toBe('customer');
   });
 
+  it('uses the last confirmed side only when the staff check could not be made', () => {
+    const lastSide = { side: 'customer' as const, canSwitch: false };
+    expect(decideMode({ ...base, role: 'unknown', lastSide })).toMatchObject({
+      mode: 'customer',
+      canSwitch: false,
+      surfaces: { staff: false, customer: true },
+    });
+    expect(decideMode({ ...base, role: 'unknown' }).mode).toBe('staff');
+    expect(decideMode({ ...base, role: 'staff', lastSide }).mode).toBe('staff');
+    expect(decideMode({ ...base, role: 'unknown', lastSide, storedChoice: 'staff' }).mode).toBe('staff');
+  });
+
   it('honours a stated preference without asking', () => {
     expect(decideMode({ ...base, isAlsoCustomer: true, destination: 'account' }).mode).toBe('customer');
     expect(decideMode({ ...base, isAlsoCustomer: true, destination: 'dashboard' }).mode).toBe('staff');

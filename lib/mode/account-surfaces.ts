@@ -17,6 +17,7 @@
  */
 
 import type { AppModeChoice } from '@/lib/mode/app-mode-store';
+import type { LastSide } from '@/lib/mode/last-side';
 import type { LoginDestination } from '@/lib/queries/useCustomerProfile';
 import type { Role } from '@/lib/queries/useRole';
 
@@ -38,6 +39,8 @@ export interface DecideModeInput {
   storeRead: boolean;
   /** The side chosen earlier in this sign-in, if any. Cleared on sign-out. */
   storedChoice: AppModeChoice | null;
+  /** The side this login was last confirmed on, for when the staff check cannot be made. */
+  lastSide?: LastSide | null;
   /** The web preference is still being read (a failed read is not pending). */
   profilePending: boolean;
   destination: LoginDestination | null;
@@ -59,6 +62,7 @@ export function decideMode(input: DecideModeInput): DecideModeResult {
     role,
     storeRead,
     storedChoice,
+    lastSide = null,
     profilePending,
     destination,
     customerPending,
@@ -89,6 +93,17 @@ export function decideMode(input: DecideModeInput): DecideModeResult {
 
   // 2. A choice made earlier in this sign-in wins.
   if (storedChoice) return { mode: storedChoice, canSwitch: true, surfaces };
+
+  // 2b. The staff check could not be made (no signal, or a fault on our side): the side they were
+  //     on last time is a better answer than assuming staff, which showed clients an empty
+  //     business calendar (AP-3).
+  if (role === 'unknown' && lastSide) {
+    return {
+      mode: lastSide.side,
+      canSwitch: lastSide.canSwitch,
+      surfaces: { ...surfaces, staff: lastSide.canSwitch || lastSide.side === 'staff', customer: lastSide.side === 'customer' },
+    };
+  }
 
   // 3. Wait for what the decision depends on: the web preference and, for
   //    staff, whether they are also a customer. A failed read is not waited on.
