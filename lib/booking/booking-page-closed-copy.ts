@@ -15,7 +15,7 @@ export const BOOKING_PAGE_CLOSED_SETTING_DESCRIPTION =
   'For businesses that book every appointment themselves. Clients who visit your booking page see your contact details instead of times to book, and cannot make new bookings online. Clients who already have an appointment can still change or cancel it from the link in their confirmation, and your team books clients in as normal.';
 export const BOOKING_PAGE_CLOSED_SETTING_LABEL = 'Booking page closed: only clients with a booking can make changes';
 export const BOOKING_PAGE_CLOSED_SETTING_ALSO =
-  'While it is closed, your business is not listed on the ResNeo marketplace, search engines are asked not to show your booking page, and your waitlist takes no new requests.';
+  'While it is closed, search engines are asked not to show your booking page, and your waitlist takes no new requests.';
 /** Under the switch when Client self-reschedule is off: clients can cancel but not move. */
 export const BOOKING_PAGE_CLOSED_SELF_RESCHEDULE_OFF =
   'Client self-reschedule is off, so clients can cancel from their link but not change the time. Switch it on under Optional booking features to let them move their appointment.';

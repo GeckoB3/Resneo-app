@@ -15,6 +15,13 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
+## Unreleased: the ResNeo marketplace is removed (web 2026-12-23)
+
+Not yet published. Works with any web server, and installed versions are safe on the new one: the marketplace card hides itself when its address no longer answers.
+
+- **Booking page:** the **ResNeo marketplace** card is gone, for admins and staff. The web removed the marketplace on 2026-12-23. A business's own booking page and link are unchanged.
+- **Close your booking page:** its words no longer mention the marketplace (`npm run copy:shared` on the web).
+
 ## Unreleased: card requests can start off (web 2026-12-17)
 
 Not yet published. Works with any web server: an older one leaves `staff_card_request_off` out, which reads as on (as today).

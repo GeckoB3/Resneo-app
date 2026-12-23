@@ -6,8 +6,8 @@ import type { OpeningHours } from '@/types/venue';
 
 /**
  * "Go live" in the app (AP-1, owner decision 5, review 2 Dec 2026). A business set up in the app
- * could never finish set-up: only the web wizard set `onboarding_completed`, so it stayed off the
- * marketplace, could not switch Checkout on and was sent back to the wizard on its first web visit.
+ * could never finish set-up: only the web wizard set `onboarding_completed`, so it could
+ * not switch Checkout on and was sent back to the wizard on its first web visit.
  *
  * The bar is the web's: a profile (name and address, the server's `profile_complete`), opening
  * hours, and at least one calendar (`availability_set`). The setup status has no flag for opening

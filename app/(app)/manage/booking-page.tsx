@@ -13,7 +13,6 @@ import { CoverCropperSheet } from '@/components/bookingPage/CoverCropperSheet';
 import { EmbedAndQrSection } from '@/components/bookingPage/EmbedAndQrSection';
 import { GalleryEditorSheet } from '@/components/bookingPage/GalleryEditorSheet';
 import { LogoFramingSheet } from '@/components/bookingPage/LogoFramingSheet';
-import { MarketplaceSection } from '@/components/bookingPage/MarketplaceSection';
 import { ServicePhotosSheet } from '@/components/bookingPage/ServicePhotosSheet';
 import { TeamProfilesSheet } from '@/components/bookingPage/TeamProfilesSheet';
 import { CombinedPageScopeSwitch, type BookingPageScope } from '@/components/linked/CombinedPageScopeSwitch';
@@ -528,8 +527,6 @@ export default function BookingPageScreen() {
           title="Admins only"
           message="Only business admins can edit the public booking page."
         />
-        {/* The marketplace card is read only for staff, as on the web. */}
-        <MarketplaceSection isAdmin={false} />
       </Screen>
     );
   }
@@ -707,8 +704,6 @@ export default function BookingPageScreen() {
           onClose={() => setOpenSheet(null)}
           title={collectiveSettingsCopy.yourPeopleTitle}
         />
-        {/* Web parity: the marketplace card closes the tab in either scope. */}
-        <MarketplaceSection isAdmin={isAdmin} />
       </Screen>
     );
   }
@@ -1070,9 +1065,6 @@ export default function BookingPageScreen() {
           Colours must be a 6-digit hex like #003b6f. Fix this to keep saving.
         </Text>
       ) : null}
-
-      {/* ResNeo marketplace: last on the page, as on the web's Booking Page tab. */}
-      <MarketplaceSection isAdmin={isAdmin} />
 
       <GalleryEditorSheet visible={openSheet === 'gallery'} onClose={() => setOpenSheet(null)} />
       <ServicePhotosSheet visible={openSheet === 'service'} onClose={() => setOpenSheet(null)} />
