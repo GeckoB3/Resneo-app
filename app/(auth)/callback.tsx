@@ -6,6 +6,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '@/components/ui/Button';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Text } from '@/components/ui/Text';
+import { claimUserAccount } from '@/lib/auth/claim-account';
 import { completeAuthSession, type AuthErrorReason } from '@/lib/auth/completeSession';
 import { getSupabase } from '@/lib/supabase';
 import { spacing } from '@/theme/index';
@@ -61,20 +62,8 @@ export default function AuthCallbackScreen() {
           return;
         }
 
-        // Best-effort: backfill any guest/staff rows matched only by email to the
-        // now-authenticated user (matches the web callback). Never block the
-        // redirect on a claim failure — invited staff are normally linked by id.
-        try {
-          const { error: claimError } = await supabase.rpc('claim_user_account');
-          if (claimError) {
-            console.warn('[callback] claim_user_account:', claimError.message);
-          }
-        } catch (claimCaught) {
-          console.warn(
-            '[callback] claim_user_account threw:',
-            claimCaught instanceof Error ? claimCaught.message : claimCaught,
-          );
-        }
+        // Matches the web callback; invited staff are normally linked by id.
+        await claimUserAccount(supabase, 'callback');
 
         // Navigate even when `active` is false. Success here CREATES the session, which
         // flips the root layout's !session guard and unmounts this screen mid-exchange:

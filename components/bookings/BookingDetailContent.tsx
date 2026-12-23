@@ -850,6 +850,7 @@ export function BookingDetailContent({
                     status: booking.deposit_status,
                     paidInFull,
                     currency: money.currency,
+                    paidInCash: booking.deposit_taken_in_cash === true,
                   })
                 }
               />

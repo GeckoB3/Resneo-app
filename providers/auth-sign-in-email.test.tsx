@@ -12,9 +12,11 @@ import React, { type ReactNode } from 'react';
 const mockSignInWithOtp = jest.fn();
 const mockVerifyOtp = jest.fn();
 const mockSendBranded = jest.fn();
+const mockRpc = jest.fn();
 
 jest.mock('@/lib/supabase', () => ({
   getSupabase: () => ({
+    rpc: (...a: unknown[]) => mockRpc(...a),
     auth: {
       signInWithOtp: mockSignInWithOtp,
       verifyOtp: mockVerifyOtp,
@@ -57,6 +59,8 @@ jest.mock('@react-native-community/netinfo', () => ({
   configure: () => {},
 }));
 
+import { queryKeys } from '@/lib/queries/keys';
+import { queryClient } from '@/lib/queries/queryClient';
 import { AuthProvider, useAuth } from '@/providers/AuthProvider';
 
 const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
@@ -69,6 +73,7 @@ async function auth() {
 beforeEach(() => {
   mockSignInWithOtp.mockReset().mockResolvedValue({ error: null });
   mockVerifyOtp.mockReset().mockResolvedValue({ error: null });
+  mockRpc.mockReset().mockResolvedValue({ error: null });
   mockSendBranded.mockReset().mockResolvedValue({ status: 'sent' });
 });
 
@@ -148,6 +153,35 @@ describe('finishing with the code', () => {
       token: '12345678',
       type: 'email',
     });
+  });
+
+  it('links the bookings held under that email, then asks the customer screens again (R1223 AP-1)', async () => {
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries').mockResolvedValue();
+    const result = await auth();
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.verifySignInCode('a@b.com', '12345678');
+    });
+    expect(mockRpc).toHaveBeenCalledWith('claim_user_account');
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.customer.all() });
+    expect(outcome).toEqual({ error: null });
+    invalidate.mockRestore();
+  });
+
+  it('still signs in when linking fails, and links nothing for a refused code', async () => {
+    mockRpc.mockRejectedValue(new Error('offline'));
+    const result = await auth();
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.verifySignInCode('a@b.com', '12345678');
+    });
+    expect(outcome).toEqual({ error: null });
+    mockRpc.mockClear();
+    mockVerifyOtp.mockResolvedValue({ error: { message: 'Token has expired or is invalid' } });
+    await act(async () => {
+      await result.current.verifySignInCode('a@b.com', '12345678');
+    });
+    expect(mockRpc).not.toHaveBeenCalled();
   });
 
   it('passes the server’s refusal back rather than inventing one', async () => {

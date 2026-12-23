@@ -204,6 +204,7 @@ export function BookingPaymentsCard({
                   linkedVisitId: booking.linked_visit_id ?? null,
                   wholeVisit: Boolean(booking.group_booking_id),
                   owedLine: owedDepositLine,
+                  paidInCash: booking.deposit_taken_in_cash === true,
                   serverKeep: serverKeepFrom(booking),
                 })
               }

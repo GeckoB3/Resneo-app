@@ -136,6 +136,18 @@ describe('DepositSheet — which actions are offered', () => {
     for (const label of SETTLE_ACTIONS) expect(screen.queryByText(label)).toBeNull();
   });
 
+  it('gives a cash deposit back as cash, after a second tap, and never as a card refund (R1223 PM-2)', async () => {
+    mockDeposit.mockResolvedValue({ success: true });
+    await render(
+      <DepositSheet target={target({ status: 'Paid', amountPence: 2000, guestName: 'Sam', paidInCash: true })} onClose={onClose} />,
+    );
+    expect(screen.queryByText('Refund')).toBeNull();
+    await fireEvent.press(screen.getByText('Give back £20.00 cash'));
+    expect(mockDeposit).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByText('Tap to confirm cash given back'));
+    expect(mockDeposit).toHaveBeenCalledWith({ action: 'refund_cash' });
+  });
+
   it('does not offer Refund while the deposit is still owed', async () => {
     await render(<DepositSheet target={target({ status: 'Pending' })} onClose={onClose} />);
     expect(screen.queryByText('Refund')).toBeNull();

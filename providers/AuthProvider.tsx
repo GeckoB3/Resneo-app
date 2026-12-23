@@ -16,6 +16,7 @@ import { clearLatchedRole } from '@/lib/queries/useRole';
 import { unregisterDevice } from '@/lib/push/registerDevice';
 import { ANALYTICS_EVENTS, identify, resetAnalytics, track } from '@/lib/analytics';
 import { setAccessTokenRefresher, setAuthenticationLostHandler } from '@/lib/api/client';
+import { claimUserAccount } from '@/lib/auth/claim-account';
 import { isAccountEnumerationError, sendBrandedMagicLink } from '@/lib/auth/magic-link';
 import { getAuthCallbackRedirectUrl } from '@/lib/auth/redirect';
 import { setObservabilityUser } from '@/lib/observability';
@@ -360,6 +361,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (error) {
         return { error: error.message };
       }
+      await claimUserAccount(supabase, 'AuthProvider');
       // The onAuthStateChange listener above picks the session up and the root
       // router moves; there is nothing to navigate to from here.
       return { error: null };
@@ -387,20 +389,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         return { error: error.message };
       }
 
-      // Best-effort: backfill any guest/staff rows matched only by email to the
-      // now-authenticated user (matches the web resolve-next flow). Never block
-      // sign-in on a claim failure — staff are normally already linked by id.
-      try {
-        const { error: claimError } = await supabase.rpc('claim_user_account');
-        if (claimError) {
-          console.warn('[AuthProvider] claim_user_account:', claimError.message);
-        }
-      } catch (claimCaught) {
-        console.warn(
-          '[AuthProvider] claim_user_account threw:',
-          claimCaught instanceof Error ? claimCaught.message : claimCaught,
-        );
-      }
+      // Matches the web resolve-next flow; staff are normally already linked by id.
+      await claimUserAccount(supabase, 'AuthProvider');
 
       return { error: null };
     } catch (error) {

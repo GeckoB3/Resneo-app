@@ -73,6 +73,8 @@ export type DepositTarget = {
   wholeVisit?: boolean;
   /** What the owed deposit waits for and until when (web deposit-handling plan DH2). */
   owedLine?: string | null;
+  /** The deposit was taken in cash: it is handed back and recorded, never refunded to a card. */
+  paidInCash?: boolean;
   /** The server's "Keep without deposit" answer and words (P4.3); absent from an older server. */
   serverKeep?: ReturnType<typeof serverKeepFrom>;
 };
@@ -188,7 +190,14 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
       return;
     }
     setRefundArmed(false);
-    void run('refund');
+    if (!target?.paidInCash) {
+      void run('refund');
+      return;
+    }
+    const who = target.guestName;
+    void run('refund_cash').then((done) => {
+      if (done) toast.success(`${amount ? `${amount} ` : 'The '}cash deposit given back to ${who}.`);
+    });
   }
 
   const waiveWords = {
@@ -696,15 +705,29 @@ export function DepositSheet({ target, onClose, onAddCard }: DepositSheetProps) 
                 ) : null}
                 {target.status === 'Paid' ? (
                   <Button
-                    label={refundArmed ? 'Tap to confirm refund' : 'Refund'}
+                    label={
+                      target.paidInCash
+                        ? refundArmed
+                          ? 'Tap to confirm cash given back'
+                          : `Give back ${amount ? `${amount} ` : ''}cash`
+                        : refundArmed
+                          ? 'Tap to confirm refund'
+                          : 'Refund'
+                    }
                     variant="danger"
                     onPress={confirmRefund}
-                    loading={pending === 'refund'}
+                    loading={pending === 'refund' || pending === 'refund_cash'}
                     disabled={pending !== null}
                     fullWidth
                   />
                 ) : null}
               </View>
+
+              {refundArmed && target.paidInCash ? (
+                <Text variant="caption" tone="muted">
+                  {`Give ${target.guestName} the cash, then confirm. It is recorded as refunded.`}
+                </Text>
+              ) : null}
 
               {cashArmed ? (
                 <Text variant="caption" tone="muted">
