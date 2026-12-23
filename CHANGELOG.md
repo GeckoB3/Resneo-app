@@ -15,6 +15,14 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
+## Unreleased, for the next iOS store build (1.3.2): a larger iPhone icon
+
+Needs a new App Store build: the icon is part of the binary, so an over-the-air update cannot change it.
+
+- **iPhone icon** (`assets/images/icon.png`, `icon-dark.png`, `icon-tinted.png`): the logo now fills 76% of the width (it was 60%, and 56% on the dark and tinted versions), and the normal icon's background is pale blue `#E8EFF6`, like Android's, instead of white. Android already looked right and its own images are unchanged. Apple shows the same icon in the App Store.
+
+---
+
 ## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-23 (second): code sign-in shows bookings, cash deposits give back cash, marketplace removed
 
 Published by the owner after the web merge of 2026-12-23 (`b74a29236`, PR #282; no migrations): update group `fb6363d2-82c6-477c-9a2a-507dce17341c` (iOS `01a2a4df-95c0-7fe6-b97d-0a2c79b28fba`, Android `01a2a4df-95c0-7fad-b7ea-d6e2a36f09c1`), runtime 1.3.1, from `38ec333`. JS only. Sentry source maps uploaded by the owner with `npm run sentry:upload-ota`. App CI green on `38ec333` (run 51435271472). Published to the Android preview channel first. Checked afterwards: both platforms are served these update ids, and the bundles point at production.
