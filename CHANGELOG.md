@@ -15,32 +15,60 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
-## Unreleased: the ResNeo marketplace is removed (web 2026-12-23)
+## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-23 (second): code sign-in shows bookings, cash deposits give back cash, marketplace removed
 
-Not yet published. Works with any web server, and installed versions are safe on the new one: the marketplace card hides itself when its address no longer answers.
+Published by the owner after the web merge of 2026-12-23 (`b74a29236`, PR #282; no migrations): update group `fb6363d2-82c6-477c-9a2a-507dce17341c` (iOS `01a2a4df-95c0-7fe6-b97d-0a2c79b28fba`, Android `01a2a4df-95c0-7fad-b7ea-d6e2a36f09c1`), runtime 1.3.1, from `38ec333`. JS only. Sentry source maps uploaded by the owner with `npm run sentry:upload-ota`. App CI green on `38ec333` (run 51435271472). Published to the Android preview channel first. Checked afterwards: both platforms are served these update ids, and the bundles point at production.
 
+- **Signing in with an emailed code** links the client's bookings to their login, as the sign-in link already did (`lib/auth/claim-account.ts`). Before, a client a business had imported or typed in could see an empty account.
+- **A deposit paid in cash** is given back as cash ("Give back £20.00 cash"), never as a card refund, and a failed deposit action no longer says it worked. Tested on the Samsung against staging.
+- **No-show fees:** "Send payment link" after a declined card.
 - **Booking page:** the **ResNeo marketplace** card is gone, for admins and staff. The web removed the marketplace on 2026-12-23. A business's own booking page and link are unchanged.
 - **Close your booking page:** its words no longer mention the marketplace (`npm run copy:shared` on the web).
 
-## Unreleased: card requests can start off (web 2026-12-17)
+---
 
-Not yet published. Works with any web server: an older one leaves `staff_card_request_off` out, which reads as on (as today).
+## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-23: quicker booking, safer closing, customer portal
+
+Published by the owner after the web merge of 2026-12-23 (`be25e8aea`, PR #281): update group `0eaec71d-30cb-440a-b8f9-5d8e05535aec` (iOS `01a2a317-29fd-7909-98e9-c12e995b713c`, Android `01a2a317-29fd-797b-b1f1-c5824d0b60d2`), runtime 1.3.1, from `da62b20`. JS only.
+
+- **Staff:** quicker booking, screens that ask before losing work, search in More, take an amount, and collective invitations.
+- **Customers:** sign out, the web's cancel words, a fuller booking screen, gift vouchers and credit, and "I already have a code" at sign-in.
+
+---
+
+## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-17: add a service to an appointment, card requests can start off
+
+Published by the owner after the web merge of 2026-12-17 (`44b3718b7`, PR #279): update group `a81cc208-65e8-47df-95e9-709b09445336` (iOS `01a28449-9759-7137-b6fd-afb2f9508005`, Android `01a28449-9759-70ef-a4e0-fc14a21a5a2a`), runtime 1.3.1, from `6b9b89e`. JS only.
+
+### Card requests can start off
+
+Works with any web server: an older one leaves `staff_card_request_off` out, which reads as on (as today).
 
 - **Booking settings, Card requests on staff bookings** (`components/payments/StaffCardRequestCard.tsx`): an admin chooses whether **Send a card request** starts on or off on staff bookings. Asked for by a salon whose team books clients in at the desk and whose clients were being sent card requests.
 - The staff confirm, group and class, event and resource steps start the card line from it (`defaultStaffCardRequest`). Staff can still change it per booking.
 
-## Unreleased: add a service to an appointment (web 2026-12-17)
+### Add a service to an appointment
 
-Not yet published. Needs the web change of 2026-12-17 (`GET`/`PATCH /api/venue/bookings/[id]/services`, `POST .../partner-service`) and production migration `20270501138500_collective_add_visit_service`; an older server answers the add-service read with 404, and the section says the feature needs the latest ResNeo.
+Needs the web change of 2026-12-17 (`GET`/`PATCH /api/venue/bookings/[id]/services`, `POST .../partner-service`) and production migration `20270501138500_collective_add_visit_service`; an older server answers the add-service read with 404, and the section says the feature needs the latest ResNeo.
 
 - **Modify, Add a service** (`components/bookings/modify/AddServiceSection.tsx`, `lib/queries/useAddService.ts`): add another treatment to an appointment and save it straight away. A single appointment becomes a visit. In a live collective it also lists the other businesses at the same address (by business name, with their prices), adds the service on that business's books, and checks the client is not in two places at once. "Tell the client" starts off when the client has already arrived.
 - Device-tested 2026-12-17 on the Samsung against the local web server.
 
-## Unreleased: close your booking page (web 2026-12-14)
+---
 
-Not yet published. Needs the web change of 2026-12-14 and production migration `20270501138300_booking_page_closed` applied first; an older server leaves the card showing open and refuses nothing.
+## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-16: close your booking page, avoid short gaps, Import in More
+
+Published by the owner after the web merge of 2026-12-16 (`3039e0936`, PR #278): update group `b09f878a-3a3b-4f05-8435-8b2a3e9f8300` (iOS `01a280ae-6c3f-72a8-ad3d-df605012f00f`, Android `01a280ae-6c3f-700e-a2a0-26341171b974`), runtime 1.3.1, from `2bad624`. JS only. It also carried avoid short gaps, Import in More, follow-on questions one at a time, and bulk messages starting as email only with the SMS cost shown.
+
+Close your booking page needs the web change of 2026-12-14 and production migration `20270501138300_booking_page_closed` applied first; an older server leaves the card showing open and refuses nothing.
 
 - **Close your booking page:** a new card on **More, Booking settings**, matching the web's Settings, Booking Settings. For a business that books every appointment itself: clients see its contact details instead of booking online, new online bookings and waitlist requests are refused, and clients with an appointment can still change or cancel it from their link. It asks before closing, opens again at once, and cannot be switched on while the business is live in a collective. The words come from the web (`lib/booking/booking-page-closed-copy.ts`, generated by the web's `npm run copy:shared`).
+
+---
+
+## OTA on iOS 1.3.1 / Android 1.3.1, 2026-12-13: import services from old system files
+
+Update group `70050eab-a083-4ae7-9935-25a7c7a89029` (iOS `01a27099-6567-7b0f-8988-7f614a2e81e3`, Android `01a27099-6567-758d-9694-e1664901fcfb`), runtime 1.3.1, from `27cf2e8`. JS only. Services set up from an old system's files, collective member fixes, and green days for a visit two people can do.
 
 ---
 
