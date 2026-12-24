@@ -18,6 +18,10 @@ jest.mock('@/lib/offline-diary/store', () => ({
   isOfflineDiarySupported: () => mockSupported,
 }));
 
+// False: another tab, or a screen above the tabs, is in front of the Calendar tab.
+let mockFocused = true;
+jest.mock('expo-router', () => ({ useIsFocused: () => mockFocused }));
+
 let mockOffline = true;
 jest.mock('@/lib/network/useIsOffline', () => ({ useIsOffline: () => mockOffline }));
 
@@ -167,6 +171,30 @@ describe('OfflineDiaryView', () => {
     await screen.findByText('Imogen Whitlock');
     expect(screen.queryByText("You're offline. Changes won't save until you reconnect.")).toBeNull();
     expect(screen.getAllByText(/You're offline/)).toHaveLength(1);
+  });
+
+  it('gives the app-wide offline banner back while another tab is in front, and takes it again after', async () => {
+    const appWide = "You're offline. Changes won't save until you reconnect.";
+    const tree = () => (
+      <>
+        <OfflineBanner />
+        <OfflineDiaryView />
+      </>
+    );
+    mockLoad.mockResolvedValue(snapshot());
+    try {
+      const { rerender } = await render(tree());
+      await screen.findByText('Imogen Whitlock');
+      expect(screen.queryByText(appWide)).toBeNull();
+      mockFocused = false;
+      await rerender(tree());
+      expect(screen.getByText(appWide)).toBeTruthy();
+      mockFocused = true;
+      await rerender(tree());
+      expect(screen.queryByText(appWide)).toBeNull();
+    } finally {
+      mockFocused = true;
+    }
   });
 });
 

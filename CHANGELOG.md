@@ -60,7 +60,7 @@ Also new since the last version
 
 ### Opening the app with no signal
 
-**Held for the 1.3.2 store build (owner, 23 December 2026)**, not sent to 1.3.1 over the air. The saved offline diary itself needs the store build (`expo-crypto`). **Tried on a Samsung** (Expo Go, staging, a login made to look an hour out of date): cold start with no signal, cold start on Wi-Fi with no internet, and reconnecting from both; then the same again with a login still in date. **Not yet tried:** an iPhone, and a client login.
+**Held for the 1.3.2 store build (owner, 23 December 2026)**, not sent to 1.3.1 over the air. The saved offline diary itself needs the store build (`expo-crypto`). **Tried on a Samsung** (Expo Go, staging, a login made to look an hour out of date): cold start with no signal, cold start on Wi-Fi with no internet, and reconnecting from both; then the same again with a login still in date. The same passed on the 1.3.2 preview build on 24 December, with a login in date. **Not yet tried:** an iPhone, and a client login.
 
 - **You stay signed in** (`providers/AuthProvider.tsx`, `lib/auth/stored-session.ts`). A login that could not be renewed for want of a connection was read as signed out, so an hour after last use a cold start with no signal waited most of a minute and showed the sign-in screen, never the saved diary. The login saved on the phone now stands in at once. Its token is never sent. It renews by itself when the signal returns, and the chosen site is kept.
 - **Wi-Fi with no internet** gets the same treatment after six seconds, with **Try again**.
@@ -70,6 +70,8 @@ Also new since the last version
 - With no saved diary: "No connection. You're still signed in. ResNeo will open by itself when you're back online."
 - **A client with no signal stays on the client side** (`lib/mode/last-side.ts`) instead of seeing an empty business calendar. It uses the side last confirmed for that login, so it needs one opening with a connection first.
 - A login the server has ended also deletes the saved offline diary.
+- **Signing out with no signal now signs you out** (`providers/AuthProvider.tsx`, `endStoredSession`). Found on the Samsung with the 1.3.2 preview build on 24 December, and live in 1.3.1: the sign-in library asks the server first and keeps the login when it cannot be reached, so the person stayed signed in with nothing said. The phone now signs out whatever the network does, waiting at most five seconds for the server, and a renewal that lands afterwards cannot sign them back in. With no signal the server is not told, so this phone's booking alerts for that login may carry on until it is used to sign in and out here again.
+- **The offline line shows on every tab after a cold start with no signal** (`OfflineDiaryView`). The saved diary, still open behind the other tabs, was hiding it there.
 
 ### A larger iPhone icon
 

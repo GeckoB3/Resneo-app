@@ -30,3 +30,29 @@ export async function readStoredSession(client: SupabaseClient): Promise<Session
     return null;
   }
 }
+
+/**
+ * End the session on this phone, asking the server nothing (24 Dec 2026).
+ *
+ * `supabase.auth.signOut()` tells the server first, whatever its scope, and when the server cannot be
+ * reached it returns the network error and keeps the login. Someone signing out of a shared phone
+ * with no signal was left signed in. It also waits its turn behind a renewal in progress, and one
+ * given up on would still run later, on whoever had signed in by then.
+ *
+ * This is the library's own last step of a sign-out: delete the saved login and tell every listener
+ * SIGNED_OUT. It is private there, so `AuthProvider.no-signal.test.tsx` runs it on the real library.
+ */
+export async function endStoredSession(client: SupabaseClient): Promise<void> {
+  const auth = client.auth as unknown as {
+    _removeSession?: () => Promise<void>;
+    storage?: { removeItem: (key: string) => Promise<void> | void };
+    storageKey?: string;
+  };
+  if (typeof auth._removeSession === 'function') {
+    await auth._removeSession();
+    return;
+  }
+  // With no saved login there is nothing to tell the server, so the library's own sign-out completes.
+  if (auth.storage && auth.storageKey) await auth.storage.removeItem(auth.storageKey);
+  await client.auth.signOut({ scope: 'local' });
+}

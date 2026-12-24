@@ -21,7 +21,7 @@ import { setAccessTokenRefresher, setAuthenticationLostHandler } from '@/lib/api
 import { claimUserAccount } from '@/lib/auth/claim-account';
 import { isAccountEnumerationError, sendBrandedMagicLink } from '@/lib/auth/magic-link';
 import { getAuthCallbackRedirectUrl } from '@/lib/auth/redirect';
-import { readStoredSession } from '@/lib/auth/stored-session';
+import { endStoredSession, readStoredSession } from '@/lib/auth/stored-session';
 import { setObservabilityUser } from '@/lib/observability';
 import { setQueryAuthScope } from '@/lib/queries/keys';
 import { markSiteOfferDue, syncChosenSiteUser } from '@/lib/sites/active-site';
@@ -75,6 +75,26 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 const STAND_IN_AFTER_MS = 6_000;
 /** "Try again" gives its answer within this; the try itself carries on, for the same reason. */
 const RETRY_ANSWER_MS = 8_000;
+/** How long signing out waits for the server to hear of it before the phone signs out regardless. */
+const SIGN_OUT_SERVER_MS = 5_000;
+
+/**
+ * Tell the server about a sign-out: stop this device's booking alerts, then revoke the login. Best
+ * effort, and only ever with the leaving person's own token, so finishing late cannot touch whoever
+ * signs in next.
+ */
+async function tellServerSignedOut(supabase: SupabaseClient, accessToken: string): Promise<void> {
+  try {
+    // Alerts FIRST: the DELETE is scoped to auth.uid(), so it is a no-op once the login is revoked.
+    // Leaving the row behind sends the next person to sign in on this device the previous venue's
+    // booking alerts, client names and all.
+    await unregisterDevice(accessToken);
+    const { error } = await supabase.auth.admin.signOut(accessToken, 'global');
+    if (error) console.warn('[AuthProvider] the server was not told of the sign-out:', error.message);
+  } catch (error) {
+    console.warn('[AuthProvider] the server was not told of the sign-out:', error);
+  }
+}
 
 type AuthProviderProps = {
   children: ReactNode;
@@ -95,6 +115,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
   // True only while an explicit signOut() is in flight, so the resulting
   // SIGNED_OUT event isn't mistaken for an unexpected expiry/revocation.
   const isExplicitSignOutRef = useRef(false);
+  /*
+    Who last signed out here. A renewal already on its way when they did writes their login back to
+    the phone when it lands, and that must not sign them in again.
+  */
+  const signedOutUserIdRef = useRef<string | null>(null);
   /*
     Whether we have already torn down for a dead session. A revoked session
     fails every in-flight query at once, and each failure calls the handler, so
@@ -220,6 +245,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // hears the reason as well, so it alone decides between signed out and no connection.
       if (event === 'INITIAL_SESSION' && !nextSession) return;
       const userId = nextSession?.user?.id ?? null;
+      if (userId && userId === signedOutUserIdRef.current) {
+        if (event !== 'SIGNED_IN') {
+          isExplicitSignOutRef.current = signedOutRef.current === true;
+          void endStoredSession(supabase);
+          return;
+        }
+        signedOutUserIdRef.current = null;
+      }
       answer(nextSession);
 
       if (userId) {
@@ -532,16 +565,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
     isExplicitSignOutRef.current = true;
     track(ANALYTICS_EVENTS.signedOut);
     const supabase = getSupabase();
-    // Detach this device's push registration FIRST — the DELETE is scoped to
-    // auth.uid(), so it is a no-op once the token below is revoked. Leaving the
-    // row behind sends the next person to sign in on this device the previous
-    // venue's booking alerts, client names and all.
-    const { data: sessionData } = await supabase.auth.getSession();
-    await unregisterDevice(sessionData.session?.access_token ?? null);
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      console.warn('[AuthProvider] signOut failed:', error.message);
+    // Read from the phone, not `getSession()`, which first tries to renew an expired login and with
+    // no signal takes most of a minute to give up.
+    const leaving = await readStoredSession(supabase);
+    if (leaving) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        tellServerSignedOut(supabase, leaving.access_token),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, SIGN_OUT_SERVER_MS);
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
     }
+    // Signed out on this phone whatever the network did.
+    signedOutUserIdRef.current = leaving?.user.id ?? null;
+    await endStoredSession(supabase);
     resetAnalytics();
     /*
       Forget which side of the app the departing person chose. The next user of

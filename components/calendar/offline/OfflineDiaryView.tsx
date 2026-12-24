@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -74,7 +75,9 @@ type Props = {
 export function OfflineDiaryView({ fallback, none = fallback }: Props) {
   const state = useSavedOfflineDiary();
   const snapshot = state.status === 'ready' ? state.snapshot : null;
-  useMarkOfflineDiaryShowing(snapshot !== null);
+  // The Calendar tab stays mounted behind the other tabs, which need the app-wide offline line.
+  const onScreen = useIsFocused();
+  useMarkOfflineDiaryShowing(onScreen && snapshot !== null);
 
   if (state.status === 'loading') return <>{fallback ?? null}</>;
   if (!snapshot) {

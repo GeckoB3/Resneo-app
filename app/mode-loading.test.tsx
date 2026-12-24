@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 let mockOffline = false;
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('@/lib/network/useIsOffline', () => ({ useIsOffline: () => mockOffline }));
 const mockAuth = { user: { id: 'user-1' }, waitingForConnection: false, retryConnection: jest.fn(async () => undefined) };
 jest.mock('@/providers/AuthProvider', () => ({ useAuth: () => mockAuth }));

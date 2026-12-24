@@ -10,6 +10,7 @@ import { Text } from 'react-native';
 
 const mockLoad = jest.fn(async () => null as unknown);
 let mockSupported = true;
+jest.mock('expo-router', () => ({ useIsFocused: () => true }));
 jest.mock('@/lib/offline-diary/store', () => ({
   loadOfflineDiary: () => mockLoad(),
   saveOfflineDiary: jest.fn(async () => true),
