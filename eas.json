@@ -38,7 +38,10 @@
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "env": {
+          "GRADLE_OPTS": "-Dorg.gradle.jvmargs=\"-XX:MaxMetaspaceSize=1g -Xmx6g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false"
+        }
       },
       "ios": {
         "simulator": false,
@@ -54,6 +57,11 @@
         "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_faW-RDRK2CE3M7_MXCtCEQ_2-_o5myN",
         "EXPO_PUBLIC_API_URL": "https://www.resneo.com",
         "EXPO_PUBLIC_SENTRY_DSN": "https://b1cbcc3c520d8a60245d49fecea1c8e3@o4511587664003072.ingest.de.sentry.io/4511587670949968"
+      },
+      "android": {
+        "env": {
+          "GRADLE_OPTS": "-Dorg.gradle.jvmargs=\"-XX:MaxMetaspaceSize=1g -Xmx6g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false"
+        }
       },
       "ios": {
         "image": "macos-tahoe-26.5-xcode-26.6"
