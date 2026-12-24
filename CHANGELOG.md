@@ -15,9 +15,52 @@ on the other, and iOS 1.0.4 is the worked example.
 
 ---
 
-## Unreleased, for 1.3.2: opening the app with no signal
+## Unreleased: iOS 1.3.2 / Android 1.3.2, store builds
 
-**Held for the 1.3.2 store build (owner, 23 December 2026).** It is JS only, so an over-the-air update to 1.3.1 published from this code would carry it: ask the owner before publishing one. The saved offline diary itself needs the store build (`expo-crypto`). **Tried on a Samsung** (Expo Go, staging, a login made to look an hour out of date): cold start with no signal, cold start on Wi-Fi with no internet, and reconnecting from both; then the same again with a login still in date. **Not yet tried:** an iPhone, and a client login.
+**The runtime moves to 1.3.2** (`appVersion` policy), on both platforms. An update published from this commit on reaches 1.3.2 installs only; 1.3.1 keeps group `fb6363d2`, from `38ec333`. Anything that must reach 1.3.1 has to be published from a branch off `38ec333`.
+
+**New in the binary since 1.3.1 (`4cd20e8`):** `expo-crypto`, which switches on the saved offline diary, and the larger iPhone icon. R8 has been on for Android since `41304f3`, so 1.3.1 already shipped with it. The website's privacy page and help article about the saved diary must be live before either store releases this version. `latest` in the web's `public/app-version.json` moves to 1.3.2 only once both stores have it.
+
+### Play Store: "What's new" (435/500)
+
+```
+See your diary with no signal: today and tomorrow are saved on your phone, encrypted, so you can still check who is coming in. You stay signed in too.
+
+Steadier on poor Wi-Fi: no more getting stuck on "Loading your account".
+
+Also since the last version: add a service to an appointment, close your booking page when you need a break, search in More, import services from your old system, and gift vouchers and credit for your clients.
+```
+
+### App Store: "What's new" (1,054/4,000)
+
+```
+See your diary with no signal
+
+Today's and tomorrow's appointments are now saved on your iPhone or iPad, so you can still check who is coming in when you have no connection. The copy is encrypted and is deleted when you sign out. It is for reading only: you can make changes again as soon as you are back online.
+
+Steadier on a poor connection
+
+- You stay signed in when you open the app with no signal.
+- On Wi-Fi with no internet, the app no longer gets stuck on "Loading your account".
+- The live diary comes back by itself when your connection does.
+
+A clearer icon
+
+The ResNeo logo is larger on your Home Screen, on a pale blue background.
+
+Also new since the last version
+
+- Add a service to an appointment that is already booked.
+- Close your booking page when you need a break from new online bookings.
+- Quicker booking, and a search box in More.
+- Import your services, as well as clients and bookings, from your old system.
+- Choose whether staff bookings start with a card request.
+- Clients can see their gift vouchers and credit in the app.
+```
+
+### Opening the app with no signal
+
+**Held for the 1.3.2 store build (owner, 23 December 2026)**, not sent to 1.3.1 over the air. The saved offline diary itself needs the store build (`expo-crypto`). **Tried on a Samsung** (Expo Go, staging, a login made to look an hour out of date): cold start with no signal, cold start on Wi-Fi with no internet, and reconnecting from both; then the same again with a login still in date. **Not yet tried:** an iPhone, and a client login.
 
 - **You stay signed in** (`providers/AuthProvider.tsx`, `lib/auth/stored-session.ts`). A login that could not be renewed for want of a connection was read as signed out, so an hour after last use a cold start with no signal waited most of a minute and showed the sign-in screen, never the saved diary. The login saved on the phone now stands in at once. Its token is never sent. It renews by itself when the signal returns, and the chosen site is kept.
 - **Wi-Fi with no internet** gets the same treatment after six seconds, with **Try again**.
@@ -28,9 +71,7 @@ on the other, and iOS 1.0.4 is the worked example.
 - **A client with no signal stays on the client side** (`lib/mode/last-side.ts`) instead of seeing an empty business calendar. It uses the side last confirmed for that login, so it needs one opening with a connection first.
 - A login the server has ended also deletes the saved offline diary.
 
----
-
-## Unreleased, for the next iOS store build (1.3.2): a larger iPhone icon
+### A larger iPhone icon
 
 Needs a new App Store build: the icon is part of the binary, so an over-the-air update cannot change it.
 
